@@ -14,6 +14,8 @@ proportions or animation.
 
 ![Run cycle, all outfits](screenshots/runner-rig/run-cycle.png)
 
+![Run, air and slide, before and after the animation pass](screenshots/runner-rig/animation-before-after.png)
+
 ## How it fits together
 
 | File | Job |
@@ -91,6 +93,14 @@ times as much in the benchmark and were dropped.
 its bone and `TAPER` varies it along the bone (full hips and thighs narrowing
 to the knee, calves narrowing to the ankle). Both apply to every outfit, so
 the build is tuned in one place without touching the artwork or the skeleton.
+
+**Arms and key poses.** In the run the arm swings further behind the body
+than in front, with the elbow near a right angle: the fist comes up to the
+chin, never overhead, and passes the hip going back. In the air the arms
+balance in front of and behind the body instead of reaching straight up.
+The slide sits back on the hip with the lead leg out, the other knee up and
+the trailing hand on the roof. Tests hold the fists below the crown in the
+run and in the air.
 
 ## Adding an outfit
 

@@ -53,20 +53,29 @@ export const CLIPS = {
   // over the top she is gathered, knees high (0.6); leaving the ground she
   // drives one knee and the opposite arm and trails the other leg long (1).
   air: clip([
-    [0, { lean: 0.02, chest: -0.08, twist: 0.2, head: -0.1, nThigh: 0.5, nKnee: 0.22, nFoot: -0.15, fThigh: -0.18, fKnee: 0.5, fFoot: 0.5, nArm: -1.35, nElbow: 0.5, nWrist: 0.1, fArm: 2.25, fElbow: 0.45, fWrist: -0.2 }],
-    [0.3, { lean: 0.1, chest: -0.02, twist: 0.1, head: -0.06, nThigh: 0.85, nKnee: 0.6, nFoot: -0.05, fThigh: -0.1, fKnee: 0.95, fFoot: 0.55, nArm: -0.95, nElbow: 0.7, fArm: 1.7, fElbow: 0.8 }],
-    [0.6, { lean: 0.24, chest: 0.1, twist: -0.15, head: 0.02, nThigh: 1.3, nKnee: 1.5, nFoot: 0.25, fThigh: 0.55, fKnee: 1.55, fFoot: 0.6, nArm: -0.7, nElbow: 0.8, fArm: 1.15, fElbow: 1.0 }],
-    [0.82, { lean: 0.26, chest: 0.02, twist: -0.5, head: 0.0, nThigh: 1.45, nKnee: 1.75, nFoot: 0.4, fThigh: -0.2, fKnee: 0.85, fFoot: 0.8, nArm: -0.85, nElbow: 0.85, fArm: 1.6, fElbow: 1.05 }],
-    [1, { lean: 0.22, chest: -0.06, twist: -0.7, head: -0.04, nThigh: 1.4, nKnee: 1.6, nFoot: 0.45, fThigh: -0.62, fKnee: 0.22, fFoot: 1.0, nArm: -1.05, nElbow: 0.6, fArm: 2.05, fElbow: 0.85, fWrist: -0.2 }],
+    // Dropping fast: legs open and reaching for the roof, arms out in front
+    // and behind for balance, chest up.
+    [0, { lean: 0.06, chest: -0.1, twist: 0.25, head: -0.08, nThigh: 0.75, nKnee: 0.45, nFoot: -0.1, fThigh: -0.05, fKnee: 0.75, fFoot: 0.45, nArm: -0.55, nElbow: 0.6, nWrist: 0.1, fArm: 1.45, fElbow: 0.55, fWrist: -0.1 }],
+    [0.3, { lean: 0.12, chest: -0.04, twist: 0.12, head: -0.05, nThigh: 0.95, nKnee: 0.75, nFoot: 0.0, fThigh: 0.05, fKnee: 1.0, fFoot: 0.5, nArm: -0.4, nElbow: 0.9, fArm: 1.2, fElbow: 0.85 }],
+    // Over the top: gathered, both knees up, arms coming through.
+    [0.6, { lean: 0.22, chest: 0.08, twist: -0.1, head: 0.02, nThigh: 1.3, nKnee: 1.55, nFoot: 0.25, fThigh: 0.6, fKnee: 1.6, fFoot: 0.6, nArm: 0.2, nElbow: 1.4, fArm: 0.55, fElbow: 1.3 }],
+    [0.82, { lean: 0.28, chest: 0.04, twist: -0.45, head: 0.0, nThigh: 1.4, nKnee: 1.65, nFoot: 0.4, fThigh: -0.15, fKnee: 0.9, fFoot: 0.8, nArm: -0.55, nElbow: 1.35, fArm: 0.95, fElbow: 1.55 }],
+    // Leaving the roof: a long take-off stride. Lead knee driven high, the
+    // push leg trailing straight, and the arm opposite the knee punched
+    // forward and up, the other swept back.
+    [1, { lean: 0.3, chest: -0.04, twist: -0.65, head: -0.04, nThigh: 1.35, nKnee: 1.55, nFoot: 0.45, fThigh: -0.6, fKnee: 0.25, fFoot: 1.0, nArm: -0.95, nElbow: 1.1, fArm: 1.15, fElbow: 1.2, fWrist: -0.1 }],
   ]),
 
   // Feet-first slide, low enough to pass under a pipe: drop onto the hip (0),
   // then skim on the hip and a trailing hand, lead leg out, head tucked.
   slide: clip([
-    [0, { x: -1, lean: -0.5, chest: 0.2, head: -0.2, nThigh: 1.25, nKnee: 0.7, nFoot: -0.5, fThigh: 1.0, fKnee: 1.5, fFoot: -0.1, nArm: -0.7, nElbow: 0.5, fArm: 1.0, fElbow: 0.9 }],
-    [0.16, { x: -2.5, lean: -1.36, chest: 0.2, twist: 0.3, head: -0.62, nThigh: 1.6, nKnee: 0.1, nFoot: -1.05, fThigh: 1.72, fKnee: 0.4, fFoot: -0.9, nArm: -1.5, nElbow: 0.62, nWrist: -0.2, fArm: 1.45, fElbow: 0.6 }],
-    [0.6, { x: -3, lean: -1.42, chest: 0.2, twist: 0.3, head: -0.66, nThigh: 1.63, nKnee: 0.06, nFoot: -1.1, fThigh: 1.76, fKnee: 0.46, fFoot: -0.9, nArm: -1.52, nElbow: 0.6, nWrist: -0.2, fArm: 1.4, fElbow: 0.7 }],
-    [1, { x: -3, lean: -1.4, chest: 0.2, twist: 0.3, head: -0.65, nThigh: 1.62, nKnee: 0.08, nFoot: -1.1, fThigh: 1.74, fKnee: 0.43, fFoot: -0.9, nArm: -1.52, nElbow: 0.6, nWrist: -0.2, fArm: 1.42, fElbow: 0.68 }],
+    // Drop: sit back over the heels, lead leg starting to kick out.
+    [0, { x: -1, lean: -0.45, chest: 0.15, head: -0.05, nThigh: 1.15, nKnee: 0.9, nFoot: -0.3, fThigh: 0.7, fKnee: 1.7, fFoot: 0.2, nArm: -0.5, nElbow: 0.6, fArm: 0.9, fElbow: 1.0 }],
+    // Skim: on the hip and the trailing hand, lead leg straight out, the
+    // other folded under it, the free arm forward over the knee, eyes ahead.
+    [0.16, { x: -2.5, lean: -1.4, chest: 0.32, twist: 0.25, head: -0.3, nThigh: 1.58, nKnee: 0.06, nFoot: -0.9, fThigh: 2.3, fKnee: 1.5, fFoot: -0.2, nArm: -1.32, nElbow: 0.35, nWrist: -0.5, fArm: 1.25, fElbow: 0.7, fWrist: -0.1 }],
+    [0.6, { x: -3, lean: -1.4, chest: 0.32, twist: 0.25, head: -0.32, nThigh: 1.6, nKnee: 0.04, nFoot: -0.95, fThigh: 2.3, fKnee: 1.5, fFoot: -0.2, nArm: -1.32, nElbow: 0.35, nWrist: -0.5, fArm: 1.2, fElbow: 0.75, fWrist: -0.1 }],
+    [1, { x: -3, lean: -1.4, chest: 0.32, twist: 0.25, head: -0.3, nThigh: 1.59, nKnee: 0.05, nFoot: -0.95, fThigh: 2.3, fKnee: 1.5, fFoot: -0.2, nArm: -1.32, nElbow: 0.35, nWrist: -0.5, fArm: 1.22, fElbow: 0.72, fWrist: -0.1 }],
   ]),
 
   // Vault by progress: drive the lead knee and reach for the obstacle (0),
@@ -143,13 +152,17 @@ export const CLIPS = {
 export function runChannels(phase, pace = 0.5, out = {}) {
   if (!Number.isFinite(phase)) phase = 0
   const g = runPose(phase), t = wrap(phase)
-  const swing = g.arm * (0.86 + 0.34 * pace)
-  // The arm is not a pendulum: driving forward it folds tight and the fist
-  // comes up to the chin; behind the body it opens and trails. The elbow
-  // leads the swing by a little, so the forearm visibly whips through.
+  const drive = g.arm * (0.8 + 0.22 * pace)
+  // The arm swings further behind the body than in front of it.
+  const reach = a => a > 0 ? a * 0.72 : a * 1.08
+  const swing = drive
+  // Sprinters drive from the shoulder with the elbow held near a right angle:
+  // in front the fist rises to the chin, behind it passes the hip. The elbow
+  // opens a little as the arm goes back and closes as it comes through, and
+  // leads the swing slightly, so the forearm whips rather than hinging.
   const whip = Math.cos(t * TAU - 0.55)
-  const elbow = (a, dir) => 1.32 + 0.5 * a + 0.16 * dir * whip
-  const wrist = (a, dir) => 0.05 - 0.22 * dir * whip
+  const elbow = (a, dir) => 1.5 + 0.38 * Math.max(0, a) - 0.08 * Math.min(0, a) + 0.1 * dir * whip
+  const wrist = (a, dir) => 0.12 - 0.16 * dir * whip
   // The shoulders turn with the arms and the hips against them, once per
   // stride; the head stays level over it. Twice per stride the chest gives
   // with each footfall.
@@ -169,8 +182,8 @@ export function runChannels(phase, pace = 0.5, out = {}) {
     head: 0.02 - 0.03 * pace - 0.03 * turn + 0.03 * give,
     nThigh: n.thigh, nKnee: n.knee, nFoot: g.near.tilt,
     fThigh: f.thigh, fKnee: f.knee, fFoot: g.far.tilt,
-    nArm: swing, nElbow: elbow(swing, 1), nWrist: wrist(swing, 1),
-    fArm: -swing, fElbow: elbow(-swing, -1), fWrist: wrist(-swing, -1),
+    nArm: reach(swing), nElbow: elbow(reach(swing), 1), nWrist: wrist(swing, 1),
+    fArm: reach(-swing), fElbow: elbow(reach(-swing), -1), fWrist: wrist(-swing, -1),
   }))
   return out
 }
