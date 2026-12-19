@@ -134,6 +134,26 @@ describe('runner build', () => {
 })
 
 describe('runner animation', () => {
+  it('drives the run arms from the shoulder: fist to the chin in front, past the hip behind', () => {
+    for (let i = 0; i < 64; i++) {
+      const j = solve(runChannels(i / 64, 0.7)), crown = at(j.head, 0.4, MODEL.head * 0.86)[1]
+      for (const a of [j.nearArm, j.farArm]) {
+        // Never reaching overhead or hanging limp below the hip.
+        expect(a.knuckles[1]).toBeGreaterThan(crown + 3)
+        expect(a.knuckles[1]).toBeLessThan(j.hip[1] + 3)
+        // The elbow stays bent: no straight, punching arm.
+        expect(Math.hypot(a.knuckles[0] - a.shoulder[0], a.knuckles[1] - a.shoulder[1])).toBeLessThan(BONES.upper + BONES.fore)
+      }
+    }
+  })
+
+  it('keeps the arms below the head in the air, for balance rather than waving', () => {
+    for (const vy of [11, 6, 2, -2, -8, -14]) {
+      const j = solve(sampleState('air', { state: 'air', vy }, { phase: 0, time: 0.5 }))
+      for (const a of [j.nearArm, j.farArm]) expect(a.knuckles[1], `air ${vy}`).toBeGreaterThan(at(j.head, 0.4, MODEL.head * 0.86)[1] + 2)
+    }
+  })
+
   it('crossfades between any two states without a pop', () => {
     // At 60 fps no joint may jump more than a few pixels between frames,
     // whatever the simulation switches to.
