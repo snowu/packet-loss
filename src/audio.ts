@@ -9,6 +9,8 @@ export class Sound {
   private scrape!: { g: GainNode; f: BiquadFilterNode }
   private cable!: { g: GainNode; o: OscillatorNode }
   private music!: GainNode
+  private hum!: { g: GainNode; o: OscillatorNode[]; f: BiquadFilterNode; p: StereoPannerNode }
+  private tick = 0
   private wet!: { g: GainNode; f: BiquadFilterNode }
   /** how hard it is raining, 0 to 1 */
   rain = 0
@@ -39,6 +41,8 @@ export class Sound {
     const o = ac.createOscillator(), g = ac.createGain(), f = ac.createBiquadFilter()
     o.type = 'sawtooth'; f.type = 'bandpass'; f.frequency.value = 1400; f.Q.value = 2; g.gain.value = 0
     o.connect(f).connect(g).connect(this.out); o.start(); this.cable = { g, o }
+    const hg = ac.createGain(), hf = ac.createBiquadFilter(), hp = ac.createStereoPanner(); hg.gain.value = 0; hf.type = 'lowpass'; hf.frequency.value = 900; hg.connect(hf).connect(hp).connect(this.out)
+    this.hum = { g: hg, f: hf, p: hp, o: [1, 1.012, 2.03].map((k) => { const q = ac.createOscillator(); q.type = 'sawtooth'; q.frequency.value = 92 * k; q.connect(hg); q.start(); return q }) }
     this.music = ac.createGain(); this.music.gain.value = 0.5; this.music.connect(this.out)
     this.next = ac.currentTime + 0.1
   }
@@ -104,6 +108,21 @@ export class Sound {
     const t = this.ac.currentTime
     ;(last ? [392, 493.9, 587.3, 784, 987.8] : [587.3, 880]).forEach((f, i) => this.tone(f, t + i * 0.08, last ? 1.4 : 0.5, 0.08, 'triangle', this.out))
   }
+
+  /** The drone: rotors you can place by ear, and a tick that quickens as the trace fills. `far` in metres, `side` from -1 to 1. */
+  drone(far: number, side: number, fast: number, trace: number, lit: boolean, dt: number) {
+    const ac = this.ac
+    if (!ac || ac.state !== 'running') return
+    const t = ac.currentTime, h = this.hum
+    h.g.gain.setTargetAtTime(far < 60 ? 0.11 / (1 + (far / 7) ** 1.6) : 0, t, 0.08); h.p.pan.setTargetAtTime(side * 0.8, t, 0.08); h.f.frequency.setTargetAtTime(420 + 1500 / (1 + far / 9), t, 0.1)
+    h.o.forEach((o, i) => o.frequency.setTargetAtTime([1, 1.012, 2.03][i] * (88 + fast * 5), t, 0.12))
+    if (lit && (this.tick -= dt) <= 0) { this.tick = 0.34 - 0.25 * trace; this.tone(880 + 700 * trace, t, 0.06, 0.05, 'square', this.out) }
+  }
+  noDrone() { if (this.ac) this.hum.g.gain.setTargetAtTime(0, this.ac.currentTime, 0.1) }
+  spotted() { if (this.ac) [0, 0.11].forEach((d) => this.tone(1320, this.ac!.currentTime + d, 0.09, 0.09, 'square', this.out)) }
+  pick() { if (this.ac) [880, 1318.5, 1760].forEach((f, i) => this.tone(f, this.ac!.currentTime + i * 0.05, 0.28, 0.06, 'triangle', this.out)) }
+  lost() { if (this.ac) [784, 587.3, 440].forEach((f, i) => this.tone(f, this.ac!.currentTime + i * 0.09, 0.3, 0.06, 'triangle', this.out)) }
+  caught() { if (this.ac) { this.thump(140, 0.6, 0.5); [220, 207.6].forEach((f) => this.tone(f, this.ac!.currentTime, 0.7, 0.09, 'sawtooth', this.out)) } }
 
   private tone(f: number, t: number, len: number, vol: number, type: OscillatorType, to: AudioNode) {
     const ac = this.ac!, o = ac.createOscillator(), g = ac.createGain()

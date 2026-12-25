@@ -26,8 +26,16 @@ export class Guide {
   private vy = 0
   private vp = 0
 
-  constructor(world: World) {
-    const line = (nodes: Node[]): Line => ({ i: 0, pts: [world.start, ...nodes].map((n) => {
+  constructor(private world: World) {
+    this.lines = [world.route, world.short].filter((r) => r.length > 1).map((nodes) => ({ i: 0, pts: this.points([world.start, ...nodes]) }))
+  }
+
+  /** The way has got longer. */
+  more() { const l = this.lines[0]; l.pts.push(...this.points(this.world.route.slice(l.pts.length - 1))) }
+
+  private points(nodes: (V3 | Node)[]): Point[] {
+    const world = this.world
+    return nodes.map((n) => {
       const f = world.floor(n.x, n.z, n.y + 1.2, 0.2) // nodes are only roughly at roof height
       const roof = !!f && f.y > n.y - 4
       let wall: Point['wall'] = null, near = 0.95
@@ -36,8 +44,7 @@ export class Guide {
         if (h) { near = h.t; wall = { nx: h.nx, nz: h.nz } }
       }
       return { x: n.x, y: roof ? f!.y : n.y, z: n.z, plain: !('act' in n) || n.act === 'run', wall }
-    }) })
-    this.lines = [world.route, world.short].filter((r) => r.length > 1).map(line)
+    })
   }
 
   /** `dx`, `dy`: what the player's own look did this frame. `steer`: the stick, x to the right and y ahead. */

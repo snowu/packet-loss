@@ -23,8 +23,13 @@ export type Do = 'run' | 'jump' | 'hop' | 'slide' | 'roll' | 'kick'
 export interface Tip { x: number; z: number; y: number; r: number; id: string; keys: string; thumbs: string }
 export interface Node { x: number; y: number; z: number; act: Do }
 
+/** `via`: how a bot gets there, where it takes more than walking up to it. */
+export interface Packet extends V3 { via?: Node[] }
+export interface Home extends V3 { yaw: number; r: number }
+
 export class World {
   solids: Solid[] = []
+  made = 0
   zips: Zip[] = []
   pads: Pad[] = []
   gates: Gate[] = []
@@ -32,12 +37,19 @@ export class World {
   short: Node[] = [] // the way with every shortcut
   /** which of the two `go` is laying out */
   way: 'both' | 'main' | 'short' = 'both'
+  /** in a place with no one way through it: every way from roof to roof */
+  links: { name: string; nodes: Node[] }[] = []
+  /** things to find, and the places to take them to */
+  packets: Packet[] = []
+  homes: Home[] = []
   tips: Tip[] = []
+  /** the rounds drones fly */
+  patrols: V3[][] = []
   start = { x: 0, y: 0, z: 0, yaw: 0 }
 
   add(x: number, y: number, z: number, w: number, d: number, h: number, yaw = 0, look: Look = 'prop', rise = 0) {
     const s: Solid = {
-      id: this.solids.length, x, y, z, h, hx: w / 2, hz: d / 2, slope: rise / d,
+      id: this.made++, x, y, z, h, hx: w / 2, hz: d / 2, slope: rise / d,
       c: Math.cos(yaw), s: Math.sin(yaw), yaw, r: Math.hypot(w, d) / 2, look,
     }
     this.solids.push(s)
@@ -85,6 +97,14 @@ export class World {
       },
     }
   }
+
+  /** Everywhere anyone is meant to run, as lines. */
+  get ways(): V3[][] { return [[this.start, ...this.route], [this.start, ...this.short], ...this.links.map((l) => l.nodes)].filter((l) => l.length > 1) }
+
+  /** What stands here and right next to it: more than the world itself only for a piece of a larger one. */
+  get all() { return this.solids }
+  get lines() { return this.ways }
+  get cables() { return this.zips }
 
   topAt(s: Solid, x: number, z: number) {
     if (!s.slope) return s.y + s.h
@@ -146,6 +166,24 @@ export class World {
       hits.push({ t: t0, nx: nlx * s.c + nlz * s.s, nz: -nlx * s.s + nlz * s.c, solid: s })
     }
     return hits.sort((a, b) => a.t - b.t)
+  }
+
+  /** How far along the line from a to b the first solid is: 1 if there is none. */
+  sight(a: V3, b: V3) {
+    let best = 1
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, flat = dx * dx + dz * dz
+    for (const s of this.solids) {
+      const ox = a.x - s.x, oz = a.z - s.z, k = flat ? Math.max(0, Math.min(1, -(ox * dx + oz * dz) / flat)) : 0
+      if ((ox + dx * k) ** 2 + (oz + dz * k) ** 2 > s.r * s.r) continue
+      const lx = ox * s.c - oz * s.s, lz = ox * s.s + oz * s.c, vx = dx * s.c - dz * s.s, vz = dx * s.s + dz * s.c
+      let t0 = 0, t1 = best
+      // inside a face where out + v t <= 0
+      const face = (out: number, v: number) => { if (Math.abs(v) < 1e-9) { if (out > 0) t1 = -1 } else if (v > 0) t1 = Math.min(t1, -out / v); else t0 = Math.max(t0, -out / v) }
+      face(lx - s.hx, vx); face(-lx - s.hx, -vx); face(lz - s.hz, vz); face(-lz - s.hz, -vz)
+      face(s.y - a.y, -dy); face(a.y - (s.y + s.h + s.slope * lz), dy - s.slope * vz)
+      if (t0 < t1) best = t0
+    }
+    return best
   }
 
   /** Push a round body out of anything it overlaps. Calls back with each surface normal. */

@@ -15,6 +15,15 @@ html, body { height: 100%; overflow: hidden; background: #0b0a1e; color: #f1efff
 #speed { position: absolute; right: 24px; bottom: 22px; width: 150px; height: 26px; background: rgb(12 10 34 / .72) }
 #speed i { position: absolute; inset: 0; background: var(--line); transform-origin: 0 50%; transform: scaleX(0) }
 #speed b { position: absolute; right: 100%; margin-right: 10px; line-height: 26px; padding: 0 8px; background: rgb(12 10 34 / .72); white-space: nowrap; font-weight: 700; font-size: 15px }
+#lit { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 45%, rgb(255 206 84 / .38) 120%) }
+#trace { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; padding: 7px 14px; background: rgb(12 10 34 / .72); white-space: nowrap; font-size: 15px }
+#trace b { font-weight: 750 } #trace span { min-width: 5.5em; font-weight: 600 }
+#trace > i { position: relative; width: clamp(110px, 20vw, 220px); height: 12px; background: rgb(255 255 255 / .18); overflow: hidden }
+#trace > i > i { position: absolute; inset: 0; background: #ffc928; transform-origin: 0 50%; transform: scaleX(0) }
+#bag { position: absolute; left: 24px; top: 18px; padding: 7px 14px; background: rgb(12 10 34 / .72); font-size: 15px; font-weight: 650; white-space: nowrap }
+#bag b { color: var(--line); font-weight: 800 } .touching #bag { top: 50px; padding: 4px 10px }
+#where { position: absolute; left: 50%; top: 50%; width: 0; height: 0 }
+#where i { position: absolute; left: -11px; top: calc(-1 * clamp(66px, 19vh, 150px)); border: 11px solid transparent; border-top: 0; border-bottom: 15px solid #ffc928; filter: drop-shadow(0 0 2px #0b0a1e) }
 #hint { position: absolute; left: 50%; bottom: 17%; transform: translateX(-50%); max-width: min(90vw, 560px); padding: 10px 18px; background: var(--ink); color: #fff; font-size: 18px; text-align: center; opacity: 0; transition: opacity .2s }
 #hint.on { opacity: 1 }
 kbd { font: inherit; font-weight: 750; background: #fff; color: var(--ink); padding: 0 8px; margin: 0 2px }
@@ -42,8 +51,10 @@ h2 { font-size: clamp(30px, 7vh, 52px); line-height: .95; font-stretch: 120%; fo
 .gold { background: #ffc928 } .silver { background: #dfe6ec } .bronze { background: #d99a63 }
 .go { display: grid; gap: 8px }
 .go button { appearance: none; border: 0; min-height: 52px; padding: 10px 18px; font: 720 18px/1.2 'Archivo Variable', sans-serif; text-align: left; background: rgb(150 140 255 / .16); color: #fff; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 12px }
+.go .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+.go .pair button { background: rgb(150 140 255 / .16) !important; color: #fff !important }
 .go button:first-child { background: var(--line); color: var(--ink) }
-.go button:hover { background: #fff; color: var(--ink) }
+.go button:hover, .go .pair button:hover { background: #fff !important; color: var(--ink) !important }
 .go small { font-weight: 550; font-size: 14px; text-align: right }
 :focus-visible { outline: 3px solid #fff; outline-offset: 2px }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 16px; font-size: 15px } dt { font-weight: 750 }
@@ -55,3 +66,5 @@ table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nu
 #rotate { display: none; position: fixed; inset: 0; background: var(--ink); color: #fff; font-size: 30px; font-weight: 800; place-items: center; text-align: center; padding: 30px }
 @media (orientation: portrait) and (pointer: coarse) { .playing #rotate { display: grid } }
 @media (max-height: 460px) { #card > section { padding-block: 16px } h1 { font-size: 40px } .go button { min-height: 44px; padding-block: 6px } }
+
+.far #clock { top: calc(max(16px, env(safe-area-inset-top)) + 44px); }

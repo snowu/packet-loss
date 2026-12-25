@@ -26,8 +26,9 @@ Decided by the owner: not a copy of Mirror's Edge but the 2D game's cyberpunk ro
 
 1. Look: neon city, storm, wet roofs, sculpted hands, clad red walls, four kinds of roof and a jointed body are in. Next: whatever looks cheapest in play.
 2. Controls: on a phone the view looks ahead by itself (`src/sim/guide.ts`), and the look is slow for aiming and fast for a flick (`src/sim/swipe.ts`). Next: tune both by how they feel in the hand.
-3. Modes. The owner is thinking aloud here, nothing is settled:
-   - **Free run:** a whole district with no clock, and things to find.
-   - **Drones:** searchlights that notice you if you are slow or in the open. Break the line of sight, or outrun them. Still no fighting.
+3. Modes:
+   - **Free run:** the first district is in (`src/sim/district.ts`): 25 roofs, 20 packets, four drop-offs and three drones, no clock. Caught, you go back to the last drop-off and lose what you carry; a fall costs only time.
+   - **Drones:** the owner likes them: "it's fun". They chase, and give up once they have lost sight of you for a few seconds. No fighting.
+   - **Endless:** in (`src/sim/endless.ts`): a course that builds itself out of proven moves, harder up to 1,800 m, drawn a small step a frame. A fall ends it, and so does the swarm. The owner's rule: the swarm must never be fast enough to catch a clean run, only fast enough to leave little room for mistakes. `SWARM.fast` stays below a clean run's pace (about 10.3 m/s), and the tests check it.
    - **Heist:** a run of deliveries with drones on your tail, using the 2D game's trace and contract rules. Not a full roguelike.
 4. More courses, and the daily.

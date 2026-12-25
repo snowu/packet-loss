@@ -1,12 +1,13 @@
 import { World } from './world'
 
 /** Plant, vents and skylights on every roof, clear of the route and of anything already there. */
-function dress(w: World, seed: number, tries: number, keep: number) {
+export function dress(w: World, seed: number, tries: number, keep: number) {
   let n = seed
   const rnd = () => ((n = (n * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff)
   const off = (x: number, z: number) => {
     let d = Infinity
-    for (const line of [[w.start, ...w.route], [w.start, ...w.short]]) for (let i = 1; i < line.length; i++) {
+    for (const p of [...w.packets, ...w.homes]) d = Math.min(d, Math.hypot(x - p.x, z - p.z))
+    for (const line of w.ways) for (let i = 1; i < line.length; i++) {
       const a = line[i - 1], b = line[i], dx = b.x - a.x, dz = b.z - a.z
       const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)))
       d = Math.min(d, Math.hypot(x - a.x - dx * t, z - a.z - dz * t))
@@ -234,8 +235,8 @@ export function spire(): World {
   return w
 }
 
-/** One big roof with every move on it, to play about on. */
-export function yard(): World {
+/** One big roof with every move on it, to play about on; `hunted` puts a drone over it. */
+export function yard(hunted = false): World {
   const w = new World()
   w.start = { x: 0, y: 0, z: 26, yaw: 0 }
   const a = w.section(0, 0, 0, 0)
@@ -264,5 +265,6 @@ export function yard(): World {
   a.pad(0, 30, 0, 4)
   // the neighbours
   a.roof(-10, 10, 46, 60, 0.5); a.roof(-32, -14, 46, 62, 3.5); a.roof(40, 54, -20, 10, -1); a.roof(-56, -40, -20, 14, -4)
+  if (hunted) w.patrols.push([[14, 18], [0, 23], [-11, 24], [-18, 8], [-11, -8], [1, -8], [0, 9], [16, 4]].map(([r, f]) => ({ ...a.at(r, f), y: 6.4 })))
   return w
 }
