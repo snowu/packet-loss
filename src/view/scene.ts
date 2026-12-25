@@ -1,6 +1,7 @@
 // Draws the world: every box in one instanced mesh, slopes, cables, the far city and the sky.
 import * as THREE from 'three'
 import type { Look, Solid, World } from '../sim/world'
+import { bevelled, Kit } from './kit'
 import { MOODS, type Mood } from './mood'
 import { SHEET, signs, tallAt, tallColor, wideAt, wideColor } from './signs'
 import { setMood, sky, surface, U } from './surface'
@@ -53,6 +54,9 @@ export class Scene {
   private cars: { mesh: THREE.InstancedMesh; at: { x: number; z: number; along: boolean; v: number; y: number }[] } | null = null
   private owned: { dispose(): void }[] = []
   private levelGroup = new THREE.Group()
+  private kit = new Kit()
+  /** 1 draws every small part; less, only those close by */
+  detail = 1
   private glows: { at: THREE.Vector3; color: THREE.Color; d: number }[] = []
 
   constructor(shadow: number, private lights: number, drops: number) {
@@ -68,7 +72,7 @@ export class Scene {
 
   load(w: World, mood: Mood) {
     for (const o of this.owned.splice(0)) o.dispose()
-    this.levelGroup.clear(); this.glows = []
+    this.levelGroup.clear(); this.glows = []; this.kit = new Kit()
     this.mood = mood; setMood(mood)
     const fog = this.scene.fog as THREE.FogExp2; fog.color.setHex(mood.haze); fog.density = mood.thick
     this.dir.set(...mood.keyDir).normalize(); this.key.color.setHex(mood.key); this.fill.color.setHex(mood.over); this.fill.groundColor.setHex(mood.under)
@@ -97,12 +101,16 @@ export class Scene {
     this.trim(w, boxes, rnd)
     this.city(w, boxes, rnd)
     this.hang(w, boxes, rnd)
-    const geo = new THREE.BoxGeometry(1, 1, 1)
+    const geo = new THREE.BoxGeometry(1, 1, 1), soft = bevelled(), round = surface(this.lights, 'bevel'), parts = surface(this.lights, 'part')
+    this.owned.push(soft, round, parts)
     this.owned.push(geo)
-    for (const far of [false, true]) {
-      const set = boxes.filter((b) => !!b.far === far), g = geo.clone()
+    // near boxes go in blocks, so those behind you are skipped
+    const blocks = new Map<string, Box[]>()
+    for (const b of boxes) { const k = b.far ? 'far' : `${Math.floor(b.x / 40)} ${Math.floor(b.z / 40)}`; blocks.set(k, [...(blocks.get(k) ?? []), b]) }
+    for (const [name, set] of blocks) {
+      const far = name === 'far', g = (far ? geo : soft).clone()
       this.owned.push(g)
-      const mesh = new THREE.InstancedMesh(g, mat, set.length), info = new Float32Array(set.length * 2)
+      const mesh = new THREE.InstancedMesh(g, far ? mat : round, set.length), info = new Float32Array(set.length * 2)
       set.forEach((b, i) => {
         q.setFromAxisAngle(up, b.yaw)
         mesh.setMatrixAt(i, m.compose(new THREE.Vector3(b.x, b.y, b.z), q, new THREE.Vector3(b.w, b.h, b.d)))
@@ -111,10 +119,11 @@ export class Scene {
       })
       g.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 2))
       mesh.castShadow = !far; mesh.receiveShadow = true
-      mesh.frustumCulled = false
+      if (far) mesh.frustumCulled = false; else mesh.computeBoundingSphere()
       this.levelGroup.add(mesh)
       this.owned.push(mesh)
     }
+    this.kit.build(parts, this.levelGroup, this.owned, this.lights > 4)
     // slopes
     for (const s of w.solids) {
       if (!s.slope) continue
@@ -133,7 +142,7 @@ export class Scene {
     const red = new THREE.MeshBasicMaterial({ color: new THREE.Color(RED).multiplyScalar(1.05) })
     this.owned.push(red)
     for (const z of w.zips) {
-      const g = new THREE.CylinderGeometry(0.024, 0.024, z.len, 6), mesh = new THREE.Mesh(g, red)
+      const g = new THREE.CylinderGeometry(0.018, 0.018, z.len, 6), mesh = new THREE.Mesh(g, red)
       mesh.position.set((z.a.x + z.b.x) / 2, (z.a.y + z.b.y) / 2, (z.a.z + z.b.z) / 2)
       mesh.quaternion.setFromUnitVectors(up, new THREE.Vector3(z.dir.x, z.dir.y, z.dir.z))
       mesh.castShadow = true
@@ -173,25 +182,95 @@ export class Scene {
     this.levelGroup.add(mesh); this.owned.push(g, mat, mesh)
   }
 
-  /** Things to look at that nobody can touch: masts, ducts on plant, pipes along the outside of a roof. */
+  /** Things to look at that nobody can touch: window frames, balconies, plant, pipes, and steel behind the red. */
   private trim(w: World, boxes: Box[], rnd: () => number) {
+    const kit = this.kit, mood = this.mood, metal = mood.prop
     const put = (s: Solid, ox: number, oz: number, y: number, ww: number, h: number, d: number, color: number, look = 1) =>
       boxes.push({ x: s.x + ox * s.c + oz * s.s, y: y + h / 2, z: s.z - ox * s.s + oz * s.c, w: ww, h, d, yaw: s.yaw, look, top: y + h, color })
+    const free = (s: Solid, x: number, z: number, y0: number, y1: number, r: number) => !w.solids.some((o) => o !== s && o.y < y1 && o.y + o.h > y0 && w.outside(o, x, z) < r)
+    const way = [...w.route, ...w.short]
+    let tone = 0
     for (const s of w.solids) {
       const top = s.y + s.h
       if (s.look === 'prop' && s.h > 0.9) {
-        put(s, 0, 0, top, s.hx * 2 + 0.08, 0.07, s.hz * 2 + 0.08, this.mood.prop) // a cap with a lip
-        const k = rnd()
-        if (k < 0.4) { const h = 2 + rnd() * 3.5; put(s, 0, 0, top, 0.07, h, 0.07, 0x1a1930, 2); put(s, 0, 0, top + h, 0.1, 0.1, 0.1, 0, STRIP); put(s, 0, 0, top + h * 0.72, 0.9, 0.05, 0.05, 0x1a1930, 2); put(s, 0, 0, top + h * 0.86, 0.55, 0.05, 0.05, 0x1a1930, 2) }
-        else if (k < 0.75) put(s, 0, 0, top + 0.07, Math.min(0.8, s.hx), 0.3, Math.min(0.8, s.hz), 0x35335a, 2) // a fan housing
-      }
-      if (s.look === 'tower') {
-        const n = Math.floor(s.hz / 3)
-        for (let i = 0; i < n; i++) if (rnd() < 0.5) { // outside air units, hung below the lip
-          const side = rnd() < 0.5 ? -1 : 1, z = (rnd() * 2 - 1) * (s.hz - 1.5)
-          put(s, side * (s.hx + 0.3), z, top - 3 - Math.floor(rnd() * 4) * 3.4, 0.6, 0.8, 1.1, 0x6d6a96)
+        put(s, 0, 0, top - 0.02, s.hx * 2 + 0.08, 0.07, s.hz * 2 + 0.08, metal) // a cap with a lip
+        for (const x of [-1, 1]) for (const z of [-1, 1]) put(s, x * (s.hx - 0.03), z * (s.hz - 0.03), s.y, 0.12, s.h, 0.12, 0x35335a, 2) // corner posts
+        if (Math.min(s.hx, s.hz) > 0.3) for (const [nx, nz, half, out] of [[0, 1, s.hx, s.hz], [0, -1, s.hx, s.hz], [1, 0, s.hz, s.hx], [-1, 0, s.hz, s.hx]]) {
+          const wx = nx * s.c + nz * s.s, wz = -nx * s.s + nz * s.c, yaw = Math.atan2(wx, wz), n = Math.max(1, Math.round((half * 2 - 0.3) / 1.5)), one = (half * 2 - 0.3) / n, tall = Math.min(s.h - 0.35, 1.7)
+          for (let i = 0; i < n; i++) {
+            const o = -half + 0.15 + (i + 0.5) * one, x = s.x + wx * out - wz * o, z = s.z + wz * out + wx * o, y = s.y + 0.18 + tall / 2, q = rnd()
+            if (q < 0.72) kit.put('louvre', x, y, z, yaw, metal, [one * 0.9, tall, 1]); else if (q < 0.88 && s.h > 1.5) kit.put('meter', x, s.y + 1.25, z, yaw, metal)
+          }
         }
-        put(s, s.hx + 0.09, s.hz - 0.7, top - 40, 0.16, 39.4, 0.16, 0x35335a, 2) // a downpipe
+        const k = rnd(), fit = Math.min(1.3, Math.min(s.hx, s.hz) * 1.5)
+        if (k < 0.4 && Math.min(s.hx, s.hz) > 0.35) { kit.put('mast', s.x, top, s.z, s.yaw, metal, Math.min(0.75, fit)); put(s, 0, 0, top + 9.8 * Math.min(0.75, fit), 0.1, 0.1, 0.1, 0, STRIP) }
+        else if (k < 0.85) kit.put('fan', s.x, top + 0.04, s.z, s.yaw, metal, [fit, Math.min(1, fit), fit])
+      }
+      // red walls are panels on a steel frame, and the frame stands on feet
+      if (s.look === 'red' && s.h > 1.6 && Math.min(s.hx, s.hz) < 0.6) {
+        const wide = s.hx > s.hz, l = wide ? s.hx : s.hz, t = (wide ? s.hz : s.hx) - 0.05, n = Math.max(2, Math.round(l / 1.5))
+        for (let i = 0; i <= n; i++) { const o = -l + (i / n) * l * 2; for (const e of [-1, 1]) put(s, wide ? o : e * t, wide ? e * t : o, s.y - 0.02, wide ? 0.09 : 0.14, 0.12, wide ? 0.14 : 0.09, 0x23223a, 2) }
+        for (const e of [-1, 1]) put(s, wide ? e * (l + 0.02) : 0, wide ? 0 : e * (l + 0.02), s.y, wide ? 0.1 : t * 2 + 0.16, s.h + 0.06, wide ? t * 2 + 0.16 : 0.1, 0x23223a, 2)
+      }
+      if (s.look !== 'tower') continue
+      const kind = tone = tone + 1, look = [0, 0.2, 0, 0.4][kind % 4], wall = mood.walls[kind % 5]
+      put(s, 0, 0, top - 0.55, s.hx * 2 + 0.24, 0.16, s.hz * 2 + 0.24, wall) // a cornice, with a smaller one under it
+      put(s, 0, 0, top - 1.2, s.hx * 2 + 0.14, 0.1, s.hz * 2 + 0.14, wall)
+      // the four walls, on the same grid the windows are drawn on
+      for (const [nx, nz, half, out] of [[0, 1, s.hx, s.hz], [0, -1, s.hx, s.hz], [1, 0, s.hz, s.hx], [-1, 0, s.hz, s.hx]]) {
+        const wx = nx * s.c + nz * s.s, wz = -nx * s.s + nz * s.c, tx = -wz, tz = wx, yaw = Math.atan2(wx, wz)
+        const cx = s.x + wx * out, cz = s.z + wz * out, mid = cx * tx + cz * tz
+        for (let id = Math.ceil((mid - half) / 2.4); (id + 1) * 2.4 <= mid + half; id++) {
+          const o = (id + 0.5) * 2.4 - mid, x = cx + tx * o, z = cz + tz * o
+          if (look === 0.4) { // sheer glass: fins the height of the wall
+            const e = o - 1.2, fx = cx + tx * e, fz = cz + tz * e
+            if (Math.abs(e) < half && free(s, fx + wx * 0.2, fz + wz * 0.2, top - 30, top - 1.4, 0.3)) boxes.push({ x: fx + wx * 0.05, y: top - 17.4, z: fz + wz * 0.05, w: 0.07, h: 32, d: 0.2, yaw, look: 2, top: top + 0, color: 0x35335a })
+            continue
+          }
+          for (let k = 0; k < 5; k++) {
+            const y = top - 1.4 - 3.4 * (k + 0.48)
+            if (!free(s, x + wx * 0.3, z + wz * 0.3, y - 1.3, y + 1.2, 1.1)) continue
+            if (look === 0) kit.put('frame', x, y, z, yaw, wall, 1, top)
+            const q = rnd(), clear = !way.some((p) => Math.abs(p.y - y) < 4 && Math.hypot(p.x - x, p.z - z) < 4)
+            if (!clear) continue
+            if (look === 0 && q < 0.16) kit.put('balcony', x, y, z, yaw, wall, 1, top)
+            else if (q < 0.26) kit.put('ac', x, y - (look ? 1.35 : 1.45), z, yaw, metal, 0.95, top)
+            else if (q > 0.965 && k < 4) kit.put('stairs', x, y - 1.1, z, yaw, metal, 1, top)
+          }
+        }
+        if (look === 0.2) for (let k = 0; k < 6; k++) { // ribbons: every floor is a ledge
+          const y = top - 1.4 - 3.4 * k - 0.5
+          if (free(s, cx + wx * 0.2, cz + wz * 0.2, y - 0.3, y + 0.3, 0.2)) boxes.push({ x: cx, y, z: cz, w: half * 2 + 0.2, h: 0.16, d: 0.34, yaw, look: 1, top: y + 0.08, color: wall })
+        }
+        const px = cx + tx * (half - 0.7), pz = cz + tz * (half - 0.7)
+        if (rnd() < 0.7 && free(s, px + wx * 0.2, pz + wz * 0.2, top - 15, top - 0.6, 0.6)) for (let k = 0; k < 2; k++) kit.put('pipes', px, top - 0.9 - k * 6.8, pz, yaw, metal, 1, top)
+      }
+      // flat things on the roof itself, off to the sides of where you run
+      for (let i = 0; i < Math.min(5, s.hx * s.hz * 0.05); i++) {
+        const ox = (rnd() * 2 - 1) * (s.hx - 1.2), oz = (rnd() * 2 - 1) * (s.hz - 1.4), x = s.x + ox * s.c + oz * s.s, z = s.z - ox * s.s + oz * s.c
+        if (s.hx > 1.6 && s.hz > 1.8 && free(s, x, z, top - 0.1, top + 2, 1.2)) kit.put(rnd() < 0.5 ? 'hatch' : 'grate', x, top, z, s.yaw + (rnd() < 0.5 ? Math.PI / 2 : 0), metal)
+      }
+      const e = rnd() < 0.5 ? -1 : 1
+      for (let o = -s.hz + 1.8; o < s.hz - 1.8; o += 3) { const ox = e * (s.hx - 0.45), x = s.x + ox * s.c + o * s.s, z = s.z - ox * s.s + o * s.c; if (free(s, x, z, top - 0.1, top + 1, 0.4)) kit.put('tray', x, top, z, s.yaw, metal) }
+    }
+  }
+
+  /** Roofs nobody runs on get the full clutter, and the nearest fronts get their frames. */
+  private furnish(b: Box, rnd: () => number, near: boolean, keep = false) {
+    const c = Math.cos(b.yaw), s = Math.sin(b.yaw)
+    const kit = this.kit, metal = this.mood.prop, spots: [number, number][] = [[-0.26, -0.26], [0.26, -0.26], [0.26, 0.26], [-0.26, 0.26]]
+    const put = (p: Parameters<Kit['put']>[0], fx: number, fz: number, scale = 1, yaw = Math.floor(rnd() * 4) * Math.PI / 2, up = 0) => kit.put(p, b.x + fx * b.w * c + fz * b.d * s, b.top + up, b.z - fx * b.w * s + fz * b.d * c, yaw + b.yaw, metal, scale)
+    if (keep) { put('fan', -0.3, -0.25, 1.4, 0); put('vent', 0.1, -0.3); put('vent', 0.2, -0.3) }
+    else for (const [x, z] of spots) { const k = rnd(); if (k < 0.2) put('tank', x, z); else if (k < 0.38) put('hut', x, z); else if (k < 0.5) put('mast', x, z, 1 + rnd() * 0.6); else if (k < 0.7) { put('fan', x, z, 1.9); put('fan', x * 0.5, z, 1.9) } else if (k < 0.85) put('dish', x, z, 1.5, rnd() * 6) ; if (rnd() < 0.6) put('vent', x * 1.5, z * 0.8, 1.2) }
+    if (!near) return
+    for (const [lx, lz, half, out] of [[0, 1, b.w / 2, b.d / 2], [0, -1, b.w / 2, b.d / 2], [1, 0, b.d / 2, b.w / 2], [-1, 0, b.d / 2, b.w / 2]]) {
+      const nx = lx * c + lz * s, nz = -lx * s + lz * c, yaw = Math.atan2(nx, nz), tx = -nz, tz = nx, cx = b.x + nx * out, cz = b.z + nz * out, mid = cx * tx + cz * tz
+      for (let o = -half + 1.2; o <= half - 1.1; o += (half * 2 - 2.4) / Math.max(1, Math.round((half * 2 - 2.4) / 2.4))) kit.put('rail', cx + tx * o - nx * 0.15, b.top, cz + tz * o - nz * 0.15, yaw, metal)
+      if (b.look !== 0) continue
+      for (let id = Math.ceil((mid - half) / 2.4); (id + 1) * 2.4 <= mid + half; id++) for (let k = 0; k < 4; k++) {
+        const o = (id + 0.5) * 2.4 - mid, x = cx + tx * o, z = cz + tz * o, y = b.top - 1.4 - 3.4 * (k + 0.48), q = rnd()
+        kit.put('frame', x, y, z, yaw, b.color, 1, b.top)
+        if (q < 0.14) kit.put('balcony', x, y, z, yaw, b.color, 1, b.top); else if (q < 0.26) kit.put('ac', x, y - 1.45, z, yaw, metal, 0.95, b.top); else if (q > 0.97) kit.put('stairs', x, y - 1.1, z, yaw, metal, 1, b.top)
       }
     }
   }
@@ -213,9 +292,17 @@ export class Scene {
         const d = near(px, pz) - Math.max(bw, bd) * 0.71
         if (d < 3) continue
         const tall = d > 45 && rnd() < 0.3
-        const top = tall ? 14 + rnd() * 62 : d > 14 ? -34 + rnd() * 34 : -52 + rnd() * 18
+        const top = tall ? 14 + rnd() * 62 : d > 12 ? (rnd() < 0.5 ? -9 + rnd() * 10 : -34 + rnd() * 28) : -52 + rnd() * 18
         const color = this.mood.walls[Math.floor(rnd() * 5)]
         boxes.push({ x: px, y: (top + street) / 2, z: pz, w: bw, h: top - street, d: bd, yaw: 0, look: tall && rnd() < 0.55 ? 0.4 : [0, 0, 0.2, 0.4][Math.floor(rnd() * 4)], top, color, far: true })
+        const it = boxes[boxes.length - 1]
+        if (d < 60 && !tall) { this.furnish(it, rnd, d < 32 && top > -24); continue }
+        if (tall) { // stepped crowns, so the skyline is not all flat tops
+          let w0 = bw, d0 = bd, y = top
+          for (let k = Math.floor(rnd() * 4); k > 0; k--) { w0 *= 0.72; d0 *= 0.72; const h = 5 + rnd() * 9; boxes.push({ x: px, y: y + h / 2, z: pz, w: w0, h, d: d0, yaw: 0, look: it.look, top: y + h, color, far: true }); y += h }
+          if (rnd() < 0.5) boxes.push({ x: px, y: y + 7, z: pz, w: 0.35, h: 14, d: 0.35, yaw: 0, look: 2, top: y + 14, color: 0x1a1930, far: true })
+          continue
+        }
         if (rnd() < 0.6) boxes.push({ x: px + (rnd() - 0.5) * bw * 0.5, y: top + 1.2, z: pz + (rnd() - 0.5) * bd * 0.5, w: 3 + rnd() * 4, h: 2.4 + rnd() * 2, d: 3 + rnd() * 4, yaw: 0, look: 1, top: top + 3, color: this.mood.prop, far: true })
       }
     }
@@ -259,8 +346,9 @@ export class Scene {
         const yaw = Math.atan2(dz * side - dx * 0.75, -dx * side - dz * 0.75), id = n++ % SHEET.wide, h = wide / 2
         set.push({ x, y: y + h / 2, z, yaw, w: wide, h, uv: wideAt(id), color: wideColor(id), out: 1 })
         const base = y - 1.6, c = Math.cos(yaw), s = Math.sin(yaw), look = [0, 0.2, 0.4][n % 3]
+        this.kit.put('truss', x - s * 0.3, y + h / 2, z - c * 0.3, yaw, this.mood.prop, big)
         // it stands on a building of its own
-        boxes.push({ x: x - s * 1.5, y: (base - 66) / 2, z: z - c * 1.5, w: wide + 2.4, h: base + 66, d: 8, yaw, look, top: base, color: this.mood.walls[n % 5] })
+        boxes.push({ x: x - s * 1.5, y: (base - 66) / 2, z: z - c * 1.5, w: wide + 2.4, h: base + 66, d: 8, yaw, look, top: base, color: this.mood.walls[n % 5] }); this.furnish(boxes[boxes.length - 1], rnd, true, true)
         boxes.push({ x: x - s * 0.24, y: y + h / 2, z: z - c * 0.24, w: wide + 0.4, h: h + 0.4, d: 0.36, yaw, look: 2, top: y + h, color: 0x17162c })
         for (const o of [-0.36, 0.36]) boxes.push({ x: x + c * o * wide - s * 0.5, y: y - 0.7, z: z - s * o * wide - c * 0.5, w: 0.2, h: 2.2, d: 0.2, yaw, look: 2, top: y, color: 0x17162c })
       }
@@ -317,7 +405,7 @@ export class Scene {
   private m = new THREE.Matrix4()
   update(t: number, dt: number, eye: THREE.Vector3, vel: THREE.Vector3) {
     this.dome.position.copy(eye); U.uTime.value = t % 3600
-    this.weather.update(dt, eye, vel)
+    this.weather.update(dt, eye, vel); this.kit.cull(eye, (this.lights > 4 ? 58 : 30) * this.detail)
     const f = U.uFlash.value; this.key.intensity = this.mood.keyPower * (1 + f * 1.6); this.fill.intensity = this.mood.fill * (1 + f * 1.1)
     // the nearest signs shine on the roof; the last in line fades out, so none is seen to switch
     for (const g of this.glows) g.d = g.at.distanceTo(eye)

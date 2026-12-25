@@ -23,20 +23,32 @@ export const NOISE = `
   float h21(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
   float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }`
 
-export function surface(lights: number) {
-  const m = new THREE.MeshLambertMaterial({ color: 0xffffff })
-  m.defines = { NL: lights }
+/** `kind`: plain boxes, boxes with rounded edges, or modelled parts with their own shades. */
+export function surface(lights: number, kind: 'plain' | 'bevel' | 'part' = 'plain') {
+  const m = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: kind === 'part' })
+  m.defines = { NL: lights, ...(kind === 'bevel' ? { BEVEL: '' } : {}) }
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U)
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
+        #ifdef BEVEL
+        attribute vec3 aOff;
+        #endif
         attribute vec2 aInfo; flat varying vec2 vInfo; varying vec3 vW; varying vec3 vN; varying vec3 vL; varying vec3 vS;`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        #ifdef BEVEL
+          vec3 size_ = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); objectNormal *= size_; // turned, not stretched
+        #endif`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vInfo = aInfo; vL = position; vS = vec3(0.);
         #ifdef USE_INSTANCING
           vec3 sq = vec3(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz));
-          vS = sqrt(sq); vW = (modelMatrix * instanceMatrix * vec4(position, 1.)).xyz;
-          vN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * (normal / sq));
+          vS = sqrt(sq); vec3 nn = normal;
+          #ifdef BEVEL
+            transformed += aOff * min(.05, min(vS.x, min(vS.y, vS.z)) * .3) / vS; nn *= vS; vL = transformed;
+          #endif
+          vW = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;
+          vN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * (nn / sq));
         #else
           vW = (modelMatrix * vec4(position, 1.)).xyz; vN = normalize(mat3(modelMatrix) * normal);
         #endif`)
@@ -112,7 +124,7 @@ export function surface(lights: number) {
               if (look < .1) base *= 1. - .3 * smoothstep(.76, .78, f.y) * step(f.y, .84);
               base *= .86 + .2 * vn(vec2(u * 1.7, vW.y * .22)); // rain has run down it for years
             }
-          } else if (look < 1.5) { base *= 1. - .32 * (top ? 0. : line(vW.y, .22, .02)); base *= .85 + .25 * vn(vW.xz * 3. + vW.y); wet = top ? uWet : 0.; gloss = .35; }
+          } else if (look < 1.5) { base *= .85 + .25 * vn(vW.xz * 3. + vW.y); wet = top ? uWet : 0.; gloss = .35; }
           else if (look > 2.5 && look < 3.5) { base *= 1. - .3 * max(line(u, 2., .018), line(vW.y, 2., .018)); }
           else if (look > 3.5 && look < 4.5 || look > 6.5 && look < 8.5) { // the way on: hot red, edged with light
             bool on = look < 4.5 || (look < 7.5 ? (top || down < .3) : (n.y < -.6 || (!top && vW.y < vInfo.y + .32)));
@@ -130,6 +142,7 @@ export function surface(lights: number) {
           }
           else if (look > 5.5 && look < 6.5) { gAdd += mirror(reflect(eye, n)) * .55 + uLit[1] * .05; base *= .3; gloss = .8; }
           else if (look > 8.5 && look < 9.5) { gAdd += uRim * .6; base *= 0.; } // light strip
+          else if (look > 9.5) { base *= .8 + .35 * vn(vW.xz * 4. + vW.y * 3.); gloss = .4; wet = n.y > .5 ? uWet : 0.; vec3 r = mirror(reflect(eye, n)); gAdd += r * base * 1.1 * (.25 + .75 * pow(1. - abs(dot(eye, n)), 3.)) + uRim * .05 * pow(1. - abs(dot(eye, n)), 2.); }
           // outlines of light on the far towers, as the 2D skyline had
           if (look < .5 && vS.y > 0. && fw > .03) { float ed = top ? edge : min(e.y, e.x < e.z ? e.z : e.x); gAdd += uRim * (1. - smoothstep(fw * .5, fw * 1.4 + .08, ed)) * clamp((away - 40.) / 60., 0., 1.) * .55; }
 

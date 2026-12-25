@@ -272,7 +272,9 @@ function tune(real: number) {
   if (frames < 90) return
   const avg = slow / frames; frames = slow = 0
   if (avg < 1 / 50) return
-  if (ratio > 1.1) { ratio = Math.max(1.1, ratio * 0.85); size() } // sharpness goes first, then the glow, then more sharpness
+  if (ratio > 1.3) { ratio = Math.max(1.3, ratio * 0.85); size() } // a little sharpness goes first, then small parts, more sharpness, and last the glow
+  else if (stage.detail > 0.5) stage.detail = 0.5
+  else if (ratio > 1) { ratio = Math.max(1, ratio * 0.85); size() }
   else if (post.on) post.on = false
   else if (ratio > 0.75) { ratio = Math.max(0.75, ratio * 0.85); size() }
 }
@@ -283,4 +285,4 @@ run.player.pitch = -0.04
 requestAnimationFrame(frame)
 
 // for the screenshot script
-Object.assign(window, { nc: { get run() { return run }, begin, save, place: (p: string) => { place = p }, useBot(short = false) { bot = new Bot(run.world, run.world[short ? 'short' : 'route']) }, draw, cam, stage, post, body, step(n: number) { for (let i = 0; i < n; i++) { if (bot) run.step(bot.step(run.player)); eye.update(run.player, DT, cam, feet.copy(run.player.pos as THREE.Vector3), save); body.update(run.player, DT, cam, feet, eye.phase); run.player.events.length = 0 } }, stop() { state = 'pause' } } })
+Object.assign(window, { nc: { gl, get run() { return run }, begin, save, place: (p: string) => { place = p }, useBot(short = false) { bot = new Bot(run.world, run.world[short ? 'short' : 'route']) }, draw, cam, stage, post, body, step(n: number) { for (let i = 0; i < n; i++) { if (bot) run.step(bot.step(run.player)); eye.update(run.player, DT, cam, feet.copy(run.player.pos as THREE.Vector3), save); body.update(run.player, DT, cam, feet, eye.phase); run.player.events.length = 0 } }, stop() { state = 'pause' } } })
