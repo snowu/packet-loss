@@ -11,6 +11,8 @@ export const U = {
   uHaze: col(), uDeep: col(), uRim: col(), uLit: { value: [0, 1, 2, 3].map(() => new THREE.Color()) }, uWindows: { value: 0.4 },
   uDisc: { value: new THREE.Vector4(0, 1, 0, 0) }, uDiscCol: col(), uHalo: { value: 0 },
   uLight: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, uLightCol: { value: Array.from({ length: 6 }, () => new THREE.Color()) },
+  /** the searchlight: where it is and how far it gets (0 is off), which way it points and the cosine of its half width */
+  uBeam: { value: new THREE.Vector4() }, uBeamDir: { value: new THREE.Vector4(0, -1, 0, 1) }, uBeamCol: col(),
 }
 export function setMood(m: Mood) {
   m.sky.forEach((c, i) => U.uSky.value[i].setHex(c)); m.cloud.forEach((c, i) => U.uCloud.value[i].setHex(c)); m.lit.forEach((c, i) => U.uLit.value[i].setHex(c))
@@ -56,7 +58,7 @@ export function surface(lights: number, kind: 'plain' | 'bevel' | 'part' = 'plai
       .replace('#include <common>', `#include <common>
         flat varying vec2 vInfo; varying vec3 vW; varying vec3 vN; varying vec3 vL; varying vec3 vS; flat varying vec3 vTurn; vec3 gTilt = vec3(0.);
         uniform float uTime, uRain, uWet, uFlash, uWindows; uniform vec3 uSky[4], uLit[4], uHaze, uDeep, uRim, uDiscCol; uniform vec4 uDisc;
-        uniform vec4 uLight[6]; uniform vec3 uLightCol[6];
+        uniform vec4 uLight[6]; uniform vec3 uLightCol[6]; uniform vec4 uBeam, uBeamDir; uniform vec3 uBeamCol;
         vec3 gAdd = vec3(0.);
         ${NOISE}
         // a line every s, w wide, that fades out before it can shimmer
@@ -195,6 +197,11 @@ export function surface(lights: number, kind: 'plain' | 'bevel' | 'part' = 'plai
           }
           // the signs nearest you light the roof, and streak across it when it is wet
           vec3 r = reflect(eye, bump);
+          if (uBeam.w > 0.) { // a drone's searchlight
+            vec3 to = vW - uBeam.xyz; float d = length(to); to /= d; float c = dot(to, uBeamDir.xyz);
+            float in_ = smoothstep(uBeamDir.w - .004, uBeamDir.w + .012, c) * (1. - smoothstep(uBeam.w - .5, uBeam.w + .3, d)) * (.75 + .25 * smoothstep(uBeamDir.w, 1., c));
+            gAdd += (base * 6. + .16) * uBeamCol * in_ * (.15 + .85 * max(dot(normalize(n + gTilt * 1.4), -to), 0.));
+          }
           for (int i = 0; i < NL; i++) {
             vec3 to = uLight[i].xyz - vW; float d = length(to); to /= d; float reach = uLight[i].w;
             float fall = 1. / (1. + d * d * .022) * (1. - smoothstep(26., 44., d)) * reach;

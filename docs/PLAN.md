@@ -28,6 +28,6 @@ Decided by the owner: not a copy of Mirror's Edge but the 2D game's cyberpunk ro
 2. Controls: on a phone the view looks ahead by itself (`src/sim/guide.ts`), and the look is slow for aiming and fast for a flick (`src/sim/swipe.ts`). Next: tune both by how they feel in the hand.
 3. Modes. The owner is thinking aloud here, nothing is settled:
    - **Free run:** a whole district with no clock, and things to find.
-   - **Drones:** searchlights that notice you if you are slow or in the open. Break the line of sight, or outrun them. Still no fighting.
+   - **Drones:** started. One flies over the practice yard ("Shake the drone"). Its light finds you, it chases, and it gives up once it has lost sight of you for a few seconds; a full trace sends you back to the start. No fighting. If dodging it is fun, a free-run district with packets to find comes next.
    - **Heist:** a run of deliveries with drones on your tail, using the 2D game's trace and contract rules. Not a full roguelike.
 4. More courses, and the daily.

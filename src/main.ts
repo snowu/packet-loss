@@ -11,6 +11,7 @@ import { offline } from './offline'
 import type { Input } from './sim/player'
 import { Run } from './sim/run'
 import { Body } from './view/body'
+import { DroneView } from './view/drone'
 import { Eye } from './view/eye'
 import { environment } from './view/environment'
 import { Figure } from './view/figure'
@@ -69,10 +70,14 @@ let trail: number[] = []
 type State = 'title' | 'play' | 'pause' | 'over'
 let state: State = 'title', place = 'one', built = 'one' // a course id, or 'yard'
 let run = new Run(course(), true), bot: Bot | null = new Bot(run.world), guide = new Guide(run.world)
+const hunters: DroneView[] = []
 function build(mood: string) {
   const m = MOODS[mood]
   stage.load(run.world, m); gl.toneMappingExposure = m.exposure; post.strength = m.bloom
-  body.light(environment(gl, m)); sound.rain = m.rain
+  const env = environment(gl, m)
+  body.light(env); sound.rain = m.rain
+  hunters.splice(0).forEach((h) => h.remove())
+  for (const _ of run.world.patrols) { const h = new DroneView(env); h.add(stage.scene); hunters.push(h) }
   document.body.dataset.mood = mood
 }
 stage.weather.flashes = save.flashes; stage.weather.onStrike = (far) => sound.thunder(far)
@@ -110,11 +115,12 @@ function show(s: State) {
   document.body.classList.toggle('playing', s === 'play')
   document.body.classList.toggle('touching', touch)
   hud.hidden = s !== 'play'; $('#touch').hidden = !(touch && s === 'play')
-  $('#clock').hidden = !run.timed
+  $('#clock').hidden = !run.timed; $('#trace').hidden = !run.drones.length
+  if (s !== 'play') { sound.noDrone(); $('#where').hidden = true; $('#lit').style.opacity = '0' }
   if (s !== 'play') { input.unlock(); hint.classList.remove('on') }
   if (s === 'play') card.innerHTML = ''
   if (s === 'title') card.innerHTML = `<section><h1>Packet Loss</h1><p>You carry what the network can’t. Run the roofs, follow the red, and don’t slow down.</p>
-    <div class="go">${COURSES.map(entry).join('')}<button type="button" data-go="yard">Practice yard <small>No clock</small></button></div>${controls()}${settings()}</section>`
+    <div class="go">${COURSES.map(entry).join('')}<button type="button" data-go="yard">Practice yard <small>No clock</small></button><button type="button" data-go="hunt">Shake the drone <small>Practice yard</small></button></div>${controls()}${settings()}</section>`
   if (s === 'pause') card.innerHTML = `<section><h2>Paused</h2><div class="go"><button type="button" data-go="on">Carry on</button><button type="button" data-go="again">Restart</button><button type="button" data-go="title">Menu</button></div>${controls()}${settings()}</section>`
 }
 
@@ -122,8 +128,8 @@ card.addEventListener('click', (e) => {
   const go = (e.target as HTMLElement).closest<HTMLElement>('[data-go]')?.dataset.go
   if (!go) return
   sound.start()
-  if (go === 'title') { if (place === 'yard') place = 'one'; begin(true); return }
-  if (go === 'yard' || COURSES.some((c) => c.id === go)) { place = go; begin(false) }
+  if (go === 'title') { if (!COURSES.some((c) => c.id === place)) place = 'one'; begin(true); return }
+  if (go === 'yard' || go === 'hunt' || COURSES.some((c) => c.id === go)) { place = go; begin(false) }
   if (go === 'again') begin(false)
   if (go === 'on') show('play')
   input.lock()
@@ -136,7 +142,7 @@ card.addEventListener('input', (e) => {
 
 function begin(demo: boolean) {
   const c = COURSES.find((o) => o.id === place)
-  if (built !== place) { run = new Run(c ? c.make() : yard(), !!c); build(c ? c.mood : 'acid'); built = place; said.clear() } else run.restart()
+  if (built !== place) { run = new Run(c ? c.make() : yard(place === 'hunt'), !!c); build(c ? c.mood : 'acid'); built = place; said.clear() } else run.restart()
   bot = demo ? new Bot(run.world) : null; guide = new Guide(run.world)
   trail = []; left = 0; falling = 0; fade = 1; splitT = 0
   run.player.pitch = -0.04
@@ -181,7 +187,8 @@ function hints() {
   if (run.player.mode === 'air' && run.player.vel.y < -7 && run.player.vel.y < (place === 'one' ? -7 : -13) && (place !== 'one' || run.gate >= 3) && (save.hints.roll ?? 0) < 3 && !said.has('roll')) say('roll', touch ? 'Big drop: <b>Slide</b> just before you land to roll' : 'Big drop: <kbd>Shift</kbd> just before you land to roll')
 }
 const said = new Set<string>()
-function say(id: string, html: string) { said.add(id); save.hints[id] = (save.hints[id] ?? 0) + 1; keep(); hint.innerHTML = html; hint.classList.add('on'); hintT = 2.6 }
+function say(id: string, html: string) { if (said.has(id)) return; said.add(id); save.hints[id] = (save.hints[id] ?? 0) + 1; keep(); tell(html) }
+function tell(html: string) { hint.innerHTML = html; hint.classList.add('on'); hintT = 2.6 }
 
 // ---- the loop ----
 let last = performance.now(), clock = 0, slow = 0, frames = 0, shown = ''
@@ -222,6 +229,11 @@ function frame(now: number) {
         sound.gate(false)
       }
       if (run.fell && !falling) falling = 0.28
+      if (run.caught && !falling) { falling = 0.5; sound.caught(); tell('Caught. Back to the start') }
+      for (const d of run.drones) for (const e of d.events.splice(0)) {
+        if (e === 'spot') { sound.spotted(); say('spot', 'Spotted! Break its line of sight or outrun it') }
+        if (e === 'lost') { sound.lost(); tell('You lost it') }
+      }
     }
     if (falling) { // white out, then back at the last gate
       falling -= dt; fade = Math.min(1, fade + dt * 5)
@@ -240,6 +252,7 @@ function draw(dt: number) {
     body.update(p, dt, cam, feet, eye.phase)
   }
   stage.update(clock, dt, cam.position, vel.set(p.vel.x, p.vel.y, p.vel.z))
+  hunted(dt, k)
   const g = record().ghost, at = run.time / GHOST, n = Math.floor(at)
   ghost.visible = state === 'play' && run.timed && run.going && (n + 2) * 3 <= g.length
   if (ghost.visible) {
@@ -267,6 +280,23 @@ function draw(dt: number) {
   post.fast = Math.max(0, Math.min(1, (Math.hypot(p.speed, p.vel.y * 0.6) - 10.5) / 7)) * save.motion
   post.render(stage.scene, cam, clock)
 }
+
+/** The drones: drawn, heard, and pointed to while they are after you. */
+function hunted(dt: number, k: number) {
+  const p = run.player
+  run.drones.forEach((d, i) => hunters[i]?.update(d, k, dt, clock, cam.position, run.world))
+  const d = run.drones[0]
+  if (!d || state !== 'play') return
+  const dx = d.pos.x - p.pos.x, dz = d.pos.z - p.pos.z, far = Math.hypot(dx, d.pos.y - p.pos.y, dz), turn = Math.atan2(-dx, -dz) - p.yaw, after = d.mind !== 'patrol'
+  const lit = d.lit && (d.mind === 'chase' || d.mind === 'search')
+  sound.drone(far, -Math.sin(turn), Math.hypot(d.vel.x, d.vel.z), run.trace, lit, dt)
+  $('#where').hidden = !after; $('#where').style.transform = `rotate(${(-turn).toFixed(3)}rad)`
+  glare += ((lit ? 0.35 + 0.65 * run.trace : 0) - glare) * (1 - Math.exp(-9 * dt)); $('#lit').style.opacity = glare.toFixed(3)
+  $('#trace > i > i').style.transform = `scaleX(${run.trace.toFixed(3)})`
+  const text = d.mind === 'patrol' ? (run.escapes ? `Lost it ${run.escapes}×` : 'Unseen') : d.mind === 'alert' ? 'Spotted' : lit ? 'In the light' : 'Searching'
+  if (text !== word) { word = text; $('#trace span').textContent = text }
+}
+let word = '', glare = 0
 
 /** Drop resolution before dropping frames. */
 function tune(real: number) {

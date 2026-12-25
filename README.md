@@ -4,7 +4,7 @@
 
 First-person rooftop parkour across a neon city in the rain. The movement owes a great deal to Mirror's Edge; the city grew out of the 2D game. No fighting: just momentum, and a clean line.
 
-**Status:** being rebuilt from the 2D runner, which is parked in [`legacy/`](legacy/). So far there are two timed courses with medals, checkpoint splits and the ghost of your best run, and a practice yard with no clock. The second course, the towers, climbs 25 metres and dives back down, with a shortcut on every leg; gold needs them. [docs/PLAN.md](docs/PLAN.md) says what comes next.
+**Status:** being rebuilt from the 2D runner, which is parked in [`legacy/`](legacy/). So far there are two timed courses with medals, checkpoint splits and the ghost of your best run, and a practice yard with no clock, which you can also play with a drone hunting you. The second course, the towers, climbs 25 metres and dives back down, with a shortcut on every leg; gold needs them. [docs/PLAN.md](docs/PLAN.md) says what comes next.
 
 ## Play
 
@@ -32,6 +32,7 @@ On a phone, move your thumb slowly to aim and flick it to turn fast. The view al
 - **Wall run.** Jump along a wall and keep running. Jump to kick off; looking away from the wall aims the kick.
 - **Slide.** A burst of speed, then drag. Slopes speed you up. Jumping out keeps it all.
 - **Roll.** After a drop of 5 m or more, press slide just before you land, or land hard and lose two thirds of your speed.
+- **Drones** hunt with a searchlight. In it, your trace fills, slower the faster you run. Get something between you or outrun it, and it gives up.
 - **Red pads** spring you up when you jump on them. **Red cables** are caught by jumping near them.
 
 ## Work on it

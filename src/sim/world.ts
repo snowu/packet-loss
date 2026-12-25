@@ -33,6 +33,8 @@ export class World {
   /** which of the two `go` is laying out */
   way: 'both' | 'main' | 'short' = 'both'
   tips: Tip[] = []
+  /** the rounds drones fly */
+  patrols: V3[][] = []
   start = { x: 0, y: 0, z: 0, yaw: 0 }
 
   add(x: number, y: number, z: number, w: number, d: number, h: number, yaw = 0, look: Look = 'prop', rise = 0) {
@@ -146,6 +148,24 @@ export class World {
       hits.push({ t: t0, nx: nlx * s.c + nlz * s.s, nz: -nlx * s.s + nlz * s.c, solid: s })
     }
     return hits.sort((a, b) => a.t - b.t)
+  }
+
+  /** How far along the line from a to b the first solid is: 1 if there is none. */
+  sight(a: V3, b: V3) {
+    let best = 1
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, flat = dx * dx + dz * dz
+    for (const s of this.solids) {
+      const ox = a.x - s.x, oz = a.z - s.z, k = flat ? Math.max(0, Math.min(1, -(ox * dx + oz * dz) / flat)) : 0
+      if ((ox + dx * k) ** 2 + (oz + dz * k) ** 2 > s.r * s.r) continue
+      const lx = ox * s.c - oz * s.s, lz = ox * s.s + oz * s.c, vx = dx * s.c - dz * s.s, vz = dx * s.s + dz * s.c
+      let t0 = 0, t1 = best
+      // inside a face where out + v t <= 0
+      const face = (out: number, v: number) => { if (Math.abs(v) < 1e-9) { if (out > 0) t1 = -1 } else if (v > 0) t1 = Math.min(t1, -out / v); else t0 = Math.max(t0, -out / v) }
+      face(lx - s.hx, vx); face(-lx - s.hx, -vx); face(lz - s.hz, vz); face(-lz - s.hz, -vz)
+      face(s.y - a.y, -dy); face(a.y - (s.y + s.h + s.slope * lz), dy - s.slope * vz)
+      if (t0 < t1) best = t0
+    }
+    return best
   }
 
   /** Push a round body out of anything it overlaps. Calls back with each surface normal. */

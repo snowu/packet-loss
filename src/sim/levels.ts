@@ -234,8 +234,8 @@ export function spire(): World {
   return w
 }
 
-/** One big roof with every move on it, to play about on. */
-export function yard(): World {
+/** One big roof with every move on it, to play about on; `hunted` puts a drone over it. */
+export function yard(hunted = false): World {
   const w = new World()
   w.start = { x: 0, y: 0, z: 26, yaw: 0 }
   const a = w.section(0, 0, 0, 0)
@@ -264,5 +264,6 @@ export function yard(): World {
   a.pad(0, 30, 0, 4)
   // the neighbours
   a.roof(-10, 10, 46, 60, 0.5); a.roof(-32, -14, 46, 62, 3.5); a.roof(40, 54, -20, 10, -1); a.roof(-56, -40, -20, 14, -4)
+  if (hunted) w.patrols.push([[14, 18], [0, 23], [-11, 24], [-18, 8], [-11, -8], [1, -8], [0, 9], [16, 4]].map(([r, f]) => ({ ...a.at(r, f), y: 6.4 })))
   return w
 }

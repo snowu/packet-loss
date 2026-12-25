@@ -89,3 +89,16 @@ export const SWIPE = {
   nod: 0.8, arc: 0.35, // up and down counts for less, least of all in a sideways swipe
   button: 12, // a thumb pressing a button may wobble this far
 }
+
+/** Security drones (see drone.ts). */
+export const DRONE = {
+  stroll: 5, sweep: 1.1, idle: 1.3, ahead: 5, lean: 4, wide: 0.3, bored: 2.2, // on patrol: speed, how the light swings, how fast it turns, where it falls, how broad it is, and how soon it looks elsewhere
+  speed: 7.2, push: 11, climb: 5, // a sprint outruns it
+  stand: 6.5, above: 4.6, // where it likes to hang, chasing
+  range: 19, cone: 0.23, // the light: how far, and half how wide
+  turn: 2.3, // how fast the light can follow: cut across close by, and it slips off you
+  notice: 0.25, pause: 0.6, // a moment in the light is nothing; then it stops, and you have this long
+  guess: 0.7, slip: 0.5, giveUp: 3.4, blind: 1.5,
+}
+/** How a chase adds up. Shares of the meter a second. */
+export const TRACE = { still: 0.42, sprint: 0.11, drain: 0.13, calm: 0.4 }
