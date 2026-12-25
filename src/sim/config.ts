@@ -40,6 +40,7 @@ export const VAULT = {
   max: 1.4, // anything lower than this is vaulted
   lead: 0.17, // seconds of running ahead that it starts from
   timed: 0.27, // pressing jump inside this lead is a clean vault
+  late: 0.08, // and so is pressing it this soon after it has begun
   cleanBoost: 0.9,
   lazyKeep: 0.86,
 }
@@ -65,7 +66,7 @@ export const WALL = {
 
 export const SLIDE = { min: 0.42, boost: 1.7, again: 0.9, drag: 2.3, steer: 1.9, slope: 17, jump: 7.3 }
 
-export const LAND = { hard: 16, window: 0.34, roll: 0.55, stun: 0.5, keep: 0.35 }
+export const LAND = { hard: 16, window: 0.34, roll: 0.55, free: 0.3, stun: 0.5, keep: 0.35 }
 
 export const ZIP = { catch: 1.15, hand: 2.15, min: 8, top: 17, accel: 9, up: 5.6 }
 

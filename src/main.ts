@@ -350,7 +350,7 @@ function frame(now: number) {
         if (e.type === 'land') { eye.hit(Math.min(2.6, e.n * 0.17)); body.hit(Math.min(3, e.n * 0.2)) }
         if (e.type === 'hard') eye.hit(6.5)
         if (e.type === 'jump' || e.type === 'pad' || e.type === 'walljump') eye.hit(0.5)
-        if (e.type === 'vault') eye.hit(0.9)
+        if (e.type === 'vault' && e.n < 3) eye.hit(0.9)
       }
       if (run.passed !== null && !bot) {
         if (run.done) { finish(); break }
