@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import { Bot } from '../src/sim/bot'
 import { course, spire, stack } from '../src/sim/levels'
 import { MEDALS } from '../src/sim/medals'
+import { needle } from '../src/sim/needle'
 import { Run } from '../src/sim/run'
 
 function go(level: () => ReturnType<typeof course>, way: 'route' | 'short', early = 0) {
@@ -19,7 +20,7 @@ function go(level: () => ReturnType<typeof course>, way: 'route' | 'short', earl
 }
 
 test('every way through every course can be run clean', () => {
-  for (const r of [go(course, 'route'), go(spire, 'route'), go(spire, 'short'), go(stack, 'route')]) {
+  for (const r of [go(course, 'route'), go(spire, 'route'), go(spire, 'short'), go(stack, 'route'), go(needle, 'route')]) {
     expect(r.run.done).toBe(true)
     expect(r.bad).toEqual([])
   }
