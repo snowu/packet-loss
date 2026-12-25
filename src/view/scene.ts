@@ -1,124 +1,20 @@
 // Draws the world: every box in one instanced mesh, slopes, cables, the far city and the sky.
 import * as THREE from 'three'
 import type { Look, Solid, World } from '../sim/world'
+import { MOODS, type Mood } from './mood'
+import { SHEET, signs, tallAt, tallColor, wideAt, wideColor } from './signs'
+import { setMood, sky, surface, U } from './surface'
+import { Weather } from './weather'
 
-export const RED = 0xe8231b
+export const RED = 0xff2a1a
 interface Box { x: number; y: number; z: number; w: number; h: number; d: number; yaw: number; look: number; top: number; color: number; far?: boolean }
-const HORIZON = new THREE.Color(0xd3e6f5)
 const LOOKS: Record<Look, number> = { tower: 0, roof: 0, prop: 1, duct: 2, wall: 3, red: 4, slope: 5, glass: 6 }
-const TOWERS = [0xffffff, 0xf4f6f9, 0xeef2f6, 0xfbf8f2, 0xe6edf4]
-const ACCENTS = [0xff8a1f, 0x1f6fe0, 0xffc928, 0x19a89a]
+const STRIP = 9 // a strip of light
 
 /** Red things with air beneath them are for sliding under. */
 const hung = (w: World, s: Solid) => s.look === 'red' && s.h < 2 && Math.min(s.hx, s.hz) < 1 && !w.solids.some((o) => o !== s && Math.abs(w.topAt(o, s.x, s.z) - s.y) < 0.1 && w.outside(o, s.x, s.z) === 0)
 
 const rng = (n: number) => () => ((n = (n * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff)
-
-/** Panels, windows and grime worked out from world position, so one material does the lot. */
-function surface() {
-  const m = new THREE.MeshLambertMaterial({ color: 0xffffff })
-  m.onBeforeCompile = (sh) => {
-    sh.uniforms.uSun = { value: SUN }
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>
-        attribute vec2 aInfo; varying vec2 vInfo; varying vec3 vW; varying vec3 vN;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vInfo = aInfo;
-        #ifdef USE_INSTANCING
-          vW = (modelMatrix * instanceMatrix * vec4(position, 1.)).xyz;
-          vN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * (normal / vec3(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz))));
-        #else
-          vW = (modelMatrix * vec4(position, 1.)).xyz; vN = normalize(mat3(modelMatrix) * normal);
-        #endif`)
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>
-        varying vec2 vInfo; varying vec3 vW; varying vec3 vN;
-        uniform vec3 uSun; vec3 gGlass = vec3(0.); float gPane = 0.;
-        // what a window sees: sky, sun, and the city across the street
-        vec3 mirror(vec3 r, float seed){
-          vec3 c = mix(vec3(.66, .86, 1.), vec3(.05, .30, .74), pow(clamp(r.y * 1.5, 0., 1.), .55));
-          float a = atan(r.x, r.z) * 9., b = floor(a), t = fract(sin(b * 91.7) * 437.5) * .26 - .10;
-          c = mix(c, vec3(.30, .50, .70) + .14 * fract(b * .37), 1. - smoothstep(t - .015, t + .015, r.y));
-          float s = max(dot(r, uSun), 0.); return c + vec3(1., .9, .72) * (pow(s, 350.) * 5. + pow(s, 18.) * .35);
-        }
-        float h21(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
-        // a line every s, w wide, that fades out before it can shimmer
-        float line(float x, float s, float w){ float f = fwidth(x); float d = abs(fract(x / s - .5) - .5) * s; return (1. - smoothstep(w, w + f * 1.2, d)) * clamp(1.6 - f * 5., 0., 1.); }`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        {
-          float look = vInfo.x, down = vInfo.y - vW.y;
-          vec3 n = normalize(vN); vec3 base = diffuseColor.rgb;
-          vec3 side = normalize(vec3(-n.z, 0.0001, n.x)); float u = dot(vW, side);
-          bool top = n.y > .6;
-          if (look < .5) {
-            if (top) {
-              base = mix(base, vec3(.90, .92, .94), .6);
-              vec2 q = vW.xz; base *= 1. - .05 * h21(floor(q / 3.)) ;
-              base *= 1. - .16 * max(line(q.x, 3., .02), line(q.y, 3., .02));
-            } else if (down > 1.4) {
-              float far = clamp(fwidth(u) * 1.4 - .15, 0., 1.);
-              vec2 cell = vec2(u / 2.4, (down - 1.4) / 3.4), id = floor(cell), f = fract(cell);
-              float k = fwidth(u) / 2.4 + .004, j = fwidth(vW.y) / 3.4 + .004;
-              float win = 0.;
-              // three kinds of front: set-in windows, ribbons, and sheer glass
-              vec4 g = look < .1 ? vec4(.10, .90, .20, .78) : look < .3 ? vec4(-.1, 1.1, .26, .80) : vec4(.018, .982, .03, .95);
-              win = smoothstep(g.x, g.x + k, f.x) * (1. - smoothstep(g.y - k, g.y, f.x)) * smoothstep(g.z, g.z + j, f.y) * (1. - smoothstep(g.w - j, g.w, f.y));
-              win = mix(win, look < .1 ? .46 : look < .3 ? .54 : .89, far);
-              vec3 sky = mix(vec3(.30, .47, .64), vec3(.60, .78, .92), clamp(h21(id) * .5 + (1. - f.y) * .5, 0., 1.));
-              vec3 eye = normalize(vW - cameraPosition);
-              // each pane is hung a hair out of true, as real ones are
-              vec3 pn = normalize(n + side * (h21(id) - .5) * .05 + vec3(0., (h21(id + 7.) - .5) * .04, 0.));
-              vec3 r = reflect(eye, mix(pn, n, far)); float fr = (look < .3 ? .42 : .66) + (look < .3 ? .58 : .34) * pow(1. - abs(dot(eye, n)), 3.);
-              vec3 room = mix(vec3(.05, .13, .22), vec3(.30, .42, .50), step(.72, h21(id + 3.)) * smoothstep(.3, .75, f.y));
-              // a sill in light and a head in shade give the wall some depth
-              if (look < .1) base *= 1. + .05 * smoothstep(.16, .2, f.y) * step(f.y, .2) - .16 * smoothstep(.78, .8, f.y) * step(f.y, .84);
-              gPane = win; gGlass = mix(mix(room, sky, far), mirror(r, 0.), fr);
-              base = mix(base, vec3(0.), win);
-            }
-          } else if (look < 1.5) { base *= 1. - .14 * (top ? 0. : line(vW.y, .22, .016)); }
-          else if (look > 2.5 && look < 3.5) { base *= 1. - .1 * max(line(u, 2., .015), line(vW.y, 2., .015)); }
-          else if (look > 6.5) { // hurdles and ducts: white, with red where you touch or duck
-            float edge = look < 7.5 ? step(down, .3) : step(vInfo.y, vW.y);
-            bool on = look < 7.5 ? (top || edge > .5) : (n.y < -.6 || (!top && vW.y < vInfo.y + .32));
-            base = on ? base : vec3(.93, .95, .97) * (1. - .1 * line(u, 1.25, .012));
-          }
-          else if (look > 3.5 && look < 4.5) { base *= 1. - .16 * max(line(top ? vW.x : u, 2.5, .014), line(top ? vW.z : vW.y, 2.5, .014)); }
-          else if (look > 4.5 && look < 5.5) { vec2 q = vW.xz; base = mix(base, vec3(.93, .97, 1.), max(line(q.x, 2.5, .05), line(q.y, 2.5, .05)) * .8); }
-          else if (look > 5.5 && look < 6.5) { base = mix(base, top ? vec3(.42, .62, .78) : base, .85); }
-          // soft dirt and bounce where a thing meets the roof is left to the shadows; the street end goes blue
-          base = mix(base, vec3(.60, .74, .87), clamp((down - 14.) / 70., 0., look > 7.5 ? 0. : .55));
-          float deep = clamp((down - 14.) / 70., 0., .55); gGlass = mix(gGlass, vec3(.60, .74, .87), deep);
-          diffuseColor.rgb = base * (1. - gPane);
-        }`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance += gGlass * gPane * .92;
-        if (diffuseColor.r > diffuseColor.g * 3.) totalEmissiveRadiance += diffuseColor.rgb * .3; // the way on stays bright, even in shade`)
-  }
-  return m
-}
-
-function sky() {
-  return new THREE.Mesh(new THREE.SphereGeometry(900, 32, 20), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { sun: { value: SUN }, horizon: { value: HORIZON } },
-    vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position.z = gl_Position.w * .99999; }',
-    fragmentShader: `varying vec3 d; uniform vec3 sun, horizon;
-      float h(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
-      float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
-      float fbm(vec2 p){ float a = 0., s = .5; for (int i = 0; i < 5; i++) { a += s * n(p); p = p * 2.07 + 3.1; s *= .5; } return a; }
-      void main(){ vec3 v = normalize(d); float y = max(v.y, 0.);
-        vec3 c = mix(horizon, vec3(.10, .40, .82), pow(clamp(y * 1.5, 0., 1.), .62));
-        vec2 q = v.xz / (y + .16); float cl = smoothstep(.52, .86, fbm(q * vec2(1.1, 2.2) + 4.)) * smoothstep(.02, .3, y);
-        c = mix(c, vec3(1.), cl * .75);
-        float s = max(dot(v, sun), 0.); c += vec3(1., .93, .8) * (pow(s, 900.) * 3. + pow(s, 24.) * .22);
-        gl_FragColor = vec4(c, 1.);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-  }))
-}
-
-export const SUN = new THREE.Vector3(0.52, 0.66, 0.54).normalize()
 
 /** Soft shade, and a blush of colour, where things meet the roof. Worked out from the box itself, so it costs one flat quad each. */
 function contact() {
@@ -136,49 +32,60 @@ function contact() {
       #include <fog_pars_fragment>
       void main(){ vec2 e = abs(q) - vBox.xy; float d = length(max(e, 0.)) / vBox.z; if (d >= 1.) discard;
         float k = pow(1. - d, 2.4); float red = step(vC.g * 3., vC.r);
-        gl_FragColor = vec4(mix(vec3(.10, .15, .24), vec3(.95, .16, .08), red * .8), k * mix(.42, .30, red) * vBox.w);
-        #include <colorspace_fragment>
+        gl_FragColor = vec4(mix(vec3(.01, .01, .03), vec3(1.6, .10, .04), red), k * mix(.62, .42, red) * vBox.w);
         #include <fog_fragment>
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }`,
   })
 }
 
+interface Sign { x: number; y: number; z: number; yaw: number; w: number; h: number; uv: [number, number, number, number]; color: string; out: number }
+
 export class Scene {
   scene = new THREE.Scene()
-  private sun = new THREE.DirectionalLight(0xfff1d8, 3.1)
+  weather: Weather
+  mood: Mood = MOODS.storm
+  private key = new THREE.DirectionalLight(0xffffff, 1)
+  private fill = new THREE.HemisphereLight(0xffffff, 0xffffff, 1)
+  private dir = new THREE.Vector3(0, 1, 0)
   private dome = sky()
   private cars: { mesh: THREE.InstancedMesh; at: { x: number; z: number; along: boolean; v: number; y: number }[] } | null = null
   private owned: { dispose(): void }[] = []
   private levelGroup = new THREE.Group()
+  private glows: { at: THREE.Vector3; color: THREE.Color; d: number }[] = []
 
-  constructor(shadow: number) {
-    const s = this.scene
-    s.fog = new THREE.FogExp2(HORIZON.getHex(), 0.0036)
-    s.background = HORIZON
-    s.add(this.dome, new THREE.HemisphereLight(0xbfdcff, 0xe9dccb, 1.75), this.sun, this.sun.target, this.levelGroup)
-    const l = this.sun
+  constructor(shadow: number, private lights: number, drops: number) {
+    const s = this.scene, l = this.key
+    this.weather = new Weather(drops)
+    s.fog = new THREE.FogExp2(0, 0.004)
+    s.add(this.dome, this.fill, l, l.target, this.levelGroup, this.weather.group)
     l.castShadow = true
     l.shadow.mapSize.set(shadow, shadow)
     const c = l.shadow.camera; c.left = c.bottom = -48; c.right = c.top = 48; c.near = 1; c.far = 260
     l.shadow.bias = -0.0004; l.shadow.normalBias = 0.06
   }
 
-  load(w: World) {
+  load(w: World, mood: Mood) {
     for (const o of this.owned.splice(0)) o.dispose()
-    this.levelGroup.clear()
-    const mat = surface(), rnd = rng(11), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color()
+    this.levelGroup.clear(); this.glows = []
+    this.mood = mood; setMood(mood)
+    const fog = this.scene.fog as THREE.FogExp2; fog.color.setHex(mood.haze); fog.density = mood.thick
+    this.dir.set(...mood.keyDir).normalize(); this.key.color.setHex(mood.key); this.fill.color.setHex(mood.over); this.fill.groundColor.setHex(mood.under)
+    this.weather.set(mood.rain, mood.storm)
+    const mat = surface(this.lights), rnd = rng(11), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color()
     this.owned.push(mat)
     const boxes: Box[] = []
-    let accent = 0, tone = 0
+    let tone = 0
     for (const s of w.solids) {
       if (s.slope) continue
       const top = s.y + s.h
-      const color = s.look === 'tower' ? (++tone % 5 === 0 ? ACCENTS[accent++ % 4] : TOWERS[tone % 5])
-        : s.look === 'red' ? RED : s.look === 'wall' ? 0xf2f5f8 : s.look === 'duct' ? 0x5a6672 : s.look === 'glass' ? 0xdfe8ef : 0xe9eef3
+      const color = s.look === 'tower' ? mood.walls[++tone % 5]
+        : s.look === 'red' ? RED : s.look === 'duct' ? 0x23223a : mood.prop
       boxes.push({ x: s.x, y: s.y + s.h / 2, z: s.z, w: s.hx * 2, h: s.h, d: s.hz * 2, yaw: s.yaw, look: s.look === 'tower' ? [0, 0.2, 0, 0.4][tone % 4] : s.look !== 'red' ? LOOKS[s.look] : s.h < 1.35 && Math.min(s.hx, s.hz) < 1 && s.h > 0.9 && !hung(w, s) ? 7 : hung(w, s) ? 8 : 4, top: hung(w, s) ? s.y : top, color })
       if (s.look === 'tower') { // a lip round the edge, so every drop reads
-        for (const [ox, oz, ww, dd] of [[0, -s.hz + 0.1, s.hx * 2, 0.2], [0, s.hz - 0.1, s.hx * 2, 0.2], [-s.hx + 0.1, 0, 0.2, s.hz * 2], [s.hx - 0.1, 0, 0.2, s.hz * 2]]) {
-          boxes.push({ x: s.x + ox * s.c + oz * s.s, y: top + 0.03, z: s.z - ox * s.s + oz * s.c, w: ww + 0.06, h: 0.1, d: dd + 0.06, yaw: s.yaw, look: 1, top: top + 0.1, color: 0xffffff })
+        for (const [ox, oz, ww, dd] of [[0, -s.hz + 0.03, s.hx * 2, 0.06], [0, s.hz - 0.03, s.hx * 2, 0.06], [-s.hx + 0.03, 0, 0.06, s.hz * 2], [s.hx - 0.03, 0, 0.06, s.hz * 2]]) {
+          boxes.push({ x: s.x + ox * s.c + oz * s.s, y: top + 0.01, z: s.z - ox * s.s + oz * s.c, w: ww + 0.04, h: 0.05, d: dd + 0.06, yaw: s.yaw, look: STRIP, top: top + 0.1, color: 0 })
         }
       }
     }
@@ -189,6 +96,7 @@ export class Scene {
     this.shade(w)
     this.trim(w, boxes, rnd)
     this.city(w, boxes, rnd)
+    this.hang(w, boxes, rnd)
     const geo = new THREE.BoxGeometry(1, 1, 1)
     this.owned.push(geo)
     for (const far of [false, true]) {
@@ -216,16 +124,16 @@ export class Scene {
       const info = new Float32Array(p.count * 2)
       for (let i = 0; i < p.count; i++) { info[i * 2] = 5; info[i * 2 + 1] = s.y + s.h + 8 }
       g.setAttribute('aInfo', new THREE.BufferAttribute(info, 2))
-      const sm = surface(); sm.color.setHex(0x6db4e6)
+      const sm = surface(this.lights); sm.color.setHex(mood.prop)
       const mesh = new THREE.Mesh(g, sm)
       mesh.position.set(s.x, s.y, s.z); mesh.rotation.y = s.yaw
       mesh.castShadow = mesh.receiveShadow = true
       this.levelGroup.add(mesh); this.owned.push(g, sm)
     }
-    const red = new THREE.MeshLambertMaterial({ color: RED, emissive: RED, emissiveIntensity: 0.25 })
+    const red = new THREE.MeshBasicMaterial({ color: new THREE.Color(RED).multiplyScalar(1.05) })
     this.owned.push(red)
     for (const z of w.zips) {
-      const g = new THREE.CylinderGeometry(0.035, 0.035, z.len, 6), mesh = new THREE.Mesh(g, red)
+      const g = new THREE.CylinderGeometry(0.024, 0.024, z.len, 6), mesh = new THREE.Mesh(g, red)
       mesh.position.set((z.a.x + z.b.x) / 2, (z.a.y + z.b.y) / 2, (z.a.z + z.b.z) / 2)
       mesh.quaternion.setFromUnitVectors(up, new THREE.Vector3(z.dir.x, z.dir.y, z.dir.z))
       mesh.castShadow = true
@@ -272,18 +180,18 @@ export class Scene {
     for (const s of w.solids) {
       const top = s.y + s.h
       if (s.look === 'prop' && s.h > 0.9) {
-        put(s, 0, 0, top, s.hx * 2 + 0.08, 0.07, s.hz * 2 + 0.08, 0xffffff) // a cap with a lip
+        put(s, 0, 0, top, s.hx * 2 + 0.08, 0.07, s.hz * 2 + 0.08, this.mood.prop) // a cap with a lip
         const k = rnd()
-        if (k < 0.4) { const h = 2 + rnd() * 3.5; put(s, 0, 0, top, 0.07, h, 0.07, 0x4d5863, 2); put(s, 0, 0, top + h * 0.72, 0.9, 0.05, 0.05, 0x4d5863, 2); put(s, 0, 0, top + h * 0.86, 0.55, 0.05, 0.05, 0x4d5863, 2) }
-        else if (k < 0.75) put(s, 0, 0, top + 0.07, Math.min(0.8, s.hx), 0.3, Math.min(0.8, s.hz), 0x9aa7b3, 2) // a fan housing
+        if (k < 0.4) { const h = 2 + rnd() * 3.5; put(s, 0, 0, top, 0.07, h, 0.07, 0x1a1930, 2); put(s, 0, 0, top + h, 0.1, 0.1, 0.1, 0, STRIP); put(s, 0, 0, top + h * 0.72, 0.9, 0.05, 0.05, 0x1a1930, 2); put(s, 0, 0, top + h * 0.86, 0.55, 0.05, 0.05, 0x1a1930, 2) }
+        else if (k < 0.75) put(s, 0, 0, top + 0.07, Math.min(0.8, s.hx), 0.3, Math.min(0.8, s.hz), 0x35335a, 2) // a fan housing
       }
       if (s.look === 'tower') {
         const n = Math.floor(s.hz / 3)
         for (let i = 0; i < n; i++) if (rnd() < 0.5) { // outside air units, hung below the lip
           const side = rnd() < 0.5 ? -1 : 1, z = (rnd() * 2 - 1) * (s.hz - 1.5)
-          put(s, side * (s.hx + 0.3), z, top - 3 - Math.floor(rnd() * 4) * 3.4, 0.6, 0.8, 1.1, 0xdfe6ec)
+          put(s, side * (s.hx + 0.3), z, top - 3 - Math.floor(rnd() * 4) * 3.4, 0.6, 0.8, 1.1, 0x6d6a96)
         }
-        put(s, s.hx + 0.09, s.hz - 0.7, top - 40, 0.16, 39.4, 0.16, 0xb9c4ce, 2) // a downpipe
+        put(s, s.hx + 0.09, s.hz - 0.7, top - 40, 0.16, 39.4, 0.16, 0x35335a, 2) // a downpipe
       }
     }
   }
@@ -306,40 +214,128 @@ export class Scene {
         if (d < 3) continue
         const tall = d > 45 && rnd() < 0.3
         const top = tall ? 14 + rnd() * 62 : d > 14 ? -34 + rnd() * 34 : -52 + rnd() * 18
-        const color = rnd() < 0.07 ? ACCENTS[Math.floor(rnd() * 4)] : TOWERS[Math.floor(rnd() * 5)]
+        const color = this.mood.walls[Math.floor(rnd() * 5)]
         boxes.push({ x: px, y: (top + street) / 2, z: pz, w: bw, h: top - street, d: bd, yaw: 0, look: tall && rnd() < 0.55 ? 0.4 : [0, 0, 0.2, 0.4][Math.floor(rnd() * 4)], top, color, far: true })
-        if (rnd() < 0.6) boxes.push({ x: px + (rnd() - 0.5) * bw * 0.5, y: top + 1.2, z: pz + (rnd() - 0.5) * bd * 0.5, w: 3 + rnd() * 4, h: 2.4 + rnd() * 2, d: 3 + rnd() * 4, yaw: 0, look: 1, top: top + 3, color: 0xe9eef3, far: true })
+        if (rnd() < 0.6) boxes.push({ x: px + (rnd() - 0.5) * bw * 0.5, y: top + 1.2, z: pz + (rnd() - 0.5) * bd * 0.5, w: 3 + rnd() * 4, h: 2.4 + rnd() * 2, d: 3 + rnd() * 4, yaw: 0, look: 1, top: top + 3, color: this.mood.prop, far: true })
       }
     }
     // the street, with a little traffic to make the drop feel deep
-    const g = new THREE.PlaneGeometry(2400, 2400).rotateX(-Math.PI / 2), mat = new THREE.MeshBasicMaterial({ color: 0xa9bccb })
+    const g = new THREE.PlaneGeometry(2400, 2400).rotateX(-Math.PI / 2), mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(this.mood.deep).multiplyScalar(0.8) })
     const floor = new THREE.Mesh(g, mat); floor.position.set((x0 + x1) / 2, street, (z0 + z1) / 2)
     this.levelGroup.add(floor); this.owned.push(g, mat)
-    const cg = new THREE.BoxGeometry(2, 1.6, 4.4), cm = new THREE.MeshLambertMaterial(), n = 260
+    // traffic: lamps on the street, and flyers keeping to the lanes between the blocks
+    const cg = new THREE.BoxGeometry(1, 1, 1), cm = new THREE.MeshBasicMaterial(), n = 420
     const mesh = new THREE.InstancedMesh(cg, cm, n), at = [], c = new THREE.Color()
     for (let i = 0; i < n; i++) {
-      const along = rnd() < 0.5, lane = rnd() < 0.5 ? -2.2 : 2.2
+      const along = rnd() < 0.5, dir = rnd() < 0.5 ? -1 : 1, high = i % 3 === 0
       const gx = Math.floor((x0 - 100 + rnd() * (x1 - x0 + 200)) / cell) * cell + cell / 2, gz = Math.floor((z0 - 100 + rnd() * (z1 - z0 + 200)) / cell) * cell + cell / 2
-      at.push({ x: along ? gx + rnd() * 400 : gx + lane, z: along ? gz + lane : gz + rnd() * 400, along, v: Math.sign(lane) * (8 + rnd() * 8), y: street + 0.8 })
-      mesh.setColorAt(i, c.setHex([0xffffff, 0x2a3440, 0xe8231b, 0xffc928, 0x1f6fe0][Math.floor(rnd() * 5)]))
+      const y = !high ? street + 0.8 + Math.floor(rnd() * 3) * 9 : rnd() < 0.55 ? 34 + rnd() * 26 : -30 + rnd() * 8
+      at.push({ x: along ? gx + rnd() * 400 : gx + dir * 2.2, z: along ? gz + dir * 2.2 : gz + rnd() * 400, along, v: dir * (10 + rnd() * 14), y })
+      mesh.setColorAt(i, c.setHex(dir > 0 ? 0xfff0cf : [0xffb03d, this.mood.neon[0], this.mood.neon[4]][i % 3]).multiplyScalar(1.7))
     }
     mesh.frustumCulled = false
     this.levelGroup.add(mesh); this.owned.push(cg, cm, mesh)
     this.cars = { mesh, at }
   }
 
+  /** Billboards standing beside the way, and neon down the sides of the towers. */
+  private hang(w: World, boxes: Box[], rnd: () => number) {
+    const set: Sign[] = [], way = [...w.route, ...w.short]
+    const clear = (x: number, z: number, y: number, r: number) => {
+      for (const s of w.solids) if (s.y + s.h > y - 4 && w.outside(s, x, z) < r) return false
+      for (const z0 of w.zips) for (let k = 0; k <= 1; k += 0.05) if (Math.hypot(z0.a.x + (z0.b.x - z0.a.x) * k - x, z0.a.z + (z0.b.z - z0.a.z) * k - z) < r + 2) return false
+      for (let i = 1; i < way.length; i++) for (let k = 0; k <= 1; k += 0.1) if (Math.hypot(way[i - 1].x + (way[i].x - way[i - 1].x) * k - x, way[i - 1].z + (way[i].z - way[i - 1].z) * k - z) < r + 3) return false
+      return true
+    }
+    let n = 0
+    const step = 9
+    for (let i = 1; i < way.length; i++) {
+      const a = way[i - 1], b = way[i], len = Math.hypot(b.x - a.x, b.z - a.z)
+      if (len > 60) continue
+      for (let d = 0; d < len; d += step) {
+        const k = d / len, dx = (b.x - a.x) / len, dz = (b.z - a.z) / len, side = rnd() < 0.5 ? -1 : 1, off = 13 + rnd() * 17, big = rnd() < 0.4 ? 1.5 : 1
+        const wide = 8.4 * big, x = a.x + (b.x - a.x) * k - dz * side * off, z = a.z + (b.z - a.z) * k + dx * side * off, y = a.y + (b.y - a.y) * k + 1.5 + rnd() * 5
+        if (!clear(x, z, y, wide / 2 + 1) || set.some((s) => Math.hypot(s.x - x, s.z - z) < 17)) continue
+        const yaw = Math.atan2(dz * side - dx * 0.75, -dx * side - dz * 0.75), id = n++ % SHEET.wide, h = wide / 2
+        set.push({ x, y: y + h / 2, z, yaw, w: wide, h, uv: wideAt(id), color: wideColor(id), out: 1 })
+        const base = y - 1.6, c = Math.cos(yaw), s = Math.sin(yaw), look = [0, 0.2, 0.4][n % 3]
+        // it stands on a building of its own
+        boxes.push({ x: x - s * 1.5, y: (base - 66) / 2, z: z - c * 1.5, w: wide + 2.4, h: base + 66, d: 8, yaw, look, top: base, color: this.mood.walls[n % 5] })
+        boxes.push({ x: x - s * 0.24, y: y + h / 2, z: z - c * 0.24, w: wide + 0.4, h: h + 0.4, d: 0.36, yaw, look: 2, top: y + h, color: 0x17162c })
+        for (const o of [-0.36, 0.36]) boxes.push({ x: x + c * o * wide - s * 0.5, y: y - 0.7, z: z - s * o * wide - c * 0.5, w: 0.2, h: 2.2, d: 0.2, yaw, look: 2, top: y, color: 0x17162c })
+      }
+    }
+    // blades: they stick out from a wall, so you read them as you run at them
+    let t = 0
+    for (const s of w.solids) {
+      if (s.look !== 'tower' || s.hz < 3) continue
+      for (const side of [-1, 1]) for (const e of [-1, 1]) {
+        if (rnd() < 0.35) continue
+        const wd = 1.5, h = 6, ox = side * (s.hx + 0.25 + wd / 2), oz = e * (s.hz - 1.2), x = s.x + ox * s.c + oz * s.s, z = s.z - ox * s.s + oz * s.c, y = s.y + s.h - 1.6 - h / 2
+        if (w.solids.some((o) => o !== s && o.y + o.h > y - h && w.outside(o, x, z) < 2.4) || way.some((p) => Math.hypot(p.x - x, p.z - z) < 4)) continue
+        const id = t++ % SHEET.tall
+        for (const f of [0, Math.PI]) set.push({ x: x + Math.sin(s.yaw + f) * 0.09, y, z: z + Math.cos(s.yaw + f) * 0.09, yaw: s.yaw + f, w: wd, h, uv: tallAt(id), color: tallColor(id), out: f ? 0 : 0.6 })
+        boxes.push({ x, y, z, w: wd + 0.1, h: h + 0.1, d: 0.14, yaw: s.yaw, look: 2, top: y + h / 2, color: 0x17162c })
+      }
+    }
+    // and over the city further off
+    for (const b of boxes.filter((o) => o.far && o.look < 0.5 && o.top > 8)) {
+      if (rnd() < 0.55) continue
+      const f = Math.floor(rnd() * 4) * Math.PI / 2, id = Math.floor(rnd() * SHEET.wide), half = (f % Math.PI ? b.w : b.d) / 2 + 0.3, wide = Math.min(b.w, b.d) * 0.9
+      set.push({ x: b.x + Math.sin(f) * half, y: b.top - wide / 4 - 3, z: b.z + Math.cos(f) * half, yaw: f, w: wide, h: wide / 2, uv: wideAt(id), color: wideColor(id), out: 0 })
+    }
+    const g = new THREE.PlaneGeometry(1, 1), info = new Float32Array(set.length * 4), seed = new Float32Array(set.length)
+    const mat = new THREE.ShaderMaterial({
+      fog: true, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), t: { value: signs() }, uTime: U.uTime },
+      vertexShader: `attribute vec4 aUv; attribute float aSeed; varying vec2 q; varying vec2 px; varying float s;
+        #include <fog_pars_vertex>
+        void main(){ q = aUv.xy + uv * aUv.zw; px = uv * vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz)); s = aSeed; vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(position, 1.); gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+        }`,
+      fragmentShader: `uniform sampler2D t; uniform float uTime; varying vec2 q; varying vec2 px; varying float s;
+        #include <common>
+        #include <fog_pars_fragment>
+        void main(){ vec3 c = texture2D(t, q).rgb; vec2 f = fwidth(px) + 1e-4, l = abs(fract(px * 14.) - .5) * 2.; float dots = mix(1., .62 + .5 * (1. - l.x * l.x) * (1. - l.y * l.y), clamp(1.4 - max(f.x, f.y) * 30., 0., 1.));
+          float hum = .94 + .06 * sin(uTime * 3. + s * 40.); float bad = step(.86, s) * step(.93, sin(uTime * 1.7 + s * 50.) * sin(uTime * 5.3)); // a few are on their way out
+          float scan = 1. + .16 * smoothstep(.05, 0., abs(fract(px.y * .12 - uTime * .22 + s) - .5));
+          gl_FragColor = vec4(c * dots * hum * scan * (1. - bad * .7) * 1.75, 1.);
+          #include <fog_fragment>
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    })
+    const mesh = new THREE.InstancedMesh(g, mat, set.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0)
+    set.forEach((s, i) => {
+      mesh.setMatrixAt(i, m.compose(new THREE.Vector3(s.x, s.y, s.z), q.setFromAxisAngle(up, s.yaw), new THREE.Vector3(s.w, s.h, 1)))
+      info.set(s.uv, i * 4); seed[i] = rnd()
+      if (s.out) this.glows.push({ at: new THREE.Vector3(s.x + Math.sin(s.yaw), s.y, s.z + Math.cos(s.yaw)), color: new THREE.Color(s.color).multiplyScalar(s.out), d: 0 })
+    })
+    g.setAttribute('aUv', new THREE.InstancedBufferAttribute(info, 4)); g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 1))
+    mesh.frustumCulled = false; this.levelGroup.add(mesh); this.owned.push(g, mat, mesh)
+  }
+
   private m = new THREE.Matrix4()
-  update(t: number, eye: THREE.Vector3) {
-    this.dome.position.copy(eye)
+  update(t: number, dt: number, eye: THREE.Vector3, vel: THREE.Vector3) {
+    this.dome.position.copy(eye); U.uTime.value = t % 3600
+    this.weather.update(dt, eye, vel)
+    const f = U.uFlash.value; this.key.intensity = this.mood.keyPower * (1 + f * 1.6); this.fill.intensity = this.mood.fill * (1 + f * 1.1)
+    // the nearest signs shine on the roof; the last in line fades out, so none is seen to switch
+    for (const g of this.glows) g.d = g.at.distanceTo(eye)
+    this.glows.sort((a, b) => a.d - b.d)
+    const edge = this.glows[this.lights]?.d ?? 99
+    for (let i = 0; i < this.lights; i++) {
+      const g = this.glows[i], k = g ? Math.max(0, Math.min(1, (edge - g.d) / 7)) : 0
+      if (g) { U.uLight.value[i].set(g.at.x, g.at.y, g.at.z, k); U.uLightCol.value[i].copy(g.color) } else U.uLight.value[i].set(0, 999, 0, 0)
+    }
     // keep shadows sharp round the runner, moving in whole texels so they do not swim
-    const step = 96 / this.sun.shadow.mapSize.x * 4
+    const step = 96 / this.key.shadow.mapSize.x * 4
     const x = Math.round(eye.x / step) * step, y = Math.round(eye.y / step) * step, z = Math.round(eye.z / step) * step
-    this.sun.target.position.set(x, y - 4, z)
-    this.sun.position.set(x, y - 4, z).addScaledVector(SUN, 130)
+    this.key.target.position.set(x, y - 4, z)
+    this.key.position.set(x, y - 4, z).addScaledVector(this.dir, 130)
     if (this.cars) {
       this.cars.at.forEach((c, i) => {
         const o = ((c.v * t) % 400 + 400) % 400 - 200
-        this.m.makeRotationY(c.along ? Math.PI / 2 : 0).setPosition(c.along ? c.x + o : c.x, c.y, c.along ? c.z : c.z + o)
+        this.m.makeScale(c.along ? 4.4 : 0.5, 0.35, c.along ? 0.5 : 4.4).setPosition(c.along ? c.x + o : c.x, c.y, c.along ? c.z : c.z + o)
         this.cars!.mesh.setMatrixAt(i, this.m)
       })
       this.cars.mesh.instanceMatrix.needsUpdate = true

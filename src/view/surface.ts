@@ -1,0 +1,194 @@
+// The one material the city is made of. Panels, lit windows, puddles and glow are all worked out from where a pixel is,
+// so there are no textures to load and nothing extra to draw.
+import * as THREE from 'three'
+import type { Mood } from './mood'
+
+const col = (n = 0) => ({ value: new THREE.Color(n) })
+/** Shared by everything that needs to know the weather. */
+export const U = {
+  uTime: { value: 0 }, uRain: { value: 0 }, uWet: { value: 0 }, uFlash: { value: 0 }, uFlashAt: { value: new THREE.Vector3(0, 0.4, -1).normalize() },
+  uSky: { value: [0, 1, 2, 3].map(() => new THREE.Color()) }, uCloud: { value: [0, 1].map(() => new THREE.Color()) }, uClouds: { value: 1 }, uStars: { value: 0 },
+  uHaze: col(), uDeep: col(), uRim: col(), uLit: { value: [0, 1, 2, 3].map(() => new THREE.Color()) }, uWindows: { value: 0.4 },
+  uDisc: { value: new THREE.Vector4(0, 1, 0, 0) }, uDiscCol: col(), uHalo: { value: 0 },
+  uLight: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, uLightCol: { value: Array.from({ length: 6 }, () => new THREE.Color()) },
+}
+export function setMood(m: Mood) {
+  m.sky.forEach((c, i) => U.uSky.value[i].setHex(c)); m.cloud.forEach((c, i) => U.uCloud.value[i].setHex(c)); m.lit.forEach((c, i) => U.uLit.value[i].setHex(c))
+  U.uHaze.value.setHex(m.haze); U.uDeep.value.setHex(m.deep); U.uRim.value.setHex(m.rim); U.uDiscCol.value.setHex(m.disc.color)
+  const d = new THREE.Vector3(...m.disc.at).normalize(); U.uDisc.value.set(d.x, d.y, d.z, m.disc.size); U.uHalo.value = m.disc.halo
+  U.uRain.value = m.rain; U.uWet.value = m.wet; U.uWindows.value = m.windows; U.uClouds.value = m.clouds; U.uStars.value = m.stars; U.uFlash.value = 0
+}
+
+export const NOISE = `
+  float h21(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
+  float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }`
+
+export function surface(lights: number) {
+  const m = new THREE.MeshLambertMaterial({ color: 0xffffff })
+  m.defines = { NL: lights }
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, U)
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+        attribute vec2 aInfo; flat varying vec2 vInfo; varying vec3 vW; varying vec3 vN; varying vec3 vL; varying vec3 vS;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vInfo = aInfo; vL = position; vS = vec3(0.);
+        #ifdef USE_INSTANCING
+          vec3 sq = vec3(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz));
+          vS = sqrt(sq); vW = (modelMatrix * instanceMatrix * vec4(position, 1.)).xyz;
+          vN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * (normal / sq));
+        #else
+          vW = (modelMatrix * vec4(position, 1.)).xyz; vN = normalize(mat3(modelMatrix) * normal);
+        #endif`)
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        flat varying vec2 vInfo; varying vec3 vW; varying vec3 vN; varying vec3 vL; varying vec3 vS;
+        uniform float uTime, uRain, uWet, uFlash, uWindows; uniform vec3 uSky[4], uLit[4], uHaze, uDeep, uRim, uDiscCol; uniform vec4 uDisc;
+        uniform vec4 uLight[6]; uniform vec3 uLightCol[6];
+        vec3 gAdd = vec3(0.);
+        ${NOISE}
+        // a line every s, w wide, that fades out before it can shimmer
+        float line(float x, float s, float w){ float f = fwidth(x); float d = abs(fract(x / s - .5) - .5) * s; return (1. - smoothstep(w, w + f * 1.2, d)) * clamp(1.6 - f * 5., 0., 1.); }
+        // what a wet or shiny thing sees: the sky, and a lit city along the bottom of it
+        vec3 mirror(vec3 r){
+          float y = clamp(r.y, 0., 1.);
+          vec3 c = mix(mix(uSky[0], uSky[1], smoothstep(0., .22, y)), uSky[2], smoothstep(.18, .6, y));
+          float a = atan(r.x, r.z) * 9., b = floor(a), t = fract(sin(b * 91.7) * 437.5) * .30 - .06, in_ = 1. - smoothstep(t - .04, t + .04, r.y);
+          vec3 city = uHaze * .5; city += uLit[int(mod(b, 4.))] * .16 * smoothstep(-.1, .1, r.y);
+          c = mix(c, city, in_);
+          float s = max(dot(r, uDisc.xyz), 0.);
+          return c + uDiscCol * (pow(s, 260.) * 1.6 + pow(s, 18.) * .16) + vec3(.75, .8, 1.) * uFlash * .7;
+        }
+        // rings where drops land
+        vec2 rings(vec2 p){
+          vec2 g = vec2(0.);
+          for (int i = 0; i < 2; i++) {
+            vec2 q = p * (1.7 + float(i) * .9) + float(i) * 7.3, id = floor(q), f = fract(q) - .5; float h = h21(id), t = fract(uTime * 1.25 + h);
+            vec2 o = f - (vec2(h, h21(id + 3.7)) - .5) * .55; float d = length(o), k = d - t * .42;
+            g += o / (d + .001) * sin(k * 70.) * (1. - smoothstep(.0, .055, abs(k))) * (1. - t);
+          }
+          return g;
+        }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        {
+          float look = vInfo.x, down = vInfo.y - vW.y;
+          vec3 n = normalize(vN); vec3 base = diffuseColor.rgb;
+          vec3 side = normalize(vec3(-n.z, 0.0001, n.x)); float u = dot(vW, side);
+          bool top = n.y > .6; vec3 ray = vW - cameraPosition; float away = length(ray); vec3 eye = ray / away;
+          vec3 e = (.5 - abs(vL)) * vS; // how far in from each edge of the box
+          float edge = top ? min(e.x, e.z) : min(e.y, max(min(e.x, e.z), 0.) + max(e.x, e.z) * step(max(e.x, e.z), .001));
+          if (!top) { float across = e.x < e.z ? e.z : e.x; edge = min(e.y, across); }
+          float fw = fwidth(vW.x) + fwidth(vW.y) + fwidth(vW.z);
+          float wet = 0., puddle = 0., gloss = 0.; vec3 bump = n;
+          if (look < .5) {
+            if (top) {
+              float g = vn(vW.xz * 1.3) * .6 + vn(vW.xz * 5.) * .4;
+              base *= .80 + .34 * g; base *= 1. - .10 * h21(floor(vW.xz / 3.));
+              float seam = max(line(vW.x, 3., .022), line(vW.z, 3., .022)); base *= 1. - .42 * seam;
+              float pool = vn(vW.xz * .23 + 11.) * .72 + vn(vW.xz * .9) * .28;
+              puddle = smoothstep(.50, .60, pool) * uWet; wet = uWet; gloss = mix(.20, 1., puddle);
+              // chalk stripes along the edge, so every drop reads
+              base += uRim * .10 * (1. - smoothstep(.28, .30, edge)) * step(.2, edge);
+            } else if (down > 1.4) {
+              float far = clamp(fwidth(u) * 1.4 - .15, 0., 1.);
+              vec2 cell = vec2(u / 2.4, (down - 1.4) / 3.4), id = floor(cell), f = fract(cell);
+              float k = fwidth(u) / 2.4 + .004, j = fwidth(vW.y) / 3.4 + .004;
+              // three kinds of front: set-in windows, ribbons, and sheer glass
+              vec4 g = look < .1 ? vec4(.14, .86, .20, .76) : look < .3 ? vec4(-.1, 1.1, .28, .78) : vec4(.018, .982, .03, .95);
+              float win = smoothstep(g.x, g.x + k, f.x) * (1. - smoothstep(g.y - k, g.y, f.x)) * smoothstep(g.z, g.z + j, f.y) * (1. - smoothstep(g.w - j, g.w, f.y));
+              float cover = look < .1 ? .40 : look < .3 ? .50 : .89;
+              vec2 seed = id + floor(vInfo.y * 7.) * .37 + floor(n.x * 3.1 + .5) * 5.; float h = h21(seed), floorLit = h21(vec2(id.y, floor(vInfo.y)));
+              float on = step(1. - uWindows * (look < .3 ? 1. : .62) * (floorLit > .8 ? 1.9 : .9), h);
+              float pick = h21(seed + 9.1); vec3 lamp = pick < .16 ? uLit[0] : pick < .34 ? uLit[1] : pick < .72 ? uLit[2] : uLit[3];
+              // a lit room: bright by the ceiling, a blind part way down, something standing in it
+              float blind = step(h21(seed + 2.2) * .55, f.y); float room = mix(1.15, .32, f.y) * mix(.55, 1., blind);
+              room *= 1. - .55 * step(.55, h21(seed + 4.)) * step(.5, f.y) * step(abs(f.x - .3 - .4 * pick), .10);
+              vec3 pn = normalize(n + side * (h - .5) * .05 + vec3(0., (h21(seed + 7.) - .5) * .04, 0.));
+              float fr = (look < .3 ? .30 : .5) + .5 * pow(1. - abs(dot(eye, n)), 3.);
+              vec3 pane = mirror(reflect(eye, mix(pn, n, far))) * fr * .8;
+              vec3 lit = mix(pane, lamp * room * 1.05 + pane * .25, on);
+              vec3 avg = mirror(reflect(eye, n)) * fr * .6 + (uLit[2] + uLit[1] * .4 + uLit[0] * .5) * uWindows * .30;
+              gAdd += mix(lit * win, avg * cover, far); base *= 1. - mix(win, cover, far);
+              if (look < .1) base *= 1. - .3 * smoothstep(.76, .78, f.y) * step(f.y, .84);
+              base *= .86 + .2 * vn(vec2(u * 1.7, vW.y * .22)); // rain has run down it for years
+            }
+          } else if (look < 1.5) { base *= 1. - .32 * (top ? 0. : line(vW.y, .22, .02)); base *= .85 + .25 * vn(vW.xz * 3. + vW.y); wet = top ? uWet : 0.; gloss = .35; }
+          else if (look > 2.5 && look < 3.5) { base *= 1. - .3 * max(line(u, 2., .018), line(vW.y, 2., .018)); }
+          else if (look > 3.5 && look < 4.5 || look > 6.5 && look < 8.5) { // the way on: hot red, edged with light
+            bool on = look < 4.5 || (look < 7.5 ? (top || down < .3) : (n.y < -.6 || (!top && vW.y < vInfo.y + .32)));
+            if (on) {
+              float rim = 1. - smoothstep(.05, .05 + fw, look < 4.5 ? edge : top ? edge : 9.);
+              float weave = max(line(top ? vW.x : u, 2.5, .02), line(top ? vW.z : vW.y, 2.5, .02));
+              vec3 hot = vec3(1., .045, .02);
+              gAdd += hot * (mix(.26, .52, smoothstep(1., 9., away)) - .16 * weave) + vec3(1.6, .34, .22) * rim * .9 + vec3(.5, .08, .05) * line((top ? vW.x + vW.z : u + vW.y), .5, .014) * .35;
+              base = hot * .16; wet = 0.;
+            } else { base *= 1. - .3 * line(u, 1.25, .014); }
+          }
+          else if (look > 4.5 && look < 5.5) { // skylights: a warm room under wet glass
+            vec2 q = vW.xz; float bar = max(line(q.x, 2.5, .06), line(q.y, 2.5, .06)); vec2 id = floor(q / 2.5);
+            vec3 r = mirror(reflect(eye, n)); gAdd += (1. - bar) * (r * .45 + mix(uLit[1], uLit[2], h21(id)) * (.08 + .20 * step(.45, h21(id + 4.)))); base *= bar * .8; gloss = .8; wet = uWet;
+          }
+          else if (look > 5.5 && look < 6.5) { gAdd += mirror(reflect(eye, n)) * .55 + uLit[1] * .05; base *= .3; gloss = .8; }
+          else if (look > 8.5 && look < 9.5) { gAdd += uRim * .6; base *= 0.; } // light strip
+          // outlines of light on the far towers, as the 2D skyline had
+          if (look < .5 && vS.y > 0. && fw > .03) { float ed = top ? edge : min(e.y, e.x < e.z ? e.z : e.x); gAdd += uRim * (1. - smoothstep(fw * .5, fw * 1.4 + .08, ed)) * clamp((away - 40.) / 60., 0., 1.) * .55; }
+
+          if (wet > 0. && n.y > .5) {
+            float near = 1. - smoothstep(14., 34., away);
+            vec2 rip = near > 0. ? (rings(vW.xz) * uRain * mix(.10, .34, puddle) + (vec2(vn(vW.xz * 7. + uTime * .6), vn(vW.xz * 7. - uTime * .5)) - .5) * .05 * puddle) * near : vec2(0.);
+            bump = normalize(n + vec3(rip.x, 0., rip.y) + (1. - puddle) * mix(.03, .10, near) * vec3(vn(vW.xz * 14.) - .5, 0., vn(vW.zx * 14. + 5.) - .5));
+            float f = .05 + .95 * pow(1. - max(dot(-eye, bump), 0.), 4.);
+            base *= mix(.80, .42, puddle); gAdd += mirror(reflect(eye, bump)) * f * mix(.34, 1., puddle);
+          }
+          // the signs nearest you light the roof, and streak across it when it is wet
+          vec3 r = reflect(eye, bump);
+          for (int i = 0; i < NL; i++) {
+            vec3 to = uLight[i].xyz - vW; float d = length(to); to /= d; float reach = uLight[i].w;
+            float fall = 1. / (1. + d * d * .022) * (1. - smoothstep(26., 44., d)) * reach;
+            gAdd += base * uLightCol[i] * fall * (.25 + .75 * max(dot(n, to), 0.)) * 2.2;
+            if (gloss > 0. && n.y > .5) {
+              vec2 rh = normalize(r.xz + 1e-4), th = normalize(to.xz); float ah = rh.x * th.y - rh.y * th.x, av = r.y - to.y, size = 2.2 / d;
+              float s = exp(-ah * ah / (size * size + .0025 + .018 * (1. - gloss)) - av * av / (size * size + mix(.30, .03, gloss))) * step(0., dot(rh, th));
+              gAdd += uLightCol[i] * s * reach * mix(.12, .55, gloss) * (1. - smoothstep(34., 52., d));
+            }
+          }
+          // the street end drowns in its own light
+          float deep = clamp((-vW.y - 9.) / 56., 0., 1.); deep = min(deep, clamp((down - 8.) / 20., 0., 1.)) * (look > 3.5 && look < 4.5 ? 0. : 1.);
+          gAdd = mix(gAdd, uDeep * (.10 + .75 * deep * deep), deep * .72); base *= 1. - deep * .7;
+          diffuseColor.rgb = base;
+        }`)
+      .replace('#include <fog_fragment>', `{ // haze never washes the red out
+        float fogFactor = 1. - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth); if (diffuseColor.r > .1 && diffuseColor.g < diffuseColor.r * .1) fogFactor *= .4;
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor); }`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += gAdd;')
+  }
+  return m
+}
+
+export function sky() {
+  return new THREE.Mesh(new THREE.SphereGeometry(900, 32, 20), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: U,
+    vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position.z = gl_Position.w * .99999; }',
+    fragmentShader: `varying vec3 d; uniform float uTime, uFlash, uClouds, uStars, uHalo; uniform vec3 uSky[4], uCloud[2], uHaze, uDiscCol, uFlashAt; uniform vec4 uDisc;
+      ${NOISE}
+      float fbm(vec2 p){ float a = 0., s = .5; for (int i = 0; i < 5; i++) { a += s * vn(p); p = p * 2.07 + 3.1; s *= .5; } return a; }
+      void main(){ vec3 v = normalize(d); float y = max(v.y, 0.);
+        vec3 c = mix(mix(mix(uSky[0], uSky[1], smoothstep(0., .16, y)), uSky[2], smoothstep(.12, .42, y)), uSky[3], smoothstep(.36, .9, y));
+        float st = h21(floor(vec2(atan(v.x, v.z) * 330., v.y * 350.))); c += step(.9988, st) * uStars * smoothstep(.1, .4, y) * vec3(.8, .85, 1.);
+        float s = max(dot(v, uDisc.xyz), 0.), disc = smoothstep(uDisc.w, uDisc.w * .9, acos(min(s, 1.))) * step(.001, uDisc.w);
+        float crater = .62 + .38 * smoothstep(.3, .6, vn(v.xy * 70.)); c = mix(c, uDiscCol * 1.05 * crater, disc);
+        c += uDiscCol * uHalo * (pow(s, 60.) * .35 + pow(s, 9.) * .16);
+        vec2 q = v.xz / (y + .20); float drift = uTime * .012;
+        float big = fbm(q * vec2(.9, 1.3) + vec2(drift, 2.)), low = mix(.60, .34, uClouds), cl = smoothstep(low, low + .30, big) * smoothstep(.0, .16, y);
+        float under = smoothstep(.35, .8, fbm(q * 2.3 + vec2(drift * 1.6, 9.))); // folds catch the city's light
+        vec3 cc = mix(uCloud[1], uCloud[0], under * (1. - smoothstep(.05, .75, y) * .75) + .12);
+        cc += uDiscCol * pow(s, 14.) * .28 * uHalo;
+        cc += vec3(.72, .78, 1.) * uFlash * (.25 + 1.5 * pow(max(dot(v, uFlashAt), 0.), 5.)) * (.35 + under);
+        c = mix(c, cc, cl * mix(.75, .94, uClouds));
+        c = mix(c, uHaze, (1. - smoothstep(-.02, .10, v.y)) * .85); c += vec3(.5, .55, .8) * uFlash * .10;
+        gl_FragColor = vec4(c, 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }))
+}

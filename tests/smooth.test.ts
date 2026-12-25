@@ -4,7 +4,7 @@ import { Bot } from '../src/sim/bot'
 import { DT } from '../src/sim/config'
 import { course, spire } from '../src/sim/levels'
 import { Run } from '../src/sim/run'
-import { Eye } from '../src/view/body'
+import { Eye } from '../src/view/eye'
 
 for (const [name, make, way] of [['course', course, 'route'], ['spire', spire, 'route'], ['spire shortcuts', spire, 'short']] as const) test(`the view never jolts: ${name}`, () => {
   const w = make(), run = new Run(w, true), bot = new Bot(w, w[way]), eye = new Eye(), cam = new THREE.PerspectiveCamera()

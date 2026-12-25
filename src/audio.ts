@@ -9,6 +9,9 @@ export class Sound {
   private scrape!: { g: GainNode; f: BiquadFilterNode }
   private cable!: { g: GainNode; o: OscillatorNode }
   private music!: GainNode
+  private wet!: { g: GainNode; f: BiquadFilterNode }
+  /** how hard it is raining, 0 to 1 */
+  rain = 0
   private next = 0
   private beat = 0
   private flow = 0
@@ -31,6 +34,7 @@ export class Sound {
       return { f, g }
     }
     this.wind = loop('bandpass', 400, 0.6)
+    this.wet = loop('highpass', 1900, 0.3)
     this.scrape = loop('bandpass', 1500, 0.8)
     const o = ac.createOscillator(), g = ac.createGain(), f = ac.createBiquadFilter()
     o.type = 'sawtooth'; f.type = 'bandpass'; f.frequency.value = 1400; f.Q.value = 2; g.gain.value = 0
@@ -80,6 +84,16 @@ export class Sound {
     }
   }
 
+  /** Thunder, late by as long as it takes to get here. */
+  thunder(far: number) {
+    const ac = this.ac
+    if (!ac || ac.state !== 'running') return
+    const t = ac.currentTime + far / 340, near = 1 - (far - 230) / 400, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain()
+    s.buffer = this.noise; s.loop = true; s.playbackRate.value = 0.5; f.type = 'lowpass'; f.frequency.setValueAtTime(150 + 420 * near, t); f.frequency.exponentialRampToValueAtTime(70, t + 3.5)
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.35 + 0.5 * near, t + 0.06); g.gain.linearRampToValueAtTime(0.2, t + 0.7); g.gain.linearRampToValueAtTime(0.4, t + 1.1); g.gain.exponentialRampToValueAtTime(0.0001, t + 4.5)
+    s.connect(f).connect(g).connect(this.out); s.start(t); s.stop(t + 4.6)
+  }
+
   chime(n: number) {
     if (!this.ac) return
     const t = this.ac.currentTime
@@ -103,6 +117,7 @@ export class Sound {
     if (!ac || ac.state !== 'running') return
     const t = ac.currentTime, v = Math.hypot(p.vel.x, p.vel.y, p.vel.z), k = Math.min(1, v / 18)
     this.wind.g.gain.setTargetAtTime(k * k * 0.42, t, 0.12); this.wind.f.frequency.setTargetAtTime(260 + 900 * k, t, 0.12)
+    this.wet.g.gain.setTargetAtTime(this.rain * 0.05, t, 0.5)
     this.scrape.g.gain.setTargetAtTime(p.mode === 'slide' ? 0.05 + 0.1 * Math.min(1, p.speed / 12) : 0, t, 0.04)
     this.cable.g.gain.setTargetAtTime(p.mode === 'zip' ? 0.05 : 0, t, 0.04); this.cable.o.frequency.setTargetAtTime(90 + v * 16, t, 0.08)
     const f = Math.floor(stepPhase / Math.PI + 0.5)
