@@ -29,6 +29,7 @@ export interface Home extends V3 { yaw: number; r: number }
 
 export class World {
   solids: Solid[] = []
+  made = 0
   zips: Zip[] = []
   pads: Pad[] = []
   gates: Gate[] = []
@@ -48,7 +49,7 @@ export class World {
 
   add(x: number, y: number, z: number, w: number, d: number, h: number, yaw = 0, look: Look = 'prop', rise = 0) {
     const s: Solid = {
-      id: this.solids.length, x, y, z, h, hx: w / 2, hz: d / 2, slope: rise / d,
+      id: this.made++, x, y, z, h, hx: w / 2, hz: d / 2, slope: rise / d,
       c: Math.cos(yaw), s: Math.sin(yaw), yaw, r: Math.hypot(w, d) / 2, look,
     }
     this.solids.push(s)
@@ -99,6 +100,11 @@ export class World {
 
   /** Everywhere anyone is meant to run, as lines. */
   get ways(): V3[][] { return [[this.start, ...this.route], [this.start, ...this.short], ...this.links.map((l) => l.nodes)].filter((l) => l.length > 1) }
+
+  /** What stands here and right next to it: more than the world itself only for a piece of a larger one. */
+  get all() { return this.solids }
+  get lines() { return this.ways }
+  get cables() { return this.zips }
 
   topAt(s: Solid, x: number, z: number) {
     if (!s.slope) return s.y + s.h

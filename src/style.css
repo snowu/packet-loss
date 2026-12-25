@@ -66,3 +66,5 @@ table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nu
 #rotate { display: none; position: fixed; inset: 0; background: var(--ink); color: #fff; font-size: 30px; font-weight: 800; place-items: center; text-align: center; padding: 30px }
 @media (orientation: portrait) and (pointer: coarse) { .playing #rotate { display: grid } }
 @media (max-height: 460px) { #card > section { padding-block: 16px } h1 { font-size: 40px } .go button { min-height: 44px; padding-block: 6px } }
+
+.far #clock { top: calc(max(16px, env(safe-area-inset-top)) + 44px); }

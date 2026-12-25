@@ -5,6 +5,7 @@ import { Controls } from './input'
 import { Bot } from './sim/bot'
 import { Guide } from './sim/guide'
 import { DT } from './sim/config'
+import { Chase } from './sim/endless'
 import { district, PACKETS } from './sim/district'
 import { course, spire, yard } from './sim/levels'
 import { medal, MEDALS } from './sim/medals'
@@ -20,6 +21,7 @@ import { MOODS } from './view/mood'
 import { PacketView } from './view/packets'
 import { Post } from './view/post'
 import { Scene } from './view/scene'
+import { Swarm } from './view/swarm'
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!
 const time = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`
@@ -27,13 +29,13 @@ const time = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStar
 // ---- what is remembered between visits ----
 const KEY = 'no-carrier' // the prototype's name; kept so times set on it still load
 interface Best { best: number; splits: number[]; ghost: number[] }
-interface Save { records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; flashes: boolean; guide: boolean; hints: Record<string, number>; found: number[] }
+interface Save { records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; flashes: boolean; guide: boolean; hints: Record<string, number>; found: number[]; far: number; runs: number }
 // Records are kept by id: when a course changes, give it a new one, so old times and ghosts retire.
 const COURSES = [
   { id: 'one', name: 'Rooftops', make: course, mood: 'storm' },
   { id: 'two', name: 'The towers', make: spire, mood: 'dusk' },
 ]
-const save: Save = { records: {}, sens: 1, fov: 76, motion: 1, volume: 0.8, invert: false, music: true, flashes: !matchMedia('(prefers-reduced-motion: reduce)').matches, guide: matchMedia('(pointer: coarse)').matches, hints: {}, found: [] }
+const save: Save = { records: {}, sens: 1, fov: 76, motion: 1, volume: 0.8, invert: false, music: true, flashes: !matchMedia('(prefers-reduced-motion: reduce)').matches, guide: matchMedia('(pointer: coarse)').matches, hints: {}, found: [], far: 0, runs: 0 }
 try {
   const { best, splits, ghost, course: _, ...rest } = JSON.parse(localStorage.getItem(KEY) ?? '{}')
   Object.assign(save, rest)
@@ -70,10 +72,10 @@ let trail: number[] = []
 
 // ---- play ----
 type State = 'title' | 'play' | 'pause' | 'over'
-let state: State = 'title', place = 'one', built = 'one' // a course id, 'yard', 'hunt' or 'free'
+let state: State = 'title', place = 'one', built = 'one' // a course id, 'yard', 'hunt', 'free' or 'far'
 let run = new Run(course(), true), bot: Bot | null = new Bot(run.world), guide = new Guide(run.world)
 const hunters: DroneView[] = []
-let packets: PacketView | null = null
+let packets: PacketView | null = null, swarm: Swarm | null = null
 function build(mood: string) {
   const m = MOODS[mood]
   stage.load(run.world, m); gl.toneMappingExposure = m.exposure; post.strength = m.bloom
@@ -83,6 +85,8 @@ function build(mood: string) {
   for (const _ of run.world.patrols) { const h = new DroneView(env); h.add(stage.scene); hunters.push(h) }
   packets?.remove(); packets = run.world.homes.length ? new PacketView(run.world) : null
   if (packets) stage.scene.add(packets.group)
+  swarm?.remove(); swarm = run instanceof Chase ? new Swarm(env) : null
+  if (swarm) stage.scene.add(swarm.group)
   document.body.dataset.mood = mood
 }
 stage.weather.flashes = save.flashes; stage.weather.onStrike = (far) => sound.thunder(far)
@@ -109,6 +113,7 @@ const settings = () => `<details><summary>Settings</summary><div>
   <label for="s-invert">Invert look<input id="s-invert" type="checkbox" ${save.invert ? 'checked' : ''}></label></div></details>`
 const controls = () => `<dl>${KEYS.filter((k) => !touch || k[2]).map((k) => `<dt>${touch ? k[2] : k[1]}</dt><dd>${k[0]}</dd>`).join('')}</dl>`
 
+const metres = (n: number) => `${Math.floor(n).toLocaleString('en')} m`
 const entry = (c: { id: string; name: string }) => {
   const b = save.records[c.id]?.best ?? 0, m = medal(c.id, b).name
   return `<button type="button" data-go="${c.id}">${c.name} <small>${b ? `${time(b)}${m ? `, ${m.toLowerCase()}` : ''}` : `Gold ${time(MEDALS[c.id][0])}`}</small></button>`
@@ -120,12 +125,13 @@ function show(s: State) {
   document.body.classList.toggle('playing', s === 'play')
   document.body.classList.toggle('touching', touch)
   hud.hidden = s !== 'play'; $('#touch').hidden = !(touch && s === 'play')
-  $('#clock').hidden = !run.timed; $('#trace').hidden = !run.drones.length; $('#bag').hidden = !run.world.homes.length
+  const far = run instanceof Chase
+  $('#clock').hidden = !run.timed && !far; $('#trace').hidden = !run.drones.length && !far; document.body.classList.toggle('far', far); $('#trace b').textContent = far ? 'Swarm' : 'Trace'; word = shown = ''; $('#bag').hidden = !run.world.homes.length
   if (s !== 'play') { sound.noDrone(); $('#where').hidden = true; $('#lit').style.opacity = '0' }
   if (s !== 'play') { input.unlock(); hint.classList.remove('on') }
   if (s === 'play') card.innerHTML = ''
   if (s === 'title') card.innerHTML = `<section><h1>Packet Loss</h1><p>You carry what the network can’t. Run the roofs, follow the red, and don’t slow down.</p>
-    <div class="go">${COURSES.map(entry).join('')}<button type="button" data-go="free">Free run <small>${save.found.length ? `${save.found.length} of ${PACKETS} packets` : 'Packets and drones'}</small></button>
+    <div class="go">${COURSES.map(entry).join('')}<button type="button" data-go="far">Endless <small>${save.far ? `Best ${metres(save.far)}` : 'Outrun the swarm'}</small></button><button type="button" data-go="free">Free run <small>${save.found.length ? `${save.found.length} of ${PACKETS} packets` : 'Packets and drones'}</small></button>
     <div class="pair"><button type="button" data-go="yard">Practice yard</button><button type="button" data-go="hunt">Shake the drone</button></div></div>${controls()}${settings()}</section>`
   if (s === 'pause') card.innerHTML = `<section><h2>Paused</h2><div class="go"><button type="button" data-go="on">Carry on</button><button type="button" data-go="again">Restart</button><button type="button" data-go="title">Menu</button></div>${controls()}${settings()}</section>`
 }
@@ -135,7 +141,7 @@ card.addEventListener('click', (e) => {
   if (!go) return
   sound.start()
   if (go === 'title') { if (!COURSES.some((c) => c.id === place)) place = 'one'; begin(true); return }
-  if (go === 'yard' || go === 'hunt' || go === 'free' || COURSES.some((c) => c.id === go)) {
+  if (go === 'yard' || go === 'hunt' || go === 'free' || go === 'far' || COURSES.some((c) => c.id === go)) {
     if (go === 'free' && save.found.length >= PACKETS) { save.found = []; keep(); if (built === 'free') built = '' } // all home: hide them again
     place = go; begin(false)
   }
@@ -152,7 +158,9 @@ card.addEventListener('input', (e) => {
 
 function begin(demo: boolean) {
   const c = COURSES.find((o) => o.id === place)
-  if (built !== place) { run = place === 'free' ? new Run(district(), false, new Set(save.found)) : new Run(c ? c.make() : yard(place === 'hunt'), !!c); build(c ? c.mood : place === 'free' ? 'dark' : 'acid'); built = place; said.clear() } else run.restart()
+  if (place === 'far') { // never the same twice, and a different night each time
+    run = new Chase((Math.random() * 0x7fffffff) | 0); build(['storm', 'dusk', 'dark', 'acid'][save.runs++ % 4]); built = place; said.clear(); beaten = false; keep()
+  } else if (built !== place) { run = place === 'free' ? new Run(district(), false, new Set(save.found)) : new Run(c ? c.make() : yard(place === 'hunt'), !!c); build(c ? c.mood : place === 'free' ? 'dark' : 'acid'); built = place; said.clear() } else run.restart()
   bot = demo ? new Bot(run.world) : null; guide = new Guide(run.world)
   trail = []; left = 0; falling = 0; fade = 1; splitT = 0
   run.player.pitch = -0.04
@@ -172,6 +180,14 @@ function deliver(n: number) {
   if (run.found.size < all) return
   show('over')
   card.innerHTML = `<section><h2>All ${all} delivered</h2><p>Every packet in the district, home. ${run.escapes ? `You lost the drones ${run.escapes === 1 ? 'once' : `${run.escapes} times`} on the way.` : ''}</p><div class="go"><button type="button" data-go="on">Keep running</button><button type="button" data-go="fresh">Hide them again</button><button type="button" data-go="title">Menu</button></div></section>`
+}
+
+function ended(r: Chase) {
+  const old = save.far, best = r.dist > old
+  if (best) { save.far = Math.floor(r.dist); keep() }
+  if (best) sound.gate(true)
+  show('over')
+  card.innerHTML = `<section><h2>${metres(r.dist)}</h2><p>${r.over === 'swarm' ? 'The swarm got you.' : 'You fell.'} ${best ? (old ? `New best, by ${metres(r.dist - old)}.` : 'Your first run. Now beat it.') : `Your best is ${metres(old)}.`} ${time(r.time)} on the run, top speed ${Math.round(r.tops * 3.6)} km/h.</p><div class="go"><button type="button" data-go="again">Run again</button><button type="button" data-go="title">Menu</button></div></section>`
 }
 
 function finish() {
@@ -211,6 +227,7 @@ function say(id: string, html: string) { if (said.has(id)) return; said.add(id);
 function tell(html: string) { hint.innerHTML = html; hint.classList.add('on'); hintT = 2.6 }
 
 // ---- the loop ----
+let beaten = false
 let last = performance.now(), clock = 0, slow = 0, frames = 0, shown = ''
 function frame(now: number) {
   requestAnimationFrame(frame)
@@ -248,7 +265,10 @@ function frame(now: number) {
         splitGood = !old || t <= old; splitText = old ? (t > old ? '+' : '−') + Math.abs(t - old).toFixed(2) : time(t); splitT = 2.2
         sound.gate(false)
       }
-      if (run.fell && !falling) falling = 0.28
+      if (run instanceof Chase) {
+        if (run.over && !falling) { falling = run.over === 'swarm' ? 0.9 : 0.6; if (run.over === 'swarm') sound.caught() }
+        if (!run.over && !beaten && save.far && run.dist > save.far) { beaten = true; sound.gate(false); tell('Further than ever') }
+      } else if (run.fell && !falling) falling = 0.28
       if (run.caught && !falling) { falling = 0.5; sound.caught(); tell(run.bag.length ? `Caught. ${count(run.bag.length)} lost` : run.world.homes.length ? 'Caught' : 'Caught. Back to the start') }
       if (run.took !== null) { packets?.took(run.took); sound.pick(); say('packet', 'Take packets to a red ring to deliver them') }
       if (run.gave) { deliver(run.gave); if (state !== 'play') break }
@@ -258,11 +278,13 @@ function frame(now: number) {
       }
     }
     if (falling) { // white out, then back at the last gate
-      falling -= dt; fade = Math.min(1, fade + dt * 5)
-      if (falling <= 0) { falling = 0; run.respawn(); left = 0; fade = 1; bot?.resume(p.pos.x, p.pos.z) }
+      falling -= dt; fade = Math.min(1, fade + dt * (run instanceof Chase ? 1.8 : 5))
+      if (falling <= 0 && run instanceof Chase) { falling = 0; ended(run) }
+      else if (falling <= 0) { falling = 0; run.respawn(); left = 0; fade = 1; bot?.resume(p.pos.x, p.pos.z) }
     } else fade = Math.max(0, fade - dt * 3.2)
     if (bot && run.done && run.player.speed < 0.5) begin(true)
   }
+  if (run instanceof Chase && live) { if (run.tend()) guide.more(); stage.follow(run.dist); stage.build(touch ? 2 : 1.5) }
   draw(state === 'pause' || state === 'over' ? 0 : dt)
 }
 
@@ -275,6 +297,7 @@ function draw(dt: number) {
   }
   stage.update(clock, dt, cam.position, vel.set(p.vel.x, p.vel.y, p.vel.z))
   hunted(dt, k)
+  if (run instanceof Chase) chased(run, dt)
   packets?.update(clock, dt, (n) => run.bag.includes(n) || run.found.has(n))
   if (packets && state === 'play') { const t = `<b>${run.bag.length}</b> on you · ${run.found.size} of ${run.world.packets.length} delivered`; if (t !== bagged) { bagged = t; $('#bag').innerHTML = t } }
   const g = record().ghost, at = run.time / GHOST, n = Math.floor(at)
@@ -289,10 +312,10 @@ function draw(dt: number) {
     hints()
     if (hintT > 0 && (hintT -= dt) <= 0) hint.classList.remove('on')
     splitT -= dt
-    const text = time(run.time) + (splitT > 0 ? splitText : '')
+    const text = (run instanceof Chase ? metres(run.dist) : time(run.time)) + (splitT > 0 ? splitText : '')
     if (text !== shown) {
       shown = text
-      $('#clock b').textContent = time(run.time)
+      $('#clock b').textContent = run instanceof Chase ? metres(run.dist) : time(run.time)
       const s = $('#clock span'); s.textContent = splitT > 0 ? splitText : ''; s.className = splitGood ? 'good' : 'bad'
     }
     $('#speed b').textContent = `${Math.round(p.speed * 3.6)} km/h`
@@ -321,6 +344,18 @@ function hunted(dt: number, k: number) {
   glare += ((lit ? 0.35 + 0.65 * run.trace : 0) - glare) * (1 - Math.exp(-9 * dt)); $('#lit').style.opacity = glare.toFixed(3)
   $('#trace > i > i').style.transform = `scaleX(${run.trace.toFixed(3)})`
   const text = d.mind === 'patrol' ? (run.escapes ? `Lost it ${run.escapes}×` : 'Unseen') : d.mind === 'alert' ? 'Spotted' : lit ? 'In the light' : 'Searching'
+  if (text !== word) { word = text; $('#trace span').textContent = text }
+}
+/** The swarm: heard behind you long before it is seen. */
+function chased(r: Chase, dt: number) {
+  const p = r.player, near = Math.max(0, Math.min(1, 1 - r.lead / 20))
+  swarm!.update(r, dt, clock, cam.position)
+  if (state !== 'play') return
+  const s = r.spotAt(r.dist - r.lead), turn = Math.atan2(p.pos.x - s.x, p.pos.z - s.z) - p.yaw
+  sound.drone(Math.max(0, r.lead) * 0.45, -Math.sin(turn), 6 + 10 * near, near, near > 0.35 && !r.over, dt)
+  glare += (near * 0.8 - glare) * (1 - Math.exp(-6 * dt)); $('#lit').style.opacity = glare.toFixed(3)
+  $('#trace > i > i').style.transform = `scaleX(${(1 - Math.max(0, r.lead) / r.room).toFixed(3)})`
+  const text = r.time ? `${Math.max(0, Math.round(r.lead))} m behind` : 'Run!'
   if (text !== word) { word = text; $('#trace span').textContent = text }
 }
 let word = '', glare = 0, bagged = ''

@@ -112,14 +112,14 @@ export class Kit {
     b.push({ part: p, m: new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), this.q.setFromAxisAngle(this.up, yaw), new THREE.Vector3(...s)), c: color, top })
   }
 
-  build(mat: THREE.Material, group: THREE.Group, owned: { dispose(): void }[], rich: boolean) {
+  *build(mat: THREE.Material, group: THREE.Group, owned: { dispose(): void }[], rich: boolean) {
     const col = new THREE.Color()
     for (const list of this.bins.values()) {
       const g = part(list[0].part).clone(), mesh = new THREE.InstancedMesh(g, mat, list.length), info = new Float32Array(list.length * 2)
       list.forEach((o, i) => { mesh.setMatrixAt(i, o.m); mesh.setColorAt(i, col.setHex(o.c)); info[i * 2] = CLAD.includes(o.part) ? 11 : 10; info[i * 2 + 1] = o.top })
       g.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 2))
       const big = BIG.includes(list[0].part); mesh.castShadow = big && !CLAD.includes(list[0].part) || rich && ['balcony', 'ac', 'pipes', 'stairs'].includes(list[0].part); mesh.userData.big = big; mesh.receiveShadow = true
-      mesh.computeBoundingSphere(); group.add(mesh); owned.push(g, mesh); this.meshes.push(mesh)
+      mesh.computeBoundingSphere(); mesh.visible = false; group.add(mesh); owned.push(g, mesh); this.meshes.push(mesh); yield
     }
   }
 

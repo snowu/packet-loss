@@ -105,3 +105,16 @@ export const TRACE = { still: 0.42, sprint: 0.11, drain: 0.13, calm: 0.4 }
 
 /** Data packets: how close you have to come, to the side and above your feet. */
 export const PACKET = { reach: 1.5, up: 2.6 }
+
+/** The endless course (see endless.ts). Distances are metres along the way. */
+export const ENDLESS = {
+  hard: 1800, // as hard as it gets by here
+  ahead: 760, behind: 230, // how much of it exists at once
+  part: 85, // it is built in pieces about this long
+}
+/** The swarm. A clean run averages about 10 m/s, so it can never catch one: it only takes what mistakes give it. */
+export const SWARM = {
+  lead: 46, tight: 26, // the most room you can have, at first and once it is hard
+  slow: 6.8, fast: 9, // how fast it closes
+  start: 1.5, // it gives you this long to get going
+}

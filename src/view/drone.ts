@@ -129,7 +129,7 @@ export class DroneView {
   }
 }
 
-function halo() {
+export function halo() {
   const c = document.createElement('canvas'); c.width = c.height = 128
   const g = c.getContext('2d')!, r = g.createRadialGradient(64, 64, 0, 64, 64, 64)
   r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.12, 'rgba(255,255,255,.6)'); r.addColorStop(0.4, 'rgba(255,255,255,.12)'); r.addColorStop(1, 'rgba(255,255,255,0)')

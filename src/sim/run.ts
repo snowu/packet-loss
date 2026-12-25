@@ -13,6 +13,8 @@ export class Run {
   splits: number[] = []
   falls = 0
   tops = 0
+  /** how it ended, where it can end */
+  over: '' | 'fall' | 'swarm' = ''
   passed: number | null = null // gate reached on this step
   fell = false
   drones: Drone[] = []
@@ -24,7 +26,7 @@ export class Run {
   home = 0 // the last drop-off visited
   took: number | null = null // these two are for this step only
   gave = 0
-  private spot: { x: number; y: number; z: number; yaw: number } | null = null // somewhere safe to come back to after a fall
+  protected spot: { x: number; y: number; z: number; yaw: number } | null = null // somewhere safe to come back to after a fall
 
   constructor(public world: World, public timed: boolean, public found = new Set<number>()) {
     this.player = new Player(world)

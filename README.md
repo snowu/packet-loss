@@ -4,7 +4,7 @@
 
 First-person rooftop parkour across a neon city in the rain. The movement owes a great deal to Mirror's Edge; the city grew out of the 2D game. No fighting: just momentum, and a clean line.
 
-**Status:** being rebuilt from the 2D runner, which is parked in [`legacy/`](legacy/). So far there are two timed courses with medals, checkpoint splits and the ghost of your best run, and a practice yard with no clock, which you can also play with a drone hunting you. **Free run** is a whole district with no clock: find 20 packets and get them to the red rings while three drones look for you. The second course, the towers, climbs 25 metres and dives back down, with a shortcut on every leg; gold needs them. [docs/PLAN.md](docs/PLAN.md) says what comes next.
+**Status:** being rebuilt from the 2D runner, which is parked in [`legacy/`](legacy/). So far there are two timed courses with medals, checkpoint splits and the ghost of your best run, and a practice yard with no clock, which you can also play with a drone hunting you. **Free run** is a whole district with no clock: find 20 packets and get them to the red rings while three drones look for you. **Endless** builds a new course ahead of you as you run, with a swarm behind you: a fall ends it, and so does slowing down. The second course, the towers, climbs 25 metres and dives back down, with a shortcut on every leg; gold needs them. [docs/PLAN.md](docs/PLAN.md) says what comes next.
 
 ## Play
 
