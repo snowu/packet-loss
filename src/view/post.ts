@@ -48,6 +48,12 @@ export class Post {
     for (const m of this.mips) { m.setSize(Math.max(2, Math.round(w / k)), Math.max(2, Math.round(h / k))); k *= 2 }
   }
 
+  /** Compile what `o` needs, in the background where the browser can. */
+  warm(o: THREE.Object3D, scene: THREE.Scene, cam: THREE.Camera) {
+    this.gl.setRenderTarget(this.main); const p = this.gl.compileAsync(o, cam, scene); this.gl.setRenderTarget(null)
+    return p
+  }
+
   private pass(m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null, clear = true) {
     this.quad.material = m; this.gl.setRenderTarget(to); this.gl.autoClear = clear; this.gl.render(this.quad, this.cam); this.gl.autoClear = true
   }

@@ -93,7 +93,7 @@ export const SWIPE = {
 /** Security drones (see drone.ts). */
 export const DRONE = {
   stroll: 5, sweep: 1.1, idle: 1.3, ahead: 5, lean: 4, wide: 0.3, bored: 2.2, // on patrol: speed, how the light swings, how fast it turns, where it falls, how broad it is, and how soon it looks elsewhere
-  speed: 7.2, push: 11, climb: 5, // a sprint outruns it
+  speed: 7.2, push: 11, climb: 0.15, // a sprint outruns it
   stand: 6.5, above: 4.6, // where it likes to hang, chasing
   range: 19, cone: 0.23, // the light: how far, and half how wide
   turn: 2.3, // how fast the light can follow: cut across close by, and it slips off you
@@ -116,5 +116,6 @@ export const ENDLESS = {
 export const SWARM = {
   lead: 46, tight: 26, // the most room you can have, at first and once it is hard
   slow: 6.8, fast: 9, // how fast it closes
+  climb: 0.15, // the share of that it keeps up while you go up a wall
   start: 1.5, // it gives you this long to get going
 }

@@ -29,6 +29,6 @@ Decided by the owner: not a copy of Mirror's Edge but the 2D game's cyberpunk ro
 3. Modes:
    - **Free run:** the first district is in (`src/sim/district.ts`): 25 roofs, 20 packets, four drop-offs and three drones, no clock. Caught, you go back to the last drop-off and lose what you carry; a fall costs only time.
    - **Drones:** the owner likes them: "it's fun". They chase, and give up once they have lost sight of you for a few seconds. No fighting.
-   - **Endless:** in (`src/sim/endless.ts`): a course that builds itself out of proven moves, harder up to 1,800 m, drawn a small step a frame. A fall ends it, and so does the swarm. The owner's rule: the swarm must never be fast enough to catch a clean run, only fast enough to leave little room for mistakes. `SWARM.fast` stays below a clean run's pace (about 10.3 m/s), and the tests check it.
+   - **Endless:** in (`src/sim/endless.ts`): a course that builds itself out of 19 proven moves, dealt so that none comes round too often and the riskier ones turn up as you go, harder up to 1,800 m, drawn a small step a frame. A fall ends it, and so does the swarm. The owner's rule: the swarm must never be fast enough to catch a clean run, only fast enough to leave little room for mistakes. `SWARM.fast` stays below a clean run's pace (about 10.3 m/s), and the tests check it.
    - **Heist:** a run of deliveries with drones on your tail, using the 2D game's trace and contract rules. Not a full roguelike.
 4. More courses, and the daily.

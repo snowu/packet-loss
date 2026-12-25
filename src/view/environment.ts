@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import type { Mood } from './mood'
 
+let maker: THREE.PMREMGenerator | null = null
 const made = new Map<Mood, THREE.Texture>()
 export function environment(gl: THREE.WebGLRenderer, m: Mood) {
   const old = made.get(m)
@@ -17,7 +18,7 @@ export function environment(gl: THREE.WebGLRenderer, m: Mood) {
   const put = (color: THREE.Color, x: number, y: number, z: number, w: number, h: number) => { const b = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color })); b.position.set(x, y, z); b.scale.set(w, h, w); s.add(b) }
   put(c(m.neon[0], 4), 16, 5, -8, 3, 7); put(c(m.neon[3], 4.5), -16, 3, -10, 3, 9); put(c(m.neon[1], 4), -10, 8, 14, 4, 3); put(c(m.neon[4], 4), 12, 2, 14, 3, 8)
   put(c(m.key, 10), m.keyDir[0] * 26, m.keyDir[1] * 26, m.keyDir[2] * 26, 7, 7); put(c(0xffffff, 1.6), 0, 30, 0, 22, 1)
-  const maker = new THREE.PMREMGenerator(gl), t = maker.fromScene(s, 0.02).texture
+  const t = (maker ??= new THREE.PMREMGenerator(gl)).fromScene(s, 0.02).texture
   g.dispose(); box.dispose(); made.set(m, t)
   return t
 }

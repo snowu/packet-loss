@@ -5,6 +5,7 @@ import type { Chase } from '../sim/endless'
 import { halo } from './drone'
 import { U } from './surface'
 
+const A = { x: 0, y: 0, z: 0 }, B = { x: 0, y: 0, z: 0 }
 const COUNT = 110, LAMP = new THREE.Color(0xffc21f) // never red: red is for the way on
 
 function shape() {
@@ -48,7 +49,7 @@ export class Swarm {
     this.over = r.over === 'swarm' ? this.over + dt * 14 : 0 // and over you they go
     const head = r.dist - this.lead + this.over
     this.each.forEach((o, i) => {
-      const d = head + o.f, a = r.spotAt(d), b = r.spotAt(d + 2.5), back = Math.min(0, d) // before the start there is only sky
+      const d = head + o.f, a = r.spotAt(d, A), b = r.spotAt(d + 2.5, B), back = Math.min(0, d) // before the start there is only sky
       let dx = b.x - a.x, dz = b.z - a.z; const l = Math.hypot(dx, dz); if (l < 0.01) { dx = 0; dz = -1 } else { dx /= l; dz /= l }
       const side = o.x + Math.sin(t * 1.7 + o.a) * 0.9 + Math.sin(t * 3.9 + o.b) * 0.3, y = a.y + 0.6 + o.y + Math.sin(t * 2.3 + o.b) * 0.5
       const x = a.x - dz * side + dx * back, z = a.z + dx * side + dz * back

@@ -232,7 +232,10 @@ export class Player {
     let s = this.speed + this.slope * SLIDE.slope * DT
     if (this.slope < 0.05 && this.t > 0.22) s -= SLIDE.drag * DT
     const roofed = !this.world.clear(this.pos.x, this.pos.z, this.pos.y + BODY.step, this.pos.y + BODY.height, BODY.radius - 0.03)
-    if (roofed) s = Math.max(s, 5) // never get stuck under something
+    if (roofed) { // never get stuck under something, even from a dead stop
+      s = Math.max(s, 5)
+      if (this.speed < 0.5 && w.m) { this.vel.x = w.x; this.vel.z = w.z }
+    }
     this.setSpeed(Math.min(s, RUN.max))
     if (!roofed && this.slope < 0.2 && ((!i.down && this.t > SLIDE.min) || s < 3)) {
       if (i.down) this.duck(); else this.stand()
