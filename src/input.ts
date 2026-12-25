@@ -33,7 +33,7 @@ export class Controls {
       this.keys.add(c)
       if (c === 'Space') this.hits.jump = true
       if (c === 'ShiftLeft' || c === 'ShiftRight' || c === 'KeyC') this.hits.down = true
-      if (c === 'KeyQ' || c === 'KeyE') this.hits.turn = true
+      if (c === 'KeyQ') this.hits.turn = true
       if (c === 'KeyR') this.onRestart()
       if (c === 'KeyF' || c === 'Backspace') this.onBack()
       if (c === 'KeyP' || (c === 'Escape' && !this.locked)) this.onPause()
@@ -161,6 +161,7 @@ export class Controls {
     i.y = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0) + s.y + p.y
     if (s.id >= 0 && s.y > 0.35) { i.x = steady(s.x) * 0.7; i.y = 1 } // a thumb pushed forward means run
     i.jump = k.has('Space') || this.held.jump.size > 0 || p.jump
+    i.tuck = k.has('KeyE')
     i.down = k.has('ShiftLeft') || k.has('ShiftRight') || k.has('KeyC') || this.held.down.size > 0 || p.down
     i.jumpHit = this.hits.jump; i.downHit = this.hits.down; i.turnHit = this.hits.turn
     this.hits = { jump: false, down: false, turn: false }

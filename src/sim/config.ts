@@ -7,6 +7,7 @@ export const BODY = {
   low: 0.9, // sliding or crouched
   eye: 1.64,
   eyeLow: 0.72,
+  tuck: 0.45, // how far the legs come up when you hold Slide in the air
   step: 0.45, // ledges this low are simply walked up, on the ground or landing
 }
 

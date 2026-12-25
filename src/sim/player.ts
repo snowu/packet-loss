@@ -10,6 +10,8 @@ export interface Input {
   down: boolean
   jumpHit: boolean // pressed since the last step
   downHit: boolean
+  /** pull the legs up in the air, and nothing else; `down` does it too */
+  tuck?: boolean
   turnHit: boolean
 }
 export const idle = (): Input => ({ x: 0, y: 0, jump: false, down: false, jumpHit: false, downHit: false, turnHit: false })
@@ -30,6 +32,8 @@ export class Player {
   t = 0 // time in this mode
   height = BODY.height
   crouched = false
+  /** legs pulled up in the air: they clear more, and land on more */
+  tuck = false
   /** view height left over after the feet snapped somewhere; melts away */
   lag = 0
   events: Ev[] = []
@@ -107,7 +111,7 @@ export class Player {
   }
 
   private say(type: Ev['type'], n = 1) { this.events.push({ type, n }) }
-  private to(mode: Mode) { this.mode = mode; this.t = 0 }
+  private to(mode: Mode) { this.mode = mode; this.t = 0; this.tuck = false }
 
   private wish(i: Input) {
     const m = Math.min(1, Math.hypot(i.x, i.y))
@@ -208,6 +212,9 @@ export class Player {
     })
   }
 
+  /** How far up the legs are pulled. */
+  private get legs() { return this.tuck ? BODY.tuck : 0 }
+
   private duck() { this.crouched = true; this.height = BODY.low }
   private stand() {
     if (this.height === BODY.height) { this.crouched = false; return true }
@@ -249,7 +256,7 @@ export class Player {
   private travel(w: { x: number; z: number; m: number }) {
     const v = this.vel, p = this.pos
     p.x += v.x * DT; p.z += v.z * DT
-    const feet = p.y + (this.mode === 'wall' ? 0.05 : BODY.step)
+    const feet = p.y + (this.mode === 'wall' ? 0.05 : BODY.step) + this.legs
     for (let n = 0; n < 2; n++) {
       this.world.resolve(p, feet, p.y + this.height, BODY.radius, this.skip, (nx, nz) => {
         const into = -(v.x * nx + v.z * nz)
@@ -290,6 +297,7 @@ export class Player {
   private air(i: Input) {
     const w = this.wish(i), v = this.vel, p = this.pos
     this.airT += DT
+    this.tuck = i.down || !!i.tuck
     if (this.jumpBuf > 0) {
       if (this.coyote > 0) return this.jump(AIR.jump, i)
       if (this.wallCoyote > 0 && this.wall) return this.wallJump()
@@ -301,7 +309,7 @@ export class Player {
       if (this.speed > most) this.setSpeed(most)
     }
     v.y = Math.max(-AIR.terminal, v.y - (v.y > 0 ? (this.jumped && !i.jump ? AIR.cut : AIR.up) : AIR.down) * DT)
-    if (this.tryZip(i)) return
+    if (this.tryZip()) return
     if (i.y > 0.2 && w.m && this.airT > 0.05) {
       if (this.tryVault(w, false) || this.tryGrab(w)) return
       if (this.tryWall(w)) return
@@ -320,12 +328,12 @@ export class Player {
       return
     }
     // a landing a little short of the edge still counts
-    const f = this.world.floor(p.x, p.z, from + BODY.step, BODY.radius - 0.02)
-    if (f && f.y >= p.y) this.land(f.y, f.solid, i)
+    const f = this.world.floor(p.x, p.z, from + BODY.step + this.legs, BODY.radius - 0.02)
+    if (f && f.y >= p.y + this.legs) this.land(f.y, f.solid, i)
   }
 
   private land(y: number, on: Solid, i: Input) {
-    const fall = -this.vel.y
+    const tucked = this.tuck, fall = Math.sqrt(Math.max(0, this.vel.y ** 2 - 2 * AIR.down * this.legs)) // tucked legs come down later, not harder
     this.lag += this.pos.y - y
     this.pos.y = y
     this.vel.y = 0
@@ -349,7 +357,7 @@ export class Player {
       }
     } else {
       this.say('land', fall)
-      if (this.downBuf > 0 && s > 4) this.startSlide()
+      if ((this.downBuf > 0 || (tucked && i.down)) && s > 4) this.startSlide()
     }
   }
 
@@ -367,11 +375,11 @@ export class Player {
     const s = this.speed, p = this.pos, air = this.mode === 'air'
     // still rising, we may clear it outright, so wait until we would touch
     const reach = BODY.radius + (air && this.vel.y > 3.5 ? 0.05 + s * DT : 0.12 + s * (pressed ? VAULT.timed : VAULT.lead * (air ? 0.6 : 1)))
-    for (const h of this.inTheWay(w, reach, p.y + BODY.step + 0.02)) {
+    for (const h of this.inTheWay(w, reach, p.y + BODY.step + this.legs + 0.02)) {
       const dx = -h.nx, dz = -h.nz
       const ex = p.x + (s > 2 ? this.vel.x / s : dx) * (h.t + 0.2), ez = p.z + (s > 2 ? this.vel.z / s : dz) * (h.t + 0.2)
       const top = this.world.topAt(h.solid, ex, ez), rel = top - p.y
-      if (rel < BODY.step || rel > VAULT.max || h.solid.slope) continue
+      if (rel < BODY.step + this.legs || rel > VAULT.max || h.solid.slope) continue
       if (!this.world.clear(ex, ez, top + 0.02, top + BODY.height - 0.1, BODY.radius * 0.6, h.solid)) continue
       const speed = Math.max(4.8, pressed ? Math.min(Math.max(s, RUN.top + 1.6), s + VAULT.cleanBoost) : air ? s * 0.97 : s * VAULT.lazyKeep)
       this.clean = pressed
@@ -579,8 +587,8 @@ export class Player {
 
   // ---- cables ----
 
-  private tryZip(i: Input) {
-    if (this.zipLock > 0 || i.down) return false
+  private tryZip() {
+    if (this.zipLock > 0) return false
     const p = this.pos, hy = p.y + ZIP.hand
     for (const z of this.world.zips) {
       const s = clamp((p.x - z.a.x) * z.dir.x + (hy - z.a.y) * z.dir.y + (p.z - z.a.z) * z.dir.z, 0, z.len)

@@ -100,7 +100,7 @@ applySettings()
 const card = $('#card'), hud = $('#hud'), hint = $('#hint')
 const KEYS: [string, string, string][] = [
   ['Move', 'W A S D', 'Left thumb'], ['Look', 'Mouse', 'Right thumb'], ['Jump, vault, climb', 'Space', 'Jump'],
-  ['Slide, roll', 'Shift', 'Slide'], ['Turn round', 'Q', 'Turn'], ['Back to last checkpoint', 'F', ''], ['Restart', 'R', ''],
+  ['Slide, roll', 'Shift', 'Slide'], ['Legs up in the air', 'E', 'Hold Slide'], ['Turn round', 'Q', 'Turn'], ['Back to last checkpoint', 'F', ''], ['Restart', 'R', ''],
 ]
 const settings = () => `<details><summary>Settings</summary><div>
   <label for="s-sens">Look speed<input id="s-sens" type="range" min="0.2" max="3" step="0.05" value="${save.sens}"></label>
