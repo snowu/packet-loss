@@ -56,7 +56,8 @@ class Courier {
   }
   step() {
     const r = this.run, w = r.world, o = r.offers.find((q) => q.hard === this.hard)!, goal = r.cargo ? `h${r.cargo.home}` : `p${o.n}`, p = r.player
-    if (goal !== this.goal && !p.grounded && this.bot && this.bot.n < this.plan.length) { r.step(this.bot.step(p)); return } // finish the leap first
+    const here = this.roofs[this.roof(p.pos)], off = p.pos.x < here.r0 || p.pos.x > here.r1 || -p.pos.z < here.f0 || -p.pos.z > here.f1
+    if (goal !== this.goal && (!p.grounded || off) && this.bot && this.bot.n < this.plan.length) { r.step(this.bot.step(p)); return } // finish the crossing first
     if (goal !== this.goal || !this.bot || (this.bot.n >= this.plan.length && p.grounded)) {
       this.goal = goal; const k = w.packets[o.n]
       this.plan = r.cargo ? this.route(w.homes[r.cargo.home]) : this.route(k, k.via)
