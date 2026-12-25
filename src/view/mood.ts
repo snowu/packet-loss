@@ -42,6 +42,17 @@ export const MOODS: Record<string, Mood> = {
     neon: [0x29f3ff, 0xffe14d, 0xb98bff, 0xff4fb0, 0x7dffcf], rim: 0xffa6d2,
     rain: 0, storm: 0, wet: 0.7, bloom: 0.65, exposure: 1.02,
   },
+  /** Blackout: the grid is down, and what light there is belongs to somebody */
+  dark: {
+    name: 'Blackout', sky: [0x3a4a9e, 0x1e2a68, 0x10183f, 0x070a20], cloud: [0x4c5fae, 0x0a0d24], clouds: 0.75,
+    haze: 0x26326f, thick: 0.0062, deep: 0x3a56e0,
+    key: 0xb9ccff, keyPower: 2.6, keyDir: [-0.55, 0.68, -0.48], over: 0x5e78d8, under: 0x5a58b8, fill: 2.5,
+    disc: { at: [-0.62, 0.4, -0.68], size: 0.045, color: 0xf0f4ff, halo: 0.6 }, stars: 0.8,
+    walls: [0x3c4468, 0x333a5e, 0x464c74, 0x30446a, 0x443f6a], roof: 0x6a75a4, prop: 0x68739f,
+    lit: [0x7de8ff, 0xffd27a, 0xbfa0ff, 0xfff0cf], windows: 0.13,
+    neon: [0x29f3ff, 0x8f7bff, 0xffd23d, 0x5aa2ff, 0xd98bff], rim: 0x6fa0ff,
+    rain: 0.35, storm: 0, wet: 0.9, bloom: 0.75, exposure: 1.2,
+  },
   /** Acid Rain */
   acid: {
     name: 'Acid rain', sky: [0x5d9a55, 0x2f6a50, 0x174038, 0x0a1f20], cloud: [0x6fae66, 0x0f2a24], clouds: 1,

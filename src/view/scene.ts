@@ -190,7 +190,7 @@ export class Scene {
     const put = (s: Solid, ox: number, oz: number, y: number, ww: number, h: number, d: number, color: number, look = 1) =>
       boxes.push({ x: s.x + ox * s.c + oz * s.s, y: y + h / 2, z: s.z - ox * s.s + oz * s.c, w: ww, h, d, yaw: s.yaw, look, top: y + h, color })
     const free = (s: Solid, x: number, z: number, y0: number, y1: number, r: number) => !w.solids.some((o) => o !== s && o.y < y1 && o.y + o.h > y0 && w.outside(o, x, z) < r)
-    const way = [...w.route, ...w.short]
+    const way = w.ways.flat()
     let tone = 0
     for (const s of w.solids) {
       const top = s.y + s.h
@@ -236,6 +236,8 @@ export class Scene {
       for (const [nx, nz, half, out] of [[0, 1, s.hx, s.hz], [0, -1, s.hx, s.hz], [1, 0, s.hz, s.hx], [-1, 0, s.hz, s.hx]]) {
         const wx = nx * s.c + nz * s.s, wz = -nx * s.s + nz * s.c, tx = -wz, tz = wx, yaw = Math.atan2(wx, wz)
         const cx = s.x + wx * out, cz = s.z + wz * out, mid = cx * tx + cz * tz
+        // over a narrow street nobody sees far down the front
+        const floors = w.homes.length && w.solids.some((o) => o !== s && o.look === 'tower' && w.outside(o, cx + wx * 6, cz + wz * 6) < 1) ? 2 : 5
         for (let id = Math.ceil((mid - half) / 2.4); (id + 1) * 2.4 <= mid + half; id++) {
           const o = (id + 0.5) * 2.4 - mid, x = cx + tx * o, z = cz + tz * o
           if (look === 0.4) { // sheer glass: fins the height of the wall
@@ -243,7 +245,7 @@ export class Scene {
             if (Math.abs(e) < half && free(s, fx + wx * 0.2, fz + wz * 0.2, top - 30, top - 1.4, 0.3)) boxes.push({ x: fx + wx * 0.05, y: top - 17.4, z: fz + wz * 0.05, w: 0.07, h: 32, d: 0.2, yaw, look: 2, top: top + 0, color: 0x35335a })
             continue
           }
-          for (let k = 0; k < 5; k++) {
+          for (let k = 0; k < floors; k++) {
             const y = top - 1.4 - 3.4 * (k + 0.48)
             if (!free(s, x + wx * 0.3, z + wz * 0.3, y - 1.3, y + 1.2, 1.1)) continue
             if (look === 0) kit.put('frame', x, y, z, yaw, wall, 1, top)
@@ -360,16 +362,16 @@ export class Scene {
 
   /** Billboards standing beside the way, and neon down the sides of the towers. */
   private hang(w: World, boxes: Box[], rnd: () => number) {
-    const set: Sign[] = [], way = [...w.route, ...w.short]
+    const set: Sign[] = []
     const clear = (x: number, z: number, y: number, r: number) => {
       for (const s of w.solids) if (s.y + s.h > y - 4 && w.outside(s, x, z) < r) return false
       for (const z0 of w.zips) for (let k = 0; k <= 1; k += 0.05) if (Math.hypot(z0.a.x + (z0.b.x - z0.a.x) * k - x, z0.a.z + (z0.b.z - z0.a.z) * k - z) < r + 2) return false
-      for (let i = 1; i < way.length; i++) for (let k = 0; k <= 1; k += 0.1) if (Math.hypot(way[i - 1].x + (way[i].x - way[i - 1].x) * k - x, way[i - 1].z + (way[i].z - way[i - 1].z) * k - z) < r + 3) return false
+      for (const way of w.ways) for (let i = 1; i < way.length; i++) for (let k = 0; k <= 1; k += 0.1) if (Math.hypot(way[i - 1].x + (way[i].x - way[i - 1].x) * k - x, way[i - 1].z + (way[i].z - way[i - 1].z) * k - z) < r + 3) return false
       return true
     }
     let n = 0
     const step = 9
-    for (let i = 1; i < way.length; i++) {
+    for (const way of w.ways) for (let i = 1; i < way.length; i++) {
       const a = way[i - 1], b = way[i], len = Math.hypot(b.x - a.x, b.z - a.z)
       if (len > 60) continue
       for (let d = 0; d < len; d += step) {
@@ -393,7 +395,7 @@ export class Scene {
       for (const side of [-1, 1]) for (const e of [-1, 1]) {
         if (rnd() < 0.35) continue
         const wd = 1.5, h = 6, ox = side * (s.hx + 0.25 + wd / 2), oz = e * (s.hz - 1.2), x = s.x + ox * s.c + oz * s.s, z = s.z - ox * s.s + oz * s.c, y = s.y + s.h - 1.6 - h / 2
-        if (w.solids.some((o) => o !== s && o.y + o.h > y - h && w.outside(o, x, z) < 2.4) || way.some((p) => Math.hypot(p.x - x, p.z - z) < 4)) continue
+        if (w.solids.some((o) => o !== s && o.y + o.h > y - h && w.outside(o, x, z) < 2.4) || w.ways.some((way) => way.some((p) => Math.hypot(p.x - x, p.z - z) < 4))) continue
         const id = t++ % SHEET.tall
         for (const f of [0, Math.PI]) set.push({ x: x + Math.sin(s.yaw + f) * 0.09, y, z: z + Math.cos(s.yaw + f) * 0.09, yaw: s.yaw + f, w: wd, h, uv: tallAt(id), color: tallColor(id), out: f ? 0 : 0.6 })
         boxes.push({ x, y, z, w: wd + 0.1, h: h + 0.1, d: 0.14, yaw: s.yaw, look: 2, top: y + h / 2, color: 0x17162c })

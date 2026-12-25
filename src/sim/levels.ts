@@ -1,12 +1,13 @@
 import { World } from './world'
 
 /** Plant, vents and skylights on every roof, clear of the route and of anything already there. */
-function dress(w: World, seed: number, tries: number, keep: number) {
+export function dress(w: World, seed: number, tries: number, keep: number) {
   let n = seed
   const rnd = () => ((n = (n * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff)
   const off = (x: number, z: number) => {
     let d = Infinity
-    for (const line of [[w.start, ...w.route], [w.start, ...w.short]]) for (let i = 1; i < line.length; i++) {
+    for (const p of [...w.packets, ...w.homes]) d = Math.min(d, Math.hypot(x - p.x, z - p.z))
+    for (const line of w.ways) for (let i = 1; i < line.length; i++) {
       const a = line[i - 1], b = line[i], dx = b.x - a.x, dz = b.z - a.z
       const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)))
       d = Math.min(d, Math.hypot(x - a.x - dx * t, z - a.z - dz * t))

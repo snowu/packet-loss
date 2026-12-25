@@ -23,6 +23,10 @@ export type Do = 'run' | 'jump' | 'hop' | 'slide' | 'roll' | 'kick'
 export interface Tip { x: number; z: number; y: number; r: number; id: string; keys: string; thumbs: string }
 export interface Node { x: number; y: number; z: number; act: Do }
 
+/** `via`: how a bot gets there, where it takes more than walking up to it. */
+export interface Packet extends V3 { via?: Node[] }
+export interface Home extends V3 { yaw: number; r: number }
+
 export class World {
   solids: Solid[] = []
   zips: Zip[] = []
@@ -32,6 +36,11 @@ export class World {
   short: Node[] = [] // the way with every shortcut
   /** which of the two `go` is laying out */
   way: 'both' | 'main' | 'short' = 'both'
+  /** in a place with no one way through it: every way from roof to roof */
+  links: { name: string; nodes: Node[] }[] = []
+  /** things to find, and the places to take them to */
+  packets: Packet[] = []
+  homes: Home[] = []
   tips: Tip[] = []
   /** the rounds drones fly */
   patrols: V3[][] = []
@@ -87,6 +96,9 @@ export class World {
       },
     }
   }
+
+  /** Everywhere anyone is meant to run, as lines. */
+  get ways(): V3[][] { return [[this.start, ...this.route], [this.start, ...this.short], ...this.links.map((l) => l.nodes)].filter((l) => l.length > 1) }
 
   topAt(s: Solid, x: number, z: number) {
     if (!s.slope) return s.y + s.h

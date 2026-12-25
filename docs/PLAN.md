@@ -26,8 +26,9 @@ Decided by the owner: not a copy of Mirror's Edge but the 2D game's cyberpunk ro
 
 1. Look: neon city, storm, wet roofs, sculpted hands, clad red walls, four kinds of roof and a jointed body are in. Next: whatever looks cheapest in play.
 2. Controls: on a phone the view looks ahead by itself (`src/sim/guide.ts`), and the look is slow for aiming and fast for a flick (`src/sim/swipe.ts`). Next: tune both by how they feel in the hand.
-3. Modes. The owner is thinking aloud here, nothing is settled:
-   - **Free run:** a whole district with no clock, and things to find.
-   - **Drones:** started. One flies over the practice yard ("Shake the drone"). Its light finds you, it chases, and it gives up once it has lost sight of you for a few seconds; a full trace sends you back to the start. No fighting. If dodging it is fun, a free-run district with packets to find comes next.
+3. Modes:
+   - **Free run:** the first district is in (`src/sim/district.ts`): 25 roofs, 20 packets, four drop-offs and three drones, no clock. Caught, you go back to the last drop-off and lose what you carry; a fall costs only time.
+   - **Drones:** the owner likes them: "it's fun". They chase, and give up once they have lost sight of you for a few seconds. No fighting.
+   - **Endless:** wanted next: a course that keeps building itself as you run. Size every gap from the jump physics, as the 2D generator does (`legacy/src/sim/generator.js`), let the bot prove each piece, and build ahead in small steps so the game never hitches.
    - **Heist:** a run of deliveries with drones on your tail, using the 2D game's trace and contract rules. Not a full roguelike.
 4. More courses, and the daily.

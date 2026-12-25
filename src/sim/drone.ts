@@ -88,6 +88,9 @@ export class Drone {
     this.reach = this.world.sight(this.pos, far) * D.range
   }
 
+  /** Someone has just come back to their feet: give them a moment. */
+  dazzle() { this.blind = D.blind }
+
   private be(m: Mind, say?: 'spot' | 'chase') { this.mind = m; this.t = 0; if (say) this.events.push(say) }
 
   private quit() {

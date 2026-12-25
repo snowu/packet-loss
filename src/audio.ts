@@ -120,6 +120,7 @@ export class Sound {
   }
   noDrone() { if (this.ac) this.hum.g.gain.setTargetAtTime(0, this.ac.currentTime, 0.1) }
   spotted() { if (this.ac) [0, 0.11].forEach((d) => this.tone(1320, this.ac!.currentTime + d, 0.09, 0.09, 'square', this.out)) }
+  pick() { if (this.ac) [880, 1318.5, 1760].forEach((f, i) => this.tone(f, this.ac!.currentTime + i * 0.05, 0.28, 0.06, 'triangle', this.out)) }
   lost() { if (this.ac) [784, 587.3, 440].forEach((f, i) => this.tone(f, this.ac!.currentTime + i * 0.09, 0.3, 0.06, 'triangle', this.out)) }
   caught() { if (this.ac) { this.thump(140, 0.6, 0.5); [220, 207.6].forEach((f) => this.tone(f, this.ac!.currentTime, 0.7, 0.09, 'sawtooth', this.out)) } }
 

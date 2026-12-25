@@ -94,10 +94,11 @@ export class DroneView {
   }
 
   add(to: THREE.Object3D) { to.add(this.group, this.beam, this.flare) }
-  remove() { for (const o of [this.group, this.beam, this.flare]) o.removeFromParent(); for (const o of this.owned) o.dispose(); U.uBeam.value.w = 0 }
+  remove() { for (const o of [this.group, this.beam, this.flare]) o.removeFromParent(); for (const o of this.owned) o.dispose(); for (const b of U.uBeam.value) b.w = 0 }
 
   /** `k`: how far between the last step and this one. */
-  update(d: Drone, k: number, dt: number, t: number, cam: THREE.Vector3, w: World) {
+  /** `slot`: which of the searchlights that light up the roof is this one's, or -1. */
+  update(d: Drone, k: number, dt: number, t: number, cam: THREE.Vector3, w: World, slot: number) {
     const p = this.at.set(d.prev.x + (d.pos.x - d.prev.x) * k, d.prev.y + (d.pos.y - d.prev.y) * k + Math.sin(t * 2.1) * 0.06, d.prev.z + (d.pos.z - d.prev.z) * k)
     const ease = (r: number) => 1 - Math.exp(-r * dt)
     this.want.setHex(LIGHT[d.mind]); this.color.lerp(this.want, ease(10))
@@ -117,7 +118,7 @@ export class DroneView {
     const wide = Math.tan(d.cone), end = from.clone().addScaledVector(this.dir, this.far), f = w.floor(end.x, end.z, end.y + 0.4, 0.05), flat = !!f && Math.abs(f.y - end.y) < 0.5
     this.beam.position.copy(from); this.beam.quaternion.copy(this.eye.quaternion); this.beam.scale.set(wide * this.far * 1.08, wide * this.far * 1.08, this.far * 1.08)
     ;(this.beam.material as THREE.ShaderMaterial).uniforms.ground.value = f && end.y - f.y < 3 ? f.y : -99
-    U.uBeam.value.set(from.x, from.y, from.z, flat ? this.far * 1.4 + 1.5 : this.far + 0.5); U.uBeamDir.value.set(this.dir.x, this.dir.y, this.dir.z, Math.cos(d.cone)); U.uBeamCol.value.copy(this.color).multiplyScalar(blink)
+    if (slot >= 0) { U.uBeam.value[slot].set(from.x, from.y, from.z, flat ? this.far * 1.4 + 1.5 : this.far + 0.5); U.uBeamDir.value[slot].set(this.dir.x, this.dir.y, this.dir.z, Math.cos(d.cone)); U.uBeamCol.value[slot].copy(this.color).multiplyScalar(blink) }
     // looking into the lamp dazzles
     const to = cam.clone().sub(from), l = to.length(), into = Math.max(0, to.divideScalar(l || 1).dot(this.dir)), hit = d.lit ? 1 : 0.25
     // from inside, the beam is a haze you can still see to run through

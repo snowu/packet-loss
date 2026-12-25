@@ -102,3 +102,6 @@ export const DRONE = {
 }
 /** How a chase adds up. Shares of the meter a second. */
 export const TRACE = { still: 0.42, sprint: 0.11, drain: 0.13, calm: 0.4 }
+
+/** Data packets: how close you have to come, to the side and above your feet. */
+export const PACKET = { reach: 1.5, up: 2.6 }

@@ -4,7 +4,7 @@
 
 First-person rooftop parkour across a neon city in the rain. The movement owes a great deal to Mirror's Edge; the city grew out of the 2D game. No fighting: just momentum, and a clean line.
 
-**Status:** being rebuilt from the 2D runner, which is parked in [`legacy/`](legacy/). So far there are two timed courses with medals, checkpoint splits and the ghost of your best run, and a practice yard with no clock, which you can also play with a drone hunting you. The second course, the towers, climbs 25 metres and dives back down, with a shortcut on every leg; gold needs them. [docs/PLAN.md](docs/PLAN.md) says what comes next.
+**Status:** being rebuilt from the 2D runner, which is parked in [`legacy/`](legacy/). So far there are two timed courses with medals, checkpoint splits and the ghost of your best run, and a practice yard with no clock, which you can also play with a drone hunting you. **Free run** is a whole district with no clock: find 20 packets and get them to the red rings while three drones look for you. The second course, the towers, climbs 25 metres and dives back down, with a shortcut on every leg; gold needs them. [docs/PLAN.md](docs/PLAN.md) says what comes next.
 
 ## Play
 
@@ -37,7 +37,7 @@ On a phone, move your thumb slowly to aim and flick it to turn fast. The view al
 
 ## Work on it
 
-- `src/sim/` is the game: no three.js and no DOM, stepped 120 times a second. `config.ts` holds every number worth tuning, and `levels.ts` lays out the roofs.
+- `src/sim/` is the game: no three.js and no DOM, stepped 120 times a second. `config.ts` holds every number worth tuning, `levels.ts` lays out the courses and `district.ts` the free-run district.
 - `src/view/` draws it. `mood.ts` sets each place's colours and weather, `surface.ts` is the one material the city is made of, `kit.ts` holds the modelled parts, `hand.ts`, `leg.ts` and `body.ts` the runner. `src/audio.ts` makes every sound; there are no audio files.
 - `npm test` has a bot run every way through every course by the player's own rules, again with hurried timing, checks that each shortcut saves time, checks each move, mashes random buttons to look for ways to get stuck, checks that the camera never jolts, and runs both courses with nobody touching the look.
 - `npm run single` packs the game into one file, `dist/packet-loss.html`.
