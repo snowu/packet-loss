@@ -1,26 +1,26 @@
 @import '@fontsource-variable/archivo/wdth.css';
-:root { --ink: #10161d; --red: #e8231b; --paper: #fff; color-scheme: light }
+:root { --ink: #0b0a1e; --red: #ff3420; --line: #2fe9f5; --pink: #ff4fb4; --panel: rgb(12 10 34 / .9); color-scheme: dark }
 * { box-sizing: border-box; margin: 0 }
-html, body { height: 100%; overflow: hidden; background: #d3e6f5; color: var(--ink); font: 500 16px/1.45 'Archivo Variable', system-ui, sans-serif; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none }
+html, body { height: 100%; overflow: hidden; background: #0b0a1e; color: #f1efff; font: 500 16px/1.45 'Archivo Variable', system-ui, sans-serif; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none }
 [hidden] { display: none !important }
-#rush { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 52%, rgb(255 255 255 / .55) 118%) }
-#fade { position: fixed; inset: 0; pointer-events: none; background: #fff; opacity: 0 }
+#rush { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 55%, rgb(150 190 255 / .3) 125%) }
+#fade { position: fixed; inset: 0; pointer-events: none; background: #0b0a1e; opacity: 0 }
 #hud { position: fixed; inset: 0; pointer-events: none; font-variant-numeric: tabular-nums }
 #dot { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgb(16 22 29 / .55) }
-#clock { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); display: flex; gap: 12px; align-items: baseline; padding: 5px 14px 6px; background: rgb(255 255 255 / .86); white-space: nowrap }
+#clock { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); display: flex; gap: 12px; align-items: baseline; padding: 5px 14px 6px; background: rgb(12 10 34 / .72); white-space: nowrap }
 #clock b { font-size: 24px; font-stretch: 112%; font-weight: 750 }
 #clock span { font-weight: 650; font-size: 15px }
-#clock .good { color: #087a4b } #clock .bad { color: #c3140d }
-#speed { position: absolute; right: 24px; bottom: 22px; width: 150px; height: 26px; background: rgb(255 255 255 / .8) }
-#speed i { position: absolute; inset: 0; background: var(--red); transform-origin: 0 50%; transform: scaleX(0) }
-#speed b { position: absolute; right: 100%; margin-right: 10px; line-height: 26px; padding: 0 8px; background: rgb(255 255 255 / .86); white-space: nowrap; font-weight: 700; font-size: 15px }
+#clock .good { color: #6dffb0 } #clock .bad { color: #ff9a8c }
+#speed { position: absolute; right: 24px; bottom: 22px; width: 150px; height: 26px; background: rgb(12 10 34 / .72) }
+#speed i { position: absolute; inset: 0; background: var(--line); transform-origin: 0 50%; transform: scaleX(0) }
+#speed b { position: absolute; right: 100%; margin-right: 10px; line-height: 26px; padding: 0 8px; background: rgb(12 10 34 / .72); white-space: nowrap; font-weight: 700; font-size: 15px }
 #hint { position: absolute; left: 50%; bottom: 17%; transform: translateX(-50%); max-width: min(90vw, 560px); padding: 10px 18px; background: var(--ink); color: #fff; font-size: 18px; text-align: center; opacity: 0; transition: opacity .2s }
 #hint.on { opacity: 1 }
 kbd { font: inherit; font-weight: 750; background: #fff; color: var(--ink); padding: 0 8px; margin: 0 2px }
 #touch { position: fixed; inset: 0; touch-action: none }
-#touch button { position: absolute; border: 0; border-radius: 50%; background: rgb(255 255 255 / .62); color: var(--ink); font: 700 15px/1 'Archivo Variable', sans-serif; width: 82px; height: 82px; touch-action: none }
-#touch button:active { background: var(--red); color: #fff }
+#touch button { position: absolute; border-radius: 50%; background: rgb(12 10 34 / .5); border: 2px solid rgb(255 255 255 / .55); color: #fff; font: 700 15px/1 'Archivo Variable', sans-serif; width: 82px; height: 82px; touch-action: none }
+#touch button:active { background: var(--line); color: var(--ink) }
 #touch [data-act=jump] { right: 26px; bottom: 30px; width: 104px; height: 104px; font-size: 17px }
 #touch [data-act=down] { right: 144px; bottom: 22px }
 #touch [data-act=turn] { right: 40px; bottom: 150px; width: 66px; height: 66px }
@@ -33,25 +33,25 @@ kbd { font: inherit; font-weight: 750; background: #fff; color: var(--ink); padd
 
 #card { position: fixed; inset: 0; display: flex; align-items: stretch; pointer-events: none }
 #card:empty { display: none }
-#card > section { pointer-events: auto; background: var(--red); color: #fff; width: min(440px, 100%); padding: clamp(20px, 5vh, 52px) clamp(22px, 4vw, 48px); display: flex; flex-direction: column; gap: clamp(10px, 2.4vh, 22px); overflow-y: auto; max-height: 100% }
+#card > section { pointer-events: auto; background: var(--panel); color: #f1efff; width: min(440px, 100%); padding: clamp(20px, 5vh, 52px) clamp(22px, 4vw, 48px); display: flex; flex-direction: column; gap: clamp(10px, 2.4vh, 22px); overflow-y: auto; max-height: 100% }
 #card > section > :first-child { margin-top: auto } #card > section > :last-child { margin-bottom: auto }
-h1 { font-size: clamp(44px, 9.5vh, 82px); line-height: .88; font-stretch: 125%; font-weight: 850; letter-spacing: -.02em }
+h1 { color: var(--pink); font-size: clamp(44px, 9.5vh, 82px); line-height: .88; font-stretch: 125%; font-weight: 850; letter-spacing: -.02em }
 h2 { font-size: clamp(30px, 7vh, 52px); line-height: .95; font-stretch: 120%; font-weight: 820; letter-spacing: -.015em; font-variant-numeric: tabular-nums }
 #card p { max-width: 38ch }
 .medal { align-self: flex-start; padding: 4px 14px; font-weight: 800; font-size: 20px; color: var(--ink) }
 .gold { background: #ffc928 } .silver { background: #dfe6ec } .bronze { background: #d99a63 }
 .go { display: grid; gap: 8px }
-.go button { appearance: none; border: 0; min-height: 52px; padding: 10px 18px; font: 720 18px/1.2 'Archivo Variable', sans-serif; text-align: left; background: rgb(0 0 0 / .2); color: #fff; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 12px }
-.go button:first-child { background: #fff; color: var(--ink) }
-.go button:hover { background: var(--ink); color: #fff }
+.go button { appearance: none; border: 0; min-height: 52px; padding: 10px 18px; font: 720 18px/1.2 'Archivo Variable', sans-serif; text-align: left; background: rgb(150 140 255 / .16); color: #fff; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 12px }
+.go button:first-child { background: var(--line); color: var(--ink) }
+.go button:hover { background: #fff; color: var(--ink) }
 .go small { font-weight: 550; font-size: 14px; text-align: right }
-:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px }
+:focus-visible { outline: 3px solid #fff; outline-offset: 2px }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 16px; font-size: 15px } dt { font-weight: 750 }
 details summary { cursor: pointer; min-height: 32px; font-weight: 700 }
 details > div { display: grid; gap: 8px; padding-top: 6px }
 label { display: grid; grid-template-columns: 1fr 150px; align-items: center; gap: 12px; font-size: 15px; min-height: 32px }
-input { accent-color: #fff; width: 100% } input[type=checkbox] { width: 24px; height: 24px; justify-self: end }
+input { accent-color: var(--line); width: 100% } input[type=checkbox] { width: 24px; height: 24px; justify-self: end }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 15px } td { padding: 3px 0 } td + td { text-align: right }
-#rotate { display: none; position: fixed; inset: 0; background: var(--red); color: #fff; font-size: 30px; font-weight: 800; place-items: center; text-align: center; padding: 30px }
+#rotate { display: none; position: fixed; inset: 0; background: var(--ink); color: #fff; font-size: 30px; font-weight: 800; place-items: center; text-align: center; padding: 30px }
 @media (orientation: portrait) and (pointer: coarse) { .playing #rotate { display: grid } }
 @media (max-height: 460px) { #card > section { padding-block: 16px } h1 { font-size: 40px } .go button { min-height: 44px; padding-block: 6px } }

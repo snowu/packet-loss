@@ -14,13 +14,20 @@ Decided by the owner: movement matters most (smooth, never clunky); Mirror's Edg
 | Installable, offline, self-updating | **Rebuilt**, and takes over from old installs |
 | Heist rules: trace, integrity, routes, contracts, deals, unlocks (`legacy/src/sim/`) | **Rules can carry over** almost as they are: they are plain numbers with no drawing. Hazards need 3D shapes |
 | Chrome upgrades | **Carry over** the ones that change movement, as edits to `config.ts` |
-| Five district palettes | **Carry over** as sky, sun, fog and accent colours |
+| Five district palettes | **Rebuilt**: three moods so far in `src/view/mood.ts` (storm, dusk, acid rain) |
 | Course generator | **Rethink**: it lays out a flat strip. Likely hand-made roof pieces joined at random |
-| Pixel art, runner rig, billboards | **Not reused** |
+| Pixel art, runner rig, billboards | The adverts are on the city's screens. The rest is not reused |
+
+## The look
+
+Decided by the owner: not a copy of Mirror's Edge but the 2D game's cyberpunk rooftops, with neon, weather and stormy nights; proper hands, animation and modelled shapes. More detail is wanted still. It must stay free of lag on a phone: about 550,000 triangles and 210 draw calls at worst there now.
 
 ## Order (proposed)
 
-1. Look: glass, contact shade and bounce are in. Next: finishing effects on fast machines, signs, and richer roofs.
-2. More to run: the towers and medals are in.
-3. Districts.
-4. The heist.
+1. Look: neon city, storm, wet roofs, sculpted hands, clad red walls, four kinds of roof and a jointed body are in. Next: whatever looks cheapest in play.
+2. Controls: the camera, and how it looks round by itself on a phone.
+3. Modes. The owner is thinking aloud here, nothing is settled:
+   - **Free run:** a whole district with no clock, and things to find.
+   - **Drones:** searchlights that notice you if you are slow or in the open. Break the line of sight, or outrun them. Still no fighting.
+   - **Heist:** a run of deliveries with drones on your tail, using the 2D game's trace and contract rules. Not a full roguelike.
+4. More courses, and the daily.

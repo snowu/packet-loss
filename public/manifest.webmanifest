@@ -3,7 +3,7 @@
   "short_name": "Packet Loss",
   "description": "First-person rooftop parkour against the clock.",
   "start_url": "./", "scope": "./", "display": "fullscreen", "orientation": "landscape",
-  "background_color": "#d3e6f5", "theme_color": "#d3e6f5",
+  "background_color": "#0b0a1e", "theme_color": "#0b0a1e",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },

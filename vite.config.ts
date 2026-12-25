@@ -9,6 +9,7 @@ if (!id) { try { id = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'ut
 
 export default defineConfig({
   base: './',
+  assetsInclude: ['**/*.glb'],
   build: { target: 'es2022', chunkSizeWarningLimit: 900 },
   define: { __BUILD__: JSON.stringify(id) },
   test: { include: ['tests/**/*.test.ts'] }, // legacy/ has its own

@@ -9,8 +9,13 @@ import { medal, MEDALS } from './sim/medals'
 import { offline } from './offline'
 import type { Input } from './sim/player'
 import { Run } from './sim/run'
-import { Body, Eye } from './view/body'
-import { Scene, RED } from './view/scene'
+import { Body } from './view/body'
+import { Eye } from './view/eye'
+import { environment } from './view/environment'
+import { Figure } from './view/figure'
+import { MOODS } from './view/mood'
+import { Post } from './view/post'
+import { Scene } from './view/scene'
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!
 const time = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`
@@ -18,13 +23,13 @@ const time = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStar
 // ---- what is remembered between visits ----
 const KEY = 'no-carrier' // the prototype's name; kept so times set on it still load
 interface Best { best: number; splits: number[]; ghost: number[] }
-interface Save { records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; hints: Record<string, number> }
+interface Save { records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; flashes: boolean; hints: Record<string, number> }
 // Records are kept by id: when a course changes, give it a new one, so old times and ghosts retire.
 const COURSES = [
-  { id: 'one', name: 'Rooftops', make: course },
-  { id: 'two', name: 'The towers', make: spire },
+  { id: 'one', name: 'Rooftops', make: course, mood: 'storm' },
+  { id: 'two', name: 'The towers', make: spire, mood: 'dusk' },
 ]
-const save: Save = { records: {}, sens: 1, fov: 76, motion: 1, volume: 0.8, invert: false, music: true, hints: {} }
+const save: Save = { records: {}, sens: 1, fov: 76, motion: 1, volume: 0.8, invert: false, music: true, flashes: !matchMedia('(prefers-reduced-motion: reduce)').matches, hints: {} }
 try {
   const { best, splits, ghost, course: _, ...rest } = JSON.parse(localStorage.getItem(KEY) ?? '{}')
   Object.assign(save, rest)
@@ -37,30 +42,25 @@ const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)) } cat
 // ---- the stage ----
 const canvas = $<HTMLCanvasElement>('#view')
 const touch = matchMedia('(pointer: coarse)').matches
-const gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+const gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
 gl.shadowMap.enabled = true
 gl.shadowMap.type = THREE.PCFShadowMap
 gl.toneMapping = THREE.NeutralToneMapping
 gl.toneMappingExposure = 0.92
 const cam = new THREE.PerspectiveCamera(save.fov, 1, 0.04, 1400)
-const stage = new Scene(touch ? 1536 : 2048), body = new Body(), eye = new Eye(), sound = new Sound()
+const stage = new Scene(touch ? 1024 : 2048, touch ? 4 : 6, touch ? 700 : 1500), body = new Body(), eye = new Eye(), sound = new Sound()
 cam.add(body.arms); stage.scene.add(cam, body.legs)
 let ratio = Math.min(devicePixelRatio, touch ? 1.75 : 2)
+const post = new Post(gl, touch)
 const size = () => {
-  gl.setPixelRatio(ratio); gl.setSize(innerWidth, innerHeight, false)
+  gl.setPixelRatio(ratio); gl.setSize(innerWidth, innerHeight, false); post.size(canvas.width, canvas.height)
   cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix()
 }
 addEventListener('resize', size); size()
 
 // ---- the best run, as a figure to chase ----
-const ghost = new THREE.Group()
-{
-  const m = new THREE.MeshLambertMaterial({ color: RED, transparent: true, opacity: 0.42, depthWrite: false })
-  const b = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.62, 6, 14), m); b.position.y = 1.12
-  const h = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), m); h.position.y = 1.72
-  const l = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.6, 6, 12), m); l.position.y = 0.42
-  ghost.add(b, h, l); ghost.visible = false; stage.scene.add(ghost)
-}
+const figure = new Figure(), ghost = figure.group
+ghost.visible = false; stage.scene.add(ghost)
 const GHOST = 0.1 // seconds between points
 let trail: number[] = []
 
@@ -68,11 +68,18 @@ let trail: number[] = []
 type State = 'title' | 'play' | 'pause' | 'over'
 let state: State = 'title', place = 'one', built = 'one' // a course id, or 'yard'
 let run = new Run(course(), true), bot: Bot | null = new Bot(run.world)
-stage.load(run.world)
+function build(mood: string) {
+  const m = MOODS[mood]
+  stage.load(run.world, m); gl.toneMappingExposure = m.exposure; post.strength = m.bloom
+  body.light(environment(gl, m)); sound.rain = m.rain
+  document.body.dataset.mood = mood
+}
+stage.weather.flashes = save.flashes; stage.weather.onStrike = (far) => sound.thunder(far)
+build('storm')
 const input = new Controls(canvas, $('#touch'))
-const feet = new THREE.Vector3()
+const feet = new THREE.Vector3(), vel = new THREE.Vector3()
 let left = 0, fade = 0, falling = 0, splitText = '', splitGood = true, splitT = 0, hintT = 0
-const applySettings = () => { input.sens = save.sens; input.invert = save.invert; sound.setVolume(save.volume); sound.score = save.music }
+const applySettings = () => { input.sens = save.sens; input.invert = save.invert; sound.setVolume(save.volume); sound.score = save.music; stage.weather.flashes = save.flashes }
 applySettings()
 
 const card = $('#card'), hud = $('#hud'), hint = $('#hint')
@@ -86,6 +93,7 @@ const settings = () => `<details><summary>Settings</summary><div>
   <label for="s-motion">Camera movement<input id="s-motion" type="range" min="0" max="1" step="0.1" value="${save.motion}"></label>
   <label for="s-volume">Volume<input id="s-volume" type="range" min="0" max="1" step="0.05" value="${save.volume}"></label>
   <label for="s-music">Music<input id="s-music" type="checkbox" ${save.music ? 'checked' : ''}></label>
+  <label for="s-flashes">Lightning flashes<input id="s-flashes" type="checkbox" ${save.flashes ? 'checked' : ''}></label>
   <label for="s-invert">Invert look<input id="s-invert" type="checkbox" ${save.invert ? 'checked' : ''}></label></div></details>`
 const controls = () => `<dl>${KEYS.filter((k) => !touch || k[2]).map((k) => `<dt>${touch ? k[2] : k[1]}</dt><dd>${k[0]}</dd>`).join('')}</dl>`
 
@@ -119,14 +127,14 @@ card.addEventListener('click', (e) => {
   input.lock()
 })
 card.addEventListener('input', (e) => {
-  const t = e.target as HTMLInputElement, k = t.id.slice(2) as 'sens' | 'fov' | 'motion' | 'volume' | 'music' | 'invert'
+  const t = e.target as HTMLInputElement, k = t.id.slice(2) as 'sens' | 'fov' | 'motion' | 'volume' | 'music' | 'flashes' | 'invert'
   ;(save as unknown as Record<string, number | boolean>)[k] = t.type === 'checkbox' ? t.checked : +t.value
   applySettings(); keep()
 })
 
 function begin(demo: boolean) {
   const c = COURSES.find((o) => o.id === place)
-  if (built !== place) { run = new Run(c ? c.make() : yard(), !!c); stage.load(run.world); built = place; said.clear() } else run.restart()
+  if (built !== place) { run = new Run(c ? c.make() : yard(), !!c); build(c ? c.mood : 'acid'); built = place; said.clear() } else run.restart()
   bot = demo ? new Bot(run.world) : null
   trail = []; left = 0; falling = 0; fade = 1; splitT = 0
   run.player.pitch = -0.04
@@ -199,7 +207,7 @@ function frame(now: number) {
       if (run.timed && !bot && run.going && !run.done && run.time >= (trail.length / 3) * GHOST) trail.push(p.pos.x, p.pos.y, p.pos.z)
       for (const e of p.events.splice(0)) {
         if (!bot) sound.play(e)
-        if (e.type === 'land') eye.hit(Math.min(2.6, e.n * 0.17))
+        if (e.type === 'land') { eye.hit(Math.min(2.6, e.n * 0.17)); body.hit(Math.min(3, e.n * 0.2)) }
         if (e.type === 'hard') eye.hit(6.5)
         if (e.type === 'jump' || e.type === 'pad' || e.type === 'walljump') eye.hit(0.5)
         if (e.type === 'vault') eye.hit(0.9)
@@ -228,13 +236,14 @@ function draw(dt: number) {
     eye.update(p, dt, cam, feet, save)
     body.update(p, dt, cam, feet, eye.phase)
   }
-  stage.update(clock, cam.position)
+  stage.update(clock, dt, cam.position, vel.set(p.vel.x, p.vel.y, p.vel.z))
   const g = record().ghost, at = run.time / GHOST, n = Math.floor(at)
   ghost.visible = state === 'play' && run.timed && run.going && (n + 2) * 3 <= g.length
   if (ghost.visible) {
     const f = at - n, a = n * 3
     ghost.position.set(g[a] + (g[a + 3] - g[a]) * f, g[a + 1] + (g[a + 4] - g[a + 1]) * f, g[a + 2] + (g[a + 5] - g[a + 2]) * f)
     ghost.visible = ghost.position.distanceToSquared(cam.position) > 2.2
+    figure.update(dt, g[a + 3] - g[a], g[a + 4] - g[a + 1], g[a + 5] - g[a + 2], GHOST)
   }
   if (state === 'play') {
     hints()
@@ -252,7 +261,8 @@ function draw(dt: number) {
   $('#rush').style.opacity = String(Math.max(0, Math.min(0.8, (Math.hypot(p.speed, p.vel.y * 0.6) - 9) / 9)) * save.motion)
   $('#fade').style.opacity = String(fade)
   if (dt && !bot) sound.update(p, dt, eye.phase)
-  gl.render(stage.scene, cam)
+  post.fast = Math.max(0, Math.min(1, (Math.hypot(p.speed, p.vel.y * 0.6) - 10.5) / 7)) * save.motion
+  post.render(stage.scene, cam, clock)
 }
 
 /** Drop resolution before dropping frames. */
@@ -261,7 +271,12 @@ function tune(real: number) {
   frames++; slow += real
   if (frames < 90) return
   const avg = slow / frames; frames = slow = 0
-  if (avg > 1 / 50 && ratio > 0.75) { ratio = Math.max(0.75, ratio * 0.85); size() }
+  if (avg < 1 / 50) return
+  if (ratio > 1.3) { ratio = Math.max(1.3, ratio * 0.85); size() } // a little sharpness goes first, then small parts, more sharpness, and last the glow
+  else if (stage.detail > 0.5) stage.detail = 0.5
+  else if (ratio > 1) { ratio = Math.max(1, ratio * 0.85); size() }
+  else if (post.on) post.on = false
+  else if (ratio > 0.75) { ratio = Math.max(0.75, ratio * 0.85); size() }
 }
 
 offline(() => state === 'title')
@@ -270,4 +285,4 @@ run.player.pitch = -0.04
 requestAnimationFrame(frame)
 
 // for the screenshot script
-Object.assign(window, { nc: { get run() { return run }, begin, save, place: (p: string) => { place = p }, useBot(short = false) { bot = new Bot(run.world, run.world[short ? 'short' : 'route']) }, draw, cam, step(n: number) { for (let i = 0; i < n; i++) { if (bot) run.step(bot.step(run.player)); eye.update(run.player, DT, cam, feet.copy(run.player.pos as THREE.Vector3), save); body.update(run.player, DT, cam, feet, eye.phase); run.player.events.length = 0 } }, stop() { state = 'pause' } } })
+Object.assign(window, { nc: { gl, get run() { return run }, begin, save, place: (p: string) => { place = p }, useBot(short = false) { bot = new Bot(run.world, run.world[short ? 'short' : 'route']) }, draw, cam, stage, post, body, step(n: number) { for (let i = 0; i < n; i++) { if (bot) run.step(bot.step(run.player)); eye.update(run.player, DT, cam, feet.copy(run.player.pos as THREE.Vector3), save); body.update(run.player, DT, cam, feet, eye.phase); run.player.events.length = 0 } }, stop() { state = 'pause' } } })

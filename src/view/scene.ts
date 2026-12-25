@@ -1,124 +1,21 @@
 // Draws the world: every box in one instanced mesh, slopes, cables, the far city and the sky.
 import * as THREE from 'three'
 import type { Look, Solid, World } from '../sim/world'
+import { bevelled, Kit } from './kit'
+import { MOODS, type Mood } from './mood'
+import { paint, SHEET, signs, tallAt, tallColor, wideAt, wideColor } from './signs'
+import { setMood, sky, surface, tarmac, U } from './surface'
+import { Weather } from './weather'
 
-export const RED = 0xe8231b
+export const RED = 0xff2a1a
 interface Box { x: number; y: number; z: number; w: number; h: number; d: number; yaw: number; look: number; top: number; color: number; far?: boolean }
-const HORIZON = new THREE.Color(0xd3e6f5)
 const LOOKS: Record<Look, number> = { tower: 0, roof: 0, prop: 1, duct: 2, wall: 3, red: 4, slope: 5, glass: 6 }
-const TOWERS = [0xffffff, 0xf4f6f9, 0xeef2f6, 0xfbf8f2, 0xe6edf4]
-const ACCENTS = [0xff8a1f, 0x1f6fe0, 0xffc928, 0x19a89a]
+const STRIP = 9 // a strip of light
 
 /** Red things with air beneath them are for sliding under. */
 const hung = (w: World, s: Solid) => s.look === 'red' && s.h < 2 && Math.min(s.hx, s.hz) < 1 && !w.solids.some((o) => o !== s && Math.abs(w.topAt(o, s.x, s.z) - s.y) < 0.1 && w.outside(o, s.x, s.z) === 0)
 
 const rng = (n: number) => () => ((n = (n * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff)
-
-/** Panels, windows and grime worked out from world position, so one material does the lot. */
-function surface() {
-  const m = new THREE.MeshLambertMaterial({ color: 0xffffff })
-  m.onBeforeCompile = (sh) => {
-    sh.uniforms.uSun = { value: SUN }
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>
-        attribute vec2 aInfo; varying vec2 vInfo; varying vec3 vW; varying vec3 vN;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vInfo = aInfo;
-        #ifdef USE_INSTANCING
-          vW = (modelMatrix * instanceMatrix * vec4(position, 1.)).xyz;
-          vN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * (normal / vec3(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz))));
-        #else
-          vW = (modelMatrix * vec4(position, 1.)).xyz; vN = normalize(mat3(modelMatrix) * normal);
-        #endif`)
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>
-        varying vec2 vInfo; varying vec3 vW; varying vec3 vN;
-        uniform vec3 uSun; vec3 gGlass = vec3(0.); float gPane = 0.;
-        // what a window sees: sky, sun, and the city across the street
-        vec3 mirror(vec3 r, float seed){
-          vec3 c = mix(vec3(.66, .86, 1.), vec3(.05, .30, .74), pow(clamp(r.y * 1.5, 0., 1.), .55));
-          float a = atan(r.x, r.z) * 9., b = floor(a), t = fract(sin(b * 91.7) * 437.5) * .26 - .10;
-          c = mix(c, vec3(.30, .50, .70) + .14 * fract(b * .37), 1. - smoothstep(t - .015, t + .015, r.y));
-          float s = max(dot(r, uSun), 0.); return c + vec3(1., .9, .72) * (pow(s, 350.) * 5. + pow(s, 18.) * .35);
-        }
-        float h21(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
-        // a line every s, w wide, that fades out before it can shimmer
-        float line(float x, float s, float w){ float f = fwidth(x); float d = abs(fract(x / s - .5) - .5) * s; return (1. - smoothstep(w, w + f * 1.2, d)) * clamp(1.6 - f * 5., 0., 1.); }`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        {
-          float look = vInfo.x, down = vInfo.y - vW.y;
-          vec3 n = normalize(vN); vec3 base = diffuseColor.rgb;
-          vec3 side = normalize(vec3(-n.z, 0.0001, n.x)); float u = dot(vW, side);
-          bool top = n.y > .6;
-          if (look < .5) {
-            if (top) {
-              base = mix(base, vec3(.90, .92, .94), .6);
-              vec2 q = vW.xz; base *= 1. - .05 * h21(floor(q / 3.)) ;
-              base *= 1. - .16 * max(line(q.x, 3., .02), line(q.y, 3., .02));
-            } else if (down > 1.4) {
-              float far = clamp(fwidth(u) * 1.4 - .15, 0., 1.);
-              vec2 cell = vec2(u / 2.4, (down - 1.4) / 3.4), id = floor(cell), f = fract(cell);
-              float k = fwidth(u) / 2.4 + .004, j = fwidth(vW.y) / 3.4 + .004;
-              float win = 0.;
-              // three kinds of front: set-in windows, ribbons, and sheer glass
-              vec4 g = look < .1 ? vec4(.10, .90, .20, .78) : look < .3 ? vec4(-.1, 1.1, .26, .80) : vec4(.018, .982, .03, .95);
-              win = smoothstep(g.x, g.x + k, f.x) * (1. - smoothstep(g.y - k, g.y, f.x)) * smoothstep(g.z, g.z + j, f.y) * (1. - smoothstep(g.w - j, g.w, f.y));
-              win = mix(win, look < .1 ? .46 : look < .3 ? .54 : .89, far);
-              vec3 sky = mix(vec3(.30, .47, .64), vec3(.60, .78, .92), clamp(h21(id) * .5 + (1. - f.y) * .5, 0., 1.));
-              vec3 eye = normalize(vW - cameraPosition);
-              // each pane is hung a hair out of true, as real ones are
-              vec3 pn = normalize(n + side * (h21(id) - .5) * .05 + vec3(0., (h21(id + 7.) - .5) * .04, 0.));
-              vec3 r = reflect(eye, mix(pn, n, far)); float fr = (look < .3 ? .42 : .66) + (look < .3 ? .58 : .34) * pow(1. - abs(dot(eye, n)), 3.);
-              vec3 room = mix(vec3(.05, .13, .22), vec3(.30, .42, .50), step(.72, h21(id + 3.)) * smoothstep(.3, .75, f.y));
-              // a sill in light and a head in shade give the wall some depth
-              if (look < .1) base *= 1. + .05 * smoothstep(.16, .2, f.y) * step(f.y, .2) - .16 * smoothstep(.78, .8, f.y) * step(f.y, .84);
-              gPane = win; gGlass = mix(mix(room, sky, far), mirror(r, 0.), fr);
-              base = mix(base, vec3(0.), win);
-            }
-          } else if (look < 1.5) { base *= 1. - .14 * (top ? 0. : line(vW.y, .22, .016)); }
-          else if (look > 2.5 && look < 3.5) { base *= 1. - .1 * max(line(u, 2., .015), line(vW.y, 2., .015)); }
-          else if (look > 6.5) { // hurdles and ducts: white, with red where you touch or duck
-            float edge = look < 7.5 ? step(down, .3) : step(vInfo.y, vW.y);
-            bool on = look < 7.5 ? (top || edge > .5) : (n.y < -.6 || (!top && vW.y < vInfo.y + .32));
-            base = on ? base : vec3(.93, .95, .97) * (1. - .1 * line(u, 1.25, .012));
-          }
-          else if (look > 3.5 && look < 4.5) { base *= 1. - .16 * max(line(top ? vW.x : u, 2.5, .014), line(top ? vW.z : vW.y, 2.5, .014)); }
-          else if (look > 4.5 && look < 5.5) { vec2 q = vW.xz; base = mix(base, vec3(.93, .97, 1.), max(line(q.x, 2.5, .05), line(q.y, 2.5, .05)) * .8); }
-          else if (look > 5.5 && look < 6.5) { base = mix(base, top ? vec3(.42, .62, .78) : base, .85); }
-          // soft dirt and bounce where a thing meets the roof is left to the shadows; the street end goes blue
-          base = mix(base, vec3(.60, .74, .87), clamp((down - 14.) / 70., 0., look > 7.5 ? 0. : .55));
-          float deep = clamp((down - 14.) / 70., 0., .55); gGlass = mix(gGlass, vec3(.60, .74, .87), deep);
-          diffuseColor.rgb = base * (1. - gPane);
-        }`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance += gGlass * gPane * .92;
-        if (diffuseColor.r > diffuseColor.g * 3.) totalEmissiveRadiance += diffuseColor.rgb * .3; // the way on stays bright, even in shade`)
-  }
-  return m
-}
-
-function sky() {
-  return new THREE.Mesh(new THREE.SphereGeometry(900, 32, 20), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { sun: { value: SUN }, horizon: { value: HORIZON } },
-    vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position.z = gl_Position.w * .99999; }',
-    fragmentShader: `varying vec3 d; uniform vec3 sun, horizon;
-      float h(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
-      float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
-      float fbm(vec2 p){ float a = 0., s = .5; for (int i = 0; i < 5; i++) { a += s * n(p); p = p * 2.07 + 3.1; s *= .5; } return a; }
-      void main(){ vec3 v = normalize(d); float y = max(v.y, 0.);
-        vec3 c = mix(horizon, vec3(.10, .40, .82), pow(clamp(y * 1.5, 0., 1.), .62));
-        vec2 q = v.xz / (y + .16); float cl = smoothstep(.52, .86, fbm(q * vec2(1.1, 2.2) + 4.)) * smoothstep(.02, .3, y);
-        c = mix(c, vec3(1.), cl * .75);
-        float s = max(dot(v, sun), 0.); c += vec3(1., .93, .8) * (pow(s, 900.) * 3. + pow(s, 24.) * .22);
-        gl_FragColor = vec4(c, 1.);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-  }))
-}
-
-export const SUN = new THREE.Vector3(0.52, 0.66, 0.54).normalize()
 
 /** Soft shade, and a blush of colour, where things meet the roof. Worked out from the box itself, so it costs one flat quad each. */
 function contact() {
@@ -136,49 +33,64 @@ function contact() {
       #include <fog_pars_fragment>
       void main(){ vec2 e = abs(q) - vBox.xy; float d = length(max(e, 0.)) / vBox.z; if (d >= 1.) discard;
         float k = pow(1. - d, 2.4); float red = step(vC.g * 3., vC.r);
-        gl_FragColor = vec4(mix(vec3(.10, .15, .24), vec3(.95, .16, .08), red * .8), k * mix(.42, .30, red) * vBox.w);
-        #include <colorspace_fragment>
+        gl_FragColor = vec4(mix(vec3(.01, .01, .03), vec3(1.6, .10, .04), red), k * mix(.62, .13, red) * vBox.w);
         #include <fog_fragment>
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }`,
   })
 }
 
+interface Sign { x: number; y: number; z: number; yaw: number; w: number; h: number; uv: [number, number, number, number]; color: string; out: number }
+
 export class Scene {
   scene = new THREE.Scene()
-  private sun = new THREE.DirectionalLight(0xfff1d8, 3.1)
+  weather: Weather
+  mood: Mood = MOODS.storm
+  private key = new THREE.DirectionalLight(0xffffff, 1)
+  private fill = new THREE.HemisphereLight(0xffffff, 0xffffff, 1)
+  private dir = new THREE.Vector3(0, 1, 0)
   private dome = sky()
   private cars: { mesh: THREE.InstancedMesh; at: { x: number; z: number; along: boolean; v: number; y: number }[] } | null = null
   private owned: { dispose(): void }[] = []
   private levelGroup = new THREE.Group()
+  private kit = new Kit()
+  /** 1 draws every small part; less, only those close by */
+  detail = 1
+  private paint: { s: Solid; top: number; k: number; u: number; v: number }[] = []
+  private glows: { at: THREE.Vector3; color: THREE.Color; d: number }[] = []
 
-  constructor(shadow: number) {
-    const s = this.scene
-    s.fog = new THREE.FogExp2(HORIZON.getHex(), 0.0036)
-    s.background = HORIZON
-    s.add(this.dome, new THREE.HemisphereLight(0xbfdcff, 0xe9dccb, 1.75), this.sun, this.sun.target, this.levelGroup)
-    const l = this.sun
+  constructor(shadow: number, private lights: number, drops: number) {
+    const s = this.scene, l = this.key
+    this.weather = new Weather(drops)
+    s.fog = new THREE.FogExp2(0, 0.004)
+    s.add(this.dome, this.fill, l, l.target, this.levelGroup, this.weather.group)
     l.castShadow = true
     l.shadow.mapSize.set(shadow, shadow)
     const c = l.shadow.camera; c.left = c.bottom = -48; c.right = c.top = 48; c.near = 1; c.far = 260
     l.shadow.bias = -0.0004; l.shadow.normalBias = 0.06
   }
 
-  load(w: World) {
+  load(w: World, mood: Mood) {
     for (const o of this.owned.splice(0)) o.dispose()
-    this.levelGroup.clear()
-    const mat = surface(), rnd = rng(11), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color()
+    this.levelGroup.clear(); this.glows = []; this.paint = []; this.kit = new Kit()
+    this.mood = mood; setMood(mood)
+    const fog = this.scene.fog as THREE.FogExp2; fog.color.setHex(mood.haze); fog.density = mood.thick
+    this.dir.set(...mood.keyDir).normalize(); this.key.color.setHex(mood.key); this.fill.color.setHex(mood.over); this.fill.groundColor.setHex(mood.under)
+    this.weather.set(mood.rain, mood.storm)
+    const mat = surface(this.lights), rnd = rng(11), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color()
     this.owned.push(mat)
     const boxes: Box[] = []
-    let accent = 0, tone = 0
+    let tone = 0
     for (const s of w.solids) {
       if (s.slope) continue
       const top = s.y + s.h
-      const color = s.look === 'tower' ? (++tone % 5 === 0 ? ACCENTS[accent++ % 4] : TOWERS[tone % 5])
-        : s.look === 'red' ? RED : s.look === 'wall' ? 0xf2f5f8 : s.look === 'duct' ? 0x5a6672 : s.look === 'glass' ? 0xdfe8ef : 0xe9eef3
+      const color = s.look === 'tower' ? mood.walls[++tone % 5]
+        : s.look === 'red' ? RED : s.look === 'duct' ? 0x23223a : mood.prop
       boxes.push({ x: s.x, y: s.y + s.h / 2, z: s.z, w: s.hx * 2, h: s.h, d: s.hz * 2, yaw: s.yaw, look: s.look === 'tower' ? [0, 0.2, 0, 0.4][tone % 4] : s.look !== 'red' ? LOOKS[s.look] : s.h < 1.35 && Math.min(s.hx, s.hz) < 1 && s.h > 0.9 && !hung(w, s) ? 7 : hung(w, s) ? 8 : 4, top: hung(w, s) ? s.y : top, color })
       if (s.look === 'tower') { // a lip round the edge, so every drop reads
-        for (const [ox, oz, ww, dd] of [[0, -s.hz + 0.1, s.hx * 2, 0.2], [0, s.hz - 0.1, s.hx * 2, 0.2], [-s.hx + 0.1, 0, 0.2, s.hz * 2], [s.hx - 0.1, 0, 0.2, s.hz * 2]]) {
-          boxes.push({ x: s.x + ox * s.c + oz * s.s, y: top + 0.03, z: s.z - ox * s.s + oz * s.c, w: ww + 0.06, h: 0.1, d: dd + 0.06, yaw: s.yaw, look: 1, top: top + 0.1, color: 0xffffff })
+        for (const [ox, oz, ww, dd] of [[0, -s.hz + 0.03, s.hx * 2, 0.06], [0, s.hz - 0.03, s.hx * 2, 0.06], [-s.hx + 0.03, 0, 0.06, s.hz * 2], [s.hx - 0.03, 0, 0.06, s.hz * 2]]) {
+          boxes.push({ x: s.x + ox * s.c + oz * s.s, y: top + 0.01, z: s.z - ox * s.s + oz * s.c, w: ww + 0.04, h: 0.05, d: dd + 0.06, yaw: s.yaw, look: STRIP, top: top + 0.1, color: 0 })
         }
       }
     }
@@ -189,12 +101,17 @@ export class Scene {
     this.shade(w)
     this.trim(w, boxes, rnd)
     this.city(w, boxes, rnd)
-    const geo = new THREE.BoxGeometry(1, 1, 1)
+    this.hang(w, boxes, rnd)
+    const geo = new THREE.BoxGeometry(1, 1, 1), soft = bevelled(), round = surface(this.lights, 'bevel'), parts = surface(this.lights, 'part')
+    this.owned.push(soft, round, parts)
     this.owned.push(geo)
-    for (const far of [false, true]) {
-      const set = boxes.filter((b) => !!b.far === far), g = geo.clone()
+    // near boxes go in blocks, so those behind you are skipped
+    const blocks = new Map<string, Box[]>()
+    for (const b of boxes) { const k = b.far ? 'far' : `${Math.floor(b.x / 40)} ${Math.floor(b.z / 40)}`; blocks.set(k, [...(blocks.get(k) ?? []), b]) }
+    for (const [name, set] of blocks) {
+      const far = name === 'far', g = (far ? geo : soft).clone()
       this.owned.push(g)
-      const mesh = new THREE.InstancedMesh(g, mat, set.length), info = new Float32Array(set.length * 2)
+      const mesh = new THREE.InstancedMesh(g, far ? mat : round, set.length), info = new Float32Array(set.length * 2)
       set.forEach((b, i) => {
         q.setFromAxisAngle(up, b.yaw)
         mesh.setMatrixAt(i, m.compose(new THREE.Vector3(b.x, b.y, b.z), q, new THREE.Vector3(b.w, b.h, b.d)))
@@ -203,10 +120,12 @@ export class Scene {
       })
       g.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 2))
       mesh.castShadow = !far; mesh.receiveShadow = true
-      mesh.frustumCulled = false
+      if (far) mesh.frustumCulled = false; else mesh.computeBoundingSphere()
       this.levelGroup.add(mesh)
       this.owned.push(mesh)
     }
+    this.marks()
+    this.kit.build(parts, this.levelGroup, this.owned, this.lights > 4)
     // slopes
     for (const s of w.solids) {
       if (!s.slope) continue
@@ -216,16 +135,16 @@ export class Scene {
       const info = new Float32Array(p.count * 2)
       for (let i = 0; i < p.count; i++) { info[i * 2] = 5; info[i * 2 + 1] = s.y + s.h + 8 }
       g.setAttribute('aInfo', new THREE.BufferAttribute(info, 2))
-      const sm = surface(); sm.color.setHex(0x6db4e6)
+      const sm = surface(this.lights); sm.color.setHex(mood.prop)
       const mesh = new THREE.Mesh(g, sm)
       mesh.position.set(s.x, s.y, s.z); mesh.rotation.y = s.yaw
       mesh.castShadow = mesh.receiveShadow = true
       this.levelGroup.add(mesh); this.owned.push(g, sm)
     }
-    const red = new THREE.MeshLambertMaterial({ color: RED, emissive: RED, emissiveIntensity: 0.25 })
+    const red = new THREE.MeshBasicMaterial({ color: new THREE.Color(RED).multiplyScalar(1.05) })
     this.owned.push(red)
     for (const z of w.zips) {
-      const g = new THREE.CylinderGeometry(0.035, 0.035, z.len, 6), mesh = new THREE.Mesh(g, red)
+      const g = new THREE.CylinderGeometry(0.018, 0.018, z.len, 6), mesh = new THREE.Mesh(g, red)
       mesh.position.set((z.a.x + z.b.x) / 2, (z.a.y + z.b.y) / 2, (z.a.z + z.b.z) / 2)
       mesh.quaternion.setFromUnitVectors(up, new THREE.Vector3(z.dir.x, z.dir.y, z.dir.z))
       mesh.castShadow = true
@@ -265,25 +184,126 @@ export class Scene {
     this.levelGroup.add(mesh); this.owned.push(g, mat, mesh)
   }
 
-  /** Things to look at that nobody can touch: masts, ducts on plant, pipes along the outside of a roof. */
+  /** Things to look at that nobody can touch: window frames, balconies, plant, pipes, and steel behind the red. */
   private trim(w: World, boxes: Box[], rnd: () => number) {
+    const kit = this.kit, mood = this.mood, metal = mood.prop
     const put = (s: Solid, ox: number, oz: number, y: number, ww: number, h: number, d: number, color: number, look = 1) =>
       boxes.push({ x: s.x + ox * s.c + oz * s.s, y: y + h / 2, z: s.z - ox * s.s + oz * s.c, w: ww, h, d, yaw: s.yaw, look, top: y + h, color })
+    const free = (s: Solid, x: number, z: number, y0: number, y1: number, r: number) => !w.solids.some((o) => o !== s && o.y < y1 && o.y + o.h > y0 && w.outside(o, x, z) < r)
+    const way = [...w.route, ...w.short]
+    let tone = 0
     for (const s of w.solids) {
       const top = s.y + s.h
       if (s.look === 'prop' && s.h > 0.9) {
-        put(s, 0, 0, top, s.hx * 2 + 0.08, 0.07, s.hz * 2 + 0.08, 0xffffff) // a cap with a lip
-        const k = rnd()
-        if (k < 0.4) { const h = 2 + rnd() * 3.5; put(s, 0, 0, top, 0.07, h, 0.07, 0x4d5863, 2); put(s, 0, 0, top + h * 0.72, 0.9, 0.05, 0.05, 0x4d5863, 2); put(s, 0, 0, top + h * 0.86, 0.55, 0.05, 0.05, 0x4d5863, 2) }
-        else if (k < 0.75) put(s, 0, 0, top + 0.07, Math.min(0.8, s.hx), 0.3, Math.min(0.8, s.hz), 0x9aa7b3, 2) // a fan housing
-      }
-      if (s.look === 'tower') {
-        const n = Math.floor(s.hz / 3)
-        for (let i = 0; i < n; i++) if (rnd() < 0.5) { // outside air units, hung below the lip
-          const side = rnd() < 0.5 ? -1 : 1, z = (rnd() * 2 - 1) * (s.hz - 1.5)
-          put(s, side * (s.hx + 0.3), z, top - 3 - Math.floor(rnd() * 4) * 3.4, 0.6, 0.8, 1.1, 0xdfe6ec)
+        put(s, 0, 0, top - 0.02, s.hx * 2 + 0.08, 0.07, s.hz * 2 + 0.08, metal) // a cap with a lip
+        for (const x of [-1, 1]) for (const z of [-1, 1]) put(s, x * (s.hx - 0.03), z * (s.hz - 0.03), s.y, 0.12, s.h, 0.12, 0x35335a, 2) // corner posts
+        if (Math.min(s.hx, s.hz) > 0.3) for (const [nx, nz, half, out] of [[0, 1, s.hx, s.hz], [0, -1, s.hx, s.hz], [1, 0, s.hz, s.hx], [-1, 0, s.hz, s.hx]]) {
+          const wx = nx * s.c + nz * s.s, wz = -nx * s.s + nz * s.c, yaw = Math.atan2(wx, wz), n = Math.max(1, Math.round((half * 2 - 0.3) / 1.5)), one = (half * 2 - 0.3) / n, tall = Math.min(s.h - 0.35, 1.7)
+          for (let i = 0; i < n; i++) {
+            const o = -half + 0.15 + (i + 0.5) * one, x = s.x + wx * out - wz * o, z = s.z + wz * out + wx * o, y = s.y + 0.18 + tall / 2, q = rnd()
+            if (q < 0.72) kit.put('louvre', x, y, z, yaw, metal, [one * 0.9, tall, 1]); else if (q < 0.88 && s.h > 1.5) kit.put('meter', x, s.y + 1.25, z, yaw, metal)
+          }
         }
-        put(s, s.hx + 0.09, s.hz - 0.7, top - 40, 0.16, 39.4, 0.16, 0xb9c4ce, 2) // a downpipe
+        const k = rnd(), fit = Math.min(1.3, Math.min(s.hx, s.hz) * 1.5)
+        if (k < 0.4 && Math.min(s.hx, s.hz) > 0.35) { kit.put('mast', s.x, top, s.z, s.yaw, metal, Math.min(0.75, fit)); put(s, 0, 0, top + 9.8 * Math.min(0.75, fit), 0.1, 0.1, 0.1, 0, STRIP) }
+        else if (k < 0.85) kit.put('fan', s.x, top + 0.04, s.z, s.yaw, metal, [fit, Math.min(1, fit), fit])
+      }
+      // red walls are panels on a steel frame, and the frame stands on feet
+      if (s.look === 'red' && s.h > 1.6 && Math.min(s.hx, s.hz) < 0.6) {
+        const wide = s.hx > s.hz, l = wide ? s.hx : s.hz, t = (wide ? s.hz : s.hx) - 0.05, n = Math.max(2, Math.round(l / 1.5))
+        for (let i = 0; i <= n; i++) { const o = -l + (i / n) * l * 2; for (const e of [-1, 1]) put(s, wide ? o : e * t, wide ? e * t : o, s.y - 0.02, wide ? 0.09 : 0.14, 0.12, wide ? 0.14 : 0.09, 0x23223a, 2) }
+        for (const e of [-1, 1]) put(s, wide ? e * (l + 0.02) : 0, wide ? 0 : e * (l + 0.02), s.y, wide ? 0.1 : t * 2 + 0.16, s.h + 0.06, wide ? t * 2 + 0.16 : 0.1, 0x23223a, 2)
+      }
+      if (s.look === 'red') { // clad every side that shows
+        const low = hung(w, s) ? 0 : 0.02
+        for (const [nx, nz, half, out] of [[0, 1, s.hx, s.hz], [0, -1, s.hx, s.hz], [1, 0, s.hz, s.hx], [-1, 0, s.hz, s.hx]]) {
+          if (half < 0.6) continue
+          const wx = nx * s.c + nz * s.s, wz = -nx * s.s + nz * s.c, yaw = Math.atan2(wx, wz), climb = s.h > 3 && half * 2 < 3.4, hurdle = s.h < 1.6
+          const tall = climb ? 1.1 : hurdle ? s.h : 2.2, rows = hurdle ? 1 : Math.max(1, Math.round((s.h - 0.16) / tall)), h = (s.h - 0.16 - low) / rows, n = climb ? 1 : Math.max(1, Math.round((half * 2 - 0.16) / (hurdle ? 1.9 : 2.5))), one = (half * 2 - 0.16) / n
+          for (let i = 0; i < n; i++) for (let k = 0; k < rows; k++) {
+            const o = -half + 0.08 + (i + 0.5) * one, x = s.x + wx * out - wz * o, z = s.z + wz * out + wx * o, y = top - 0.08 - (k + 0.5) * h
+            if (w.solids.some((t) => t !== s && t.y < y - h * 0.4 && t.y + t.h > y + h * 0.4 && w.outside(t, x + wx * 0.06, z + wz * 0.06) === 0)) continue
+            kit.put(climb ? 'rungs' : hurdle ? 'flank' : 'plate', x, y, z, yaw, 0xffffff, [one * 0.985, h * 0.985, 1], top)
+          }
+        }
+      }
+      if (s.look !== 'tower') continue
+      put(s, 0, 0, top - 0.24, s.hx * 2 + 0.16, 0.2, s.hz * 2 + 0.16, metal) // folded metal over the edge
+      const kind = tone = tone + 1, look = [0, 0.2, 0, 0.4][kind % 4], wall = mood.walls[kind % 5]
+      put(s, 0, 0, top - 0.55, s.hx * 2 + 0.24, 0.16, s.hz * 2 + 0.24, wall) // a cornice, with a smaller one under it
+      put(s, 0, 0, top - 1.2, s.hx * 2 + 0.14, 0.1, s.hz * 2 + 0.14, wall)
+      // the four walls, on the same grid the windows are drawn on
+      for (const [nx, nz, half, out] of [[0, 1, s.hx, s.hz], [0, -1, s.hx, s.hz], [1, 0, s.hz, s.hx], [-1, 0, s.hz, s.hx]]) {
+        const wx = nx * s.c + nz * s.s, wz = -nx * s.s + nz * s.c, tx = -wz, tz = wx, yaw = Math.atan2(wx, wz)
+        const cx = s.x + wx * out, cz = s.z + wz * out, mid = cx * tx + cz * tz
+        for (let id = Math.ceil((mid - half) / 2.4); (id + 1) * 2.4 <= mid + half; id++) {
+          const o = (id + 0.5) * 2.4 - mid, x = cx + tx * o, z = cz + tz * o
+          if (look === 0.4) { // sheer glass: fins the height of the wall
+            const e = o - 1.2, fx = cx + tx * e, fz = cz + tz * e
+            if (Math.abs(e) < half && free(s, fx + wx * 0.2, fz + wz * 0.2, top - 30, top - 1.4, 0.3)) boxes.push({ x: fx + wx * 0.05, y: top - 17.4, z: fz + wz * 0.05, w: 0.07, h: 32, d: 0.2, yaw, look: 2, top: top + 0, color: 0x35335a })
+            continue
+          }
+          for (let k = 0; k < 5; k++) {
+            const y = top - 1.4 - 3.4 * (k + 0.48)
+            if (!free(s, x + wx * 0.3, z + wz * 0.3, y - 1.3, y + 1.2, 1.1)) continue
+            if (look === 0) kit.put('frame', x, y, z, yaw, wall, 1, top)
+            const q = rnd(), clear = !way.some((p) => Math.abs(p.y - y) < 4 && Math.hypot(p.x - x, p.z - z) < 4)
+            if (!clear) continue
+            if (look === 0 && q < 0.16) kit.put('balcony', x, y, z, yaw, wall, 1, top)
+            else if (q < 0.26) kit.put('ac', x, y - (look ? 1.35 : 1.45), z, yaw, metal, 0.95, top)
+            else if (q > 0.965 && k < 4) kit.put('stairs', x, y - 1.1, z, yaw, metal, 1, top)
+          }
+        }
+        if (look === 0.2) for (let k = 0; k < 6; k++) { // ribbons: every floor is a ledge
+          const y = top - 1.4 - 3.4 * k - 0.5
+          if (free(s, cx + wx * 0.2, cz + wz * 0.2, y - 0.3, y + 0.3, 0.2)) boxes.push({ x: cx, y, z: cz, w: half * 2 + 0.2, h: 0.16, d: 0.34, yaw, look: 1, top: y + 0.08, color: wall })
+        }
+        const px = cx + tx * (half - 0.7), pz = cz + tz * (half - 0.7)
+        if (rnd() < 0.7 && free(s, px + wx * 0.2, pz + wz * 0.2, top - 15, top - 0.6, 0.6)) for (let k = 0; k < 2; k++) kit.put('pipes', px, top - 0.9 - k * 6.8, pz, yaw, metal, 1, top)
+      }
+      // flat things on the roof itself, off to the sides of where you run
+      for (let i = 0; i < Math.min(5, s.hx * s.hz * 0.05); i++) {
+        const ox = (rnd() * 2 - 1) * (s.hx - 1.2), oz = (rnd() * 2 - 1) * (s.hz - 1.4), x = s.x + ox * s.c + oz * s.s, z = s.z - ox * s.s + oz * s.c
+        if (s.hx > 1.6 && s.hz > 1.8 && free(s, x, z, top - 0.1, top + 2, 1.2)) kit.put(rnd() < 0.5 ? 'hatch' : 'grate', x, top, z, s.yaw + (rnd() < 0.5 ? Math.PI / 2 : 0), metal)
+      }
+      for (let i = 0; i < 2; i++) { const ox = (rnd() < 0.5 ? -1 : 1) * (s.hx - 0.9), oz = (rnd() * 2 - 1) * (s.hz - 1), x = s.x + ox * s.c + oz * s.s, z = s.z - ox * s.s + oz * s.c; if (s.hx > 1.5 && s.hz > 1.5 && free(s, x, z, top - 0.1, top + 1, 0.4)) kit.put('drain', x, top, z, 0, metal) }
+      if (Math.min(s.hx, s.hz) > 2.4) this.paint.push({ s, top, k: Math.floor(rnd() * 8), u: rnd(), v: rnd() })
+      const e = rnd() < 0.5 ? -1 : 1
+      for (let o = -s.hz + 1.8; o < s.hz - 1.8; o += 3) { const ox = e * (s.hx - 0.45), x = s.x + ox * s.c + o * s.s, z = s.z - ox * s.s + o * s.c; if (free(s, x, z, top - 0.1, top + 1, 0.4)) kit.put('tray', x, top, z, s.yaw, metal) }
+    }
+  }
+
+  /** Worn paint on the roofs: numbers, a landing pad, hatching. */
+  private marks() {
+    const set = this.paint.filter(({ s, top }) => s.look === 'tower' && top > -60), g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), uv = new Float32Array(set.length * 2)
+    const mat = new THREE.MeshLambertMaterial({ map: paint(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, color: this.mood.prop }); mat.color.lerp(new THREE.Color(0xffffff), 0.2)
+    mat.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aCell;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = uv * .25 + aCell;') }
+    const mesh = new THREE.InstancedMesh(g, mat, set.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0)
+    set.forEach(({ s, top, k, u, v }, i) => {
+      const size = Math.min(k === 0 ? 9 : 5, Math.min(s.hx, s.hz) * 1.5), ox = (u * 2 - 1) * (s.hx - size / 2 - 0.3), oz = (v * 2 - 1) * (s.hz - size / 2 - 0.3)
+      mesh.setMatrixAt(i, m.compose(new THREE.Vector3(s.x + ox * s.c + oz * s.s, top + 0.006, s.z - ox * s.s + oz * s.c), q.setFromAxisAngle(up, s.yaw + (k % 3 === 2 ? Math.PI / 2 : 0)), new THREE.Vector3(size, 1, size)))
+      uv[i * 2] = (k % 4) / 4; uv[i * 2 + 1] = 0.75 - Math.floor(k / 4) / 4
+    })
+    g.setAttribute('aCell', new THREE.InstancedBufferAttribute(uv, 2)); mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.renderOrder = 0
+    this.levelGroup.add(mesh); this.owned.push(g, mat, mesh)
+  }
+
+  /** Roofs nobody runs on get the full clutter, and the nearest fronts get their frames. */
+  private furnish(b: Box, rnd: () => number, near: boolean, keep = false) {
+    const c = Math.cos(b.yaw), s = Math.sin(b.yaw)
+    const kit = this.kit, metal = this.mood.prop, spots: [number, number][] = [[-0.26, -0.26], [0.26, -0.26], [0.26, 0.26], [-0.26, 0.26]]
+    const put = (p: Parameters<Kit['put']>[0], fx: number, fz: number, scale = 1, yaw = Math.floor(rnd() * 4) * Math.PI / 2, up = 0) => kit.put(p, b.x + fx * b.w * c + fz * b.d * s, b.top + up, b.z - fx * b.w * s + fz * b.d * c, yaw + b.yaw, metal, scale)
+    if (keep) { put('fan', -0.3, -0.25, 1.4, 0); put('vent', 0.1, -0.3); put('vent', 0.2, -0.3) }
+    else for (const [x, z] of spots) { const k = rnd(); if (k < 0.2) put('tank', x, z); else if (k < 0.38) put('hut', x, z); else if (k < 0.5) put('mast', x, z, 1 + rnd() * 0.6); else if (k < 0.7) { put('fan', x, z, 1.9); put('fan', x * 0.5, z, 1.9) } else if (k < 0.85) put('dish', x, z, 1.5, rnd() * 6) ; if (rnd() < 0.6) put('vent', x * 1.5, z * 0.8, 1.2) }
+    if (!near) return
+    for (const [lx, lz, half, out] of [[0, 1, b.w / 2, b.d / 2], [0, -1, b.w / 2, b.d / 2], [1, 0, b.d / 2, b.w / 2], [-1, 0, b.d / 2, b.w / 2]]) {
+      const nx = lx * c + lz * s, nz = -lx * s + lz * c, yaw = Math.atan2(nx, nz), tx = -nz, tz = nx, cx = b.x + nx * out, cz = b.z + nz * out, mid = cx * tx + cz * tz
+      for (let o = -half + 1.2; o <= half - 1.1; o += (half * 2 - 2.4) / Math.max(1, Math.round((half * 2 - 2.4) / 2.4))) kit.put('rail', cx + tx * o - nx * 0.15, b.top, cz + tz * o - nz * 0.15, yaw, metal)
+      if (b.look !== 0) continue
+      for (let id = Math.ceil((mid - half) / 2.4); (id + 1) * 2.4 <= mid + half; id++) for (let k = 0; k < 4; k++) {
+        const o = (id + 0.5) * 2.4 - mid, x = cx + tx * o, z = cz + tz * o, y = b.top - 1.4 - 3.4 * (k + 0.48), q = rnd()
+        kit.put('frame', x, y, z, yaw, b.color, 1, b.top)
+        if (q < 0.14) kit.put('balcony', x, y, z, yaw, b.color, 1, b.top); else if (q < 0.26) kit.put('ac', x, y - 1.45, z, yaw, metal, 0.95, b.top); else if (q > 0.97) kit.put('stairs', x, y - 1.1, z, yaw, metal, 1, b.top)
       }
     }
   }
@@ -305,41 +325,138 @@ export class Scene {
         const d = near(px, pz) - Math.max(bw, bd) * 0.71
         if (d < 3) continue
         const tall = d > 45 && rnd() < 0.3
-        const top = tall ? 14 + rnd() * 62 : d > 14 ? -34 + rnd() * 34 : -52 + rnd() * 18
-        const color = rnd() < 0.07 ? ACCENTS[Math.floor(rnd() * 4)] : TOWERS[Math.floor(rnd() * 5)]
+        const top = tall ? 14 + rnd() * 62 : d > 12 ? (rnd() < 0.5 ? -9 + rnd() * 10 : -34 + rnd() * 28) : -52 + rnd() * 18
+        const color = this.mood.walls[Math.floor(rnd() * 5)]
         boxes.push({ x: px, y: (top + street) / 2, z: pz, w: bw, h: top - street, d: bd, yaw: 0, look: tall && rnd() < 0.55 ? 0.4 : [0, 0, 0.2, 0.4][Math.floor(rnd() * 4)], top, color, far: true })
-        if (rnd() < 0.6) boxes.push({ x: px + (rnd() - 0.5) * bw * 0.5, y: top + 1.2, z: pz + (rnd() - 0.5) * bd * 0.5, w: 3 + rnd() * 4, h: 2.4 + rnd() * 2, d: 3 + rnd() * 4, yaw: 0, look: 1, top: top + 3, color: 0xe9eef3, far: true })
+        const it = boxes[boxes.length - 1]
+        if (d < 60 && !tall) { this.furnish(it, rnd, d < 32 && top > -24); continue }
+        if (tall) { // stepped crowns, so the skyline is not all flat tops
+          let w0 = bw, d0 = bd, y = top
+          for (let k = Math.floor(rnd() * 4); k > 0; k--) { w0 *= 0.72; d0 *= 0.72; const h = 5 + rnd() * 9; boxes.push({ x: px, y: y + h / 2, z: pz, w: w0, h, d: d0, yaw: 0, look: it.look, top: y + h, color, far: true }); y += h }
+          if (rnd() < 0.5) boxes.push({ x: px, y: y + 7, z: pz, w: 0.35, h: 14, d: 0.35, yaw: 0, look: 2, top: y + 14, color: 0x1a1930, far: true })
+          continue
+        }
+        if (rnd() < 0.6) boxes.push({ x: px + (rnd() - 0.5) * bw * 0.5, y: top + 1.2, z: pz + (rnd() - 0.5) * bd * 0.5, w: 3 + rnd() * 4, h: 2.4 + rnd() * 2, d: 3 + rnd() * 4, yaw: 0, look: 1, top: top + 3, color: this.mood.prop, far: true })
       }
     }
     // the street, with a little traffic to make the drop feel deep
-    const g = new THREE.PlaneGeometry(2400, 2400).rotateX(-Math.PI / 2), mat = new THREE.MeshBasicMaterial({ color: 0xa9bccb })
+    const g = new THREE.PlaneGeometry(2400, 2400).rotateX(-Math.PI / 2), mat = tarmac(cell)
     const floor = new THREE.Mesh(g, mat); floor.position.set((x0 + x1) / 2, street, (z0 + z1) / 2)
     this.levelGroup.add(floor); this.owned.push(g, mat)
-    const cg = new THREE.BoxGeometry(2, 1.6, 4.4), cm = new THREE.MeshLambertMaterial(), n = 260
+    // traffic: lamps on the street, and flyers keeping to the lanes between the blocks
+    const cg = new THREE.BoxGeometry(1, 1, 1), cm = new THREE.MeshBasicMaterial(), n = 420
     const mesh = new THREE.InstancedMesh(cg, cm, n), at = [], c = new THREE.Color()
     for (let i = 0; i < n; i++) {
-      const along = rnd() < 0.5, lane = rnd() < 0.5 ? -2.2 : 2.2
+      const along = rnd() < 0.5, dir = rnd() < 0.5 ? -1 : 1, high = i % 3 === 0
       const gx = Math.floor((x0 - 100 + rnd() * (x1 - x0 + 200)) / cell) * cell + cell / 2, gz = Math.floor((z0 - 100 + rnd() * (z1 - z0 + 200)) / cell) * cell + cell / 2
-      at.push({ x: along ? gx + rnd() * 400 : gx + lane, z: along ? gz + lane : gz + rnd() * 400, along, v: Math.sign(lane) * (8 + rnd() * 8), y: street + 0.8 })
-      mesh.setColorAt(i, c.setHex([0xffffff, 0x2a3440, 0xe8231b, 0xffc928, 0x1f6fe0][Math.floor(rnd() * 5)]))
+      const y = !high ? street + 0.8 + Math.floor(rnd() * 3) * 9 : rnd() < 0.55 ? 34 + rnd() * 26 : -30 + rnd() * 8
+      at.push({ x: along ? gx + rnd() * 400 : gx + dir * 2.2, z: along ? gz + dir * 2.2 : gz + rnd() * 400, along, v: dir * (10 + rnd() * 14), y })
+      mesh.setColorAt(i, c.setHex(dir > 0 ? 0xfff0cf : [0xffb03d, this.mood.neon[0], this.mood.neon[4]][i % 3]).multiplyScalar(1.7))
     }
     mesh.frustumCulled = false
     this.levelGroup.add(mesh); this.owned.push(cg, cm, mesh)
     this.cars = { mesh, at }
   }
 
+  /** Billboards standing beside the way, and neon down the sides of the towers. */
+  private hang(w: World, boxes: Box[], rnd: () => number) {
+    const set: Sign[] = [], way = [...w.route, ...w.short]
+    const clear = (x: number, z: number, y: number, r: number) => {
+      for (const s of w.solids) if (s.y + s.h > y - 4 && w.outside(s, x, z) < r) return false
+      for (const z0 of w.zips) for (let k = 0; k <= 1; k += 0.05) if (Math.hypot(z0.a.x + (z0.b.x - z0.a.x) * k - x, z0.a.z + (z0.b.z - z0.a.z) * k - z) < r + 2) return false
+      for (let i = 1; i < way.length; i++) for (let k = 0; k <= 1; k += 0.1) if (Math.hypot(way[i - 1].x + (way[i].x - way[i - 1].x) * k - x, way[i - 1].z + (way[i].z - way[i - 1].z) * k - z) < r + 3) return false
+      return true
+    }
+    let n = 0
+    const step = 9
+    for (let i = 1; i < way.length; i++) {
+      const a = way[i - 1], b = way[i], len = Math.hypot(b.x - a.x, b.z - a.z)
+      if (len > 60) continue
+      for (let d = 0; d < len; d += step) {
+        const k = d / len, dx = (b.x - a.x) / len, dz = (b.z - a.z) / len, side = rnd() < 0.5 ? -1 : 1, off = 13 + rnd() * 17, big = rnd() < 0.4 ? 1.5 : 1
+        const wide = 8.4 * big, x = a.x + (b.x - a.x) * k - dz * side * off, z = a.z + (b.z - a.z) * k + dx * side * off, y = a.y + (b.y - a.y) * k + 1.5 + rnd() * 5
+        if (!clear(x, z, y, wide / 2 + 1) || set.some((s) => Math.hypot(s.x - x, s.z - z) < 17)) continue
+        const yaw = Math.atan2(dz * side - dx * 0.75, -dx * side - dz * 0.75), id = n++ % SHEET.wide, h = wide / 2
+        set.push({ x, y: y + h / 2, z, yaw, w: wide, h, uv: wideAt(id), color: wideColor(id), out: 1 })
+        const base = y - 1.6, c = Math.cos(yaw), s = Math.sin(yaw), look = [0, 0.2, 0.4][n % 3]
+        this.kit.put('truss', x - s * 0.3, y + h / 2, z - c * 0.3, yaw, this.mood.prop, big)
+        // it stands on a building of its own
+        boxes.push({ x: x - s * 1.5, y: (base - 66) / 2, z: z - c * 1.5, w: wide + 2.4, h: base + 66, d: 8, yaw, look, top: base, color: this.mood.walls[n % 5] }); this.furnish(boxes[boxes.length - 1], rnd, true, true)
+        boxes.push({ x: x - s * 0.24, y: y + h / 2, z: z - c * 0.24, w: wide + 0.4, h: h + 0.4, d: 0.36, yaw, look: 2, top: y + h, color: 0x17162c })
+        for (const o of [-0.36, 0.36]) boxes.push({ x: x + c * o * wide - s * 0.5, y: y - 0.7, z: z - s * o * wide - c * 0.5, w: 0.2, h: 2.2, d: 0.2, yaw, look: 2, top: y, color: 0x17162c })
+      }
+    }
+    // blades: they stick out from a wall, so you read them as you run at them
+    let t = 0
+    for (const s of w.solids) {
+      if (s.look !== 'tower' || s.hz < 3) continue
+      for (const side of [-1, 1]) for (const e of [-1, 1]) {
+        if (rnd() < 0.35) continue
+        const wd = 1.5, h = 6, ox = side * (s.hx + 0.25 + wd / 2), oz = e * (s.hz - 1.2), x = s.x + ox * s.c + oz * s.s, z = s.z - ox * s.s + oz * s.c, y = s.y + s.h - 1.6 - h / 2
+        if (w.solids.some((o) => o !== s && o.y + o.h > y - h && w.outside(o, x, z) < 2.4) || way.some((p) => Math.hypot(p.x - x, p.z - z) < 4)) continue
+        const id = t++ % SHEET.tall
+        for (const f of [0, Math.PI]) set.push({ x: x + Math.sin(s.yaw + f) * 0.09, y, z: z + Math.cos(s.yaw + f) * 0.09, yaw: s.yaw + f, w: wd, h, uv: tallAt(id), color: tallColor(id), out: f ? 0 : 0.6 })
+        boxes.push({ x, y, z, w: wd + 0.1, h: h + 0.1, d: 0.14, yaw: s.yaw, look: 2, top: y + h / 2, color: 0x17162c })
+      }
+    }
+    // and over the city further off
+    for (const b of boxes.filter((o) => o.far && o.look < 0.5 && o.top > 8)) {
+      if (rnd() < 0.55) continue
+      const f = Math.floor(rnd() * 4) * Math.PI / 2, id = Math.floor(rnd() * SHEET.wide), half = (f % Math.PI ? b.w : b.d) / 2 + 0.3, wide = Math.min(b.w, b.d) * 0.9
+      set.push({ x: b.x + Math.sin(f) * half, y: b.top - wide / 4 - 3, z: b.z + Math.cos(f) * half, yaw: f, w: wide, h: wide / 2, uv: wideAt(id), color: wideColor(id), out: 0 })
+    }
+    const g = new THREE.PlaneGeometry(1, 1), info = new Float32Array(set.length * 4), seed = new Float32Array(set.length)
+    const mat = new THREE.ShaderMaterial({
+      fog: true, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), t: { value: signs() }, uTime: U.uTime },
+      vertexShader: `attribute vec4 aUv; attribute float aSeed; varying vec2 q; varying vec2 px; varying float s;
+        #include <fog_pars_vertex>
+        void main(){ q = aUv.xy + uv * aUv.zw; px = uv * vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz)); s = aSeed; vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(position, 1.); gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+        }`,
+      fragmentShader: `uniform sampler2D t; uniform float uTime; varying vec2 q; varying vec2 px; varying float s;
+        #include <common>
+        #include <fog_pars_fragment>
+        void main(){ vec3 c = texture2D(t, q).rgb; vec2 f = fwidth(px) + 1e-4, l = abs(fract(px * 14.) - .5) * 2.; float dots = mix(1., .62 + .5 * (1. - l.x * l.x) * (1. - l.y * l.y), clamp(1.4 - max(f.x, f.y) * 30., 0., 1.));
+          float hum = .94 + .06 * sin(uTime * 3. + s * 40.); float bad = step(.86, s) * step(.93, sin(uTime * 1.7 + s * 50.) * sin(uTime * 5.3)); // a few are on their way out
+          float scan = 1. + .16 * smoothstep(.05, 0., abs(fract(px.y * .12 - uTime * .22 + s) - .5));
+          gl_FragColor = vec4(c * dots * hum * scan * (1. - bad * .7) * 1.75, 1.);
+          #include <fog_fragment>
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    })
+    const mesh = new THREE.InstancedMesh(g, mat, set.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0)
+    set.forEach((s, i) => {
+      mesh.setMatrixAt(i, m.compose(new THREE.Vector3(s.x, s.y, s.z), q.setFromAxisAngle(up, s.yaw), new THREE.Vector3(s.w, s.h, 1)))
+      info.set(s.uv, i * 4); seed[i] = rnd()
+      if (s.out) this.glows.push({ at: new THREE.Vector3(s.x + Math.sin(s.yaw), s.y, s.z + Math.cos(s.yaw)), color: new THREE.Color(s.color).multiplyScalar(s.out), d: 0 })
+    })
+    g.setAttribute('aUv', new THREE.InstancedBufferAttribute(info, 4)); g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 1))
+    mesh.frustumCulled = false; this.levelGroup.add(mesh); this.owned.push(g, mat, mesh)
+  }
+
   private m = new THREE.Matrix4()
-  update(t: number, eye: THREE.Vector3) {
-    this.dome.position.copy(eye)
+  update(t: number, dt: number, eye: THREE.Vector3, vel: THREE.Vector3) {
+    this.dome.position.copy(eye); U.uTime.value = t % 3600
+    this.weather.update(dt, eye, vel); this.kit.cull(eye, (this.lights > 4 ? 58 : 30) * this.detail)
+    const f = U.uFlash.value; this.key.intensity = this.mood.keyPower * (1 + f * 1.6); this.fill.intensity = this.mood.fill * (1 + f * 1.1)
+    // the nearest signs shine on the roof; the last in line fades out, so none is seen to switch
+    for (const g of this.glows) g.d = g.at.distanceTo(eye)
+    this.glows.sort((a, b) => a.d - b.d)
+    const edge = this.glows[this.lights]?.d ?? 99
+    for (let i = 0; i < this.lights; i++) {
+      const g = this.glows[i], k = g ? Math.max(0, Math.min(1, (edge - g.d) / 7)) : 0
+      if (g) { U.uLight.value[i].set(g.at.x, g.at.y, g.at.z, k); U.uLightCol.value[i].copy(g.color) } else U.uLight.value[i].set(0, 999, 0, 0)
+    }
     // keep shadows sharp round the runner, moving in whole texels so they do not swim
-    const step = 96 / this.sun.shadow.mapSize.x * 4
+    const step = 96 / this.key.shadow.mapSize.x * 4
     const x = Math.round(eye.x / step) * step, y = Math.round(eye.y / step) * step, z = Math.round(eye.z / step) * step
-    this.sun.target.position.set(x, y - 4, z)
-    this.sun.position.set(x, y - 4, z).addScaledVector(SUN, 130)
+    this.key.target.position.set(x, y - 4, z)
+    this.key.position.set(x, y - 4, z).addScaledVector(this.dir, 130)
     if (this.cars) {
       this.cars.at.forEach((c, i) => {
         const o = ((c.v * t) % 400 + 400) % 400 - 200
-        this.m.makeRotationY(c.along ? Math.PI / 2 : 0).setPosition(c.along ? c.x + o : c.x, c.y, c.along ? c.z : c.z + o)
+        this.m.makeScale(c.along ? 4.4 : 0.5, 0.35, c.along ? 0.5 : 4.4).setPosition(c.along ? c.x + o : c.x, c.y, c.along ? c.z : c.z + o)
         this.cars!.mesh.setMatrixAt(i, this.m)
       })
       this.cars.mesh.instanceMatrix.needsUpdate = true
