@@ -24,7 +24,7 @@ Decided by the owner: not a copy of Mirror's Edge but the 2D game's cyberpunk ro
 
 ## Order (proposed)
 
-1. Look: neon city, storm, wet roofs, sculpted hands and modelled parts are in. Next: more detail close to the runner, and lifelike legs.
+1. Look: neon city, storm, wet roofs, sculpted hands, clad red walls, four kinds of roof and a jointed body are in. Next: whatever looks cheapest in play.
 2. Controls: the camera, and how it looks round by itself on a phone.
 3. Modes. The owner is thinking aloud here, nothing is settled:
    - **Free run:** a whole district with no clock, and things to find.

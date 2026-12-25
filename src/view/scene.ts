@@ -3,8 +3,8 @@ import * as THREE from 'three'
 import type { Look, Solid, World } from '../sim/world'
 import { bevelled, Kit } from './kit'
 import { MOODS, type Mood } from './mood'
-import { SHEET, signs, tallAt, tallColor, wideAt, wideColor } from './signs'
-import { setMood, sky, surface, U } from './surface'
+import { paint, SHEET, signs, tallAt, tallColor, wideAt, wideColor } from './signs'
+import { setMood, sky, surface, tarmac, U } from './surface'
 import { Weather } from './weather'
 
 export const RED = 0xff2a1a
@@ -33,7 +33,7 @@ function contact() {
       #include <fog_pars_fragment>
       void main(){ vec2 e = abs(q) - vBox.xy; float d = length(max(e, 0.)) / vBox.z; if (d >= 1.) discard;
         float k = pow(1. - d, 2.4); float red = step(vC.g * 3., vC.r);
-        gl_FragColor = vec4(mix(vec3(.01, .01, .03), vec3(1.6, .10, .04), red), k * mix(.62, .42, red) * vBox.w);
+        gl_FragColor = vec4(mix(vec3(.01, .01, .03), vec3(1.6, .10, .04), red), k * mix(.62, .13, red) * vBox.w);
         #include <fog_fragment>
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -57,6 +57,7 @@ export class Scene {
   private kit = new Kit()
   /** 1 draws every small part; less, only those close by */
   detail = 1
+  private paint: { s: Solid; top: number; k: number; u: number; v: number }[] = []
   private glows: { at: THREE.Vector3; color: THREE.Color; d: number }[] = []
 
   constructor(shadow: number, private lights: number, drops: number) {
@@ -72,7 +73,7 @@ export class Scene {
 
   load(w: World, mood: Mood) {
     for (const o of this.owned.splice(0)) o.dispose()
-    this.levelGroup.clear(); this.glows = []; this.kit = new Kit()
+    this.levelGroup.clear(); this.glows = []; this.paint = []; this.kit = new Kit()
     this.mood = mood; setMood(mood)
     const fog = this.scene.fog as THREE.FogExp2; fog.color.setHex(mood.haze); fog.density = mood.thick
     this.dir.set(...mood.keyDir).normalize(); this.key.color.setHex(mood.key); this.fill.color.setHex(mood.over); this.fill.groundColor.setHex(mood.under)
@@ -123,6 +124,7 @@ export class Scene {
       this.levelGroup.add(mesh)
       this.owned.push(mesh)
     }
+    this.marks()
     this.kit.build(parts, this.levelGroup, this.owned, this.lights > 4)
     // slopes
     for (const s of w.solids) {
@@ -212,7 +214,21 @@ export class Scene {
         for (let i = 0; i <= n; i++) { const o = -l + (i / n) * l * 2; for (const e of [-1, 1]) put(s, wide ? o : e * t, wide ? e * t : o, s.y - 0.02, wide ? 0.09 : 0.14, 0.12, wide ? 0.14 : 0.09, 0x23223a, 2) }
         for (const e of [-1, 1]) put(s, wide ? e * (l + 0.02) : 0, wide ? 0 : e * (l + 0.02), s.y, wide ? 0.1 : t * 2 + 0.16, s.h + 0.06, wide ? t * 2 + 0.16 : 0.1, 0x23223a, 2)
       }
+      if (s.look === 'red') { // clad every side that shows
+        const low = hung(w, s) ? 0 : 0.02
+        for (const [nx, nz, half, out] of [[0, 1, s.hx, s.hz], [0, -1, s.hx, s.hz], [1, 0, s.hz, s.hx], [-1, 0, s.hz, s.hx]]) {
+          if (half < 0.6) continue
+          const wx = nx * s.c + nz * s.s, wz = -nx * s.s + nz * s.c, yaw = Math.atan2(wx, wz), climb = s.h > 3 && half * 2 < 3.4, hurdle = s.h < 1.6
+          const tall = climb ? 1.1 : hurdle ? s.h : 2.2, rows = hurdle ? 1 : Math.max(1, Math.round((s.h - 0.16) / tall)), h = (s.h - 0.16 - low) / rows, n = climb ? 1 : Math.max(1, Math.round((half * 2 - 0.16) / (hurdle ? 1.9 : 2.5))), one = (half * 2 - 0.16) / n
+          for (let i = 0; i < n; i++) for (let k = 0; k < rows; k++) {
+            const o = -half + 0.08 + (i + 0.5) * one, x = s.x + wx * out - wz * o, z = s.z + wz * out + wx * o, y = top - 0.08 - (k + 0.5) * h
+            if (w.solids.some((t) => t !== s && t.y < y - h * 0.4 && t.y + t.h > y + h * 0.4 && w.outside(t, x + wx * 0.06, z + wz * 0.06) === 0)) continue
+            kit.put(climb ? 'rungs' : hurdle ? 'flank' : 'plate', x, y, z, yaw, 0xffffff, [one * 0.985, h * 0.985, 1], top)
+          }
+        }
+      }
       if (s.look !== 'tower') continue
+      put(s, 0, 0, top - 0.24, s.hx * 2 + 0.16, 0.2, s.hz * 2 + 0.16, metal) // folded metal over the edge
       const kind = tone = tone + 1, look = [0, 0.2, 0, 0.4][kind % 4], wall = mood.walls[kind % 5]
       put(s, 0, 0, top - 0.55, s.hx * 2 + 0.24, 0.16, s.hz * 2 + 0.24, wall) // a cornice, with a smaller one under it
       put(s, 0, 0, top - 1.2, s.hx * 2 + 0.14, 0.1, s.hz * 2 + 0.14, wall)
@@ -250,9 +266,26 @@ export class Scene {
         const ox = (rnd() * 2 - 1) * (s.hx - 1.2), oz = (rnd() * 2 - 1) * (s.hz - 1.4), x = s.x + ox * s.c + oz * s.s, z = s.z - ox * s.s + oz * s.c
         if (s.hx > 1.6 && s.hz > 1.8 && free(s, x, z, top - 0.1, top + 2, 1.2)) kit.put(rnd() < 0.5 ? 'hatch' : 'grate', x, top, z, s.yaw + (rnd() < 0.5 ? Math.PI / 2 : 0), metal)
       }
+      for (let i = 0; i < 2; i++) { const ox = (rnd() < 0.5 ? -1 : 1) * (s.hx - 0.9), oz = (rnd() * 2 - 1) * (s.hz - 1), x = s.x + ox * s.c + oz * s.s, z = s.z - ox * s.s + oz * s.c; if (s.hx > 1.5 && s.hz > 1.5 && free(s, x, z, top - 0.1, top + 1, 0.4)) kit.put('drain', x, top, z, 0, metal) }
+      if (Math.min(s.hx, s.hz) > 2.4) this.paint.push({ s, top, k: Math.floor(rnd() * 8), u: rnd(), v: rnd() })
       const e = rnd() < 0.5 ? -1 : 1
       for (let o = -s.hz + 1.8; o < s.hz - 1.8; o += 3) { const ox = e * (s.hx - 0.45), x = s.x + ox * s.c + o * s.s, z = s.z - ox * s.s + o * s.c; if (free(s, x, z, top - 0.1, top + 1, 0.4)) kit.put('tray', x, top, z, s.yaw, metal) }
     }
+  }
+
+  /** Worn paint on the roofs: numbers, a landing pad, hatching. */
+  private marks() {
+    const set = this.paint.filter(({ s, top }) => s.look === 'tower' && top > -60), g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), uv = new Float32Array(set.length * 2)
+    const mat = new THREE.MeshLambertMaterial({ map: paint(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, color: this.mood.prop }); mat.color.lerp(new THREE.Color(0xffffff), 0.2)
+    mat.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aCell;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = uv * .25 + aCell;') }
+    const mesh = new THREE.InstancedMesh(g, mat, set.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0)
+    set.forEach(({ s, top, k, u, v }, i) => {
+      const size = Math.min(k === 0 ? 9 : 5, Math.min(s.hx, s.hz) * 1.5), ox = (u * 2 - 1) * (s.hx - size / 2 - 0.3), oz = (v * 2 - 1) * (s.hz - size / 2 - 0.3)
+      mesh.setMatrixAt(i, m.compose(new THREE.Vector3(s.x + ox * s.c + oz * s.s, top + 0.006, s.z - ox * s.s + oz * s.c), q.setFromAxisAngle(up, s.yaw + (k % 3 === 2 ? Math.PI / 2 : 0)), new THREE.Vector3(size, 1, size)))
+      uv[i * 2] = (k % 4) / 4; uv[i * 2 + 1] = 0.75 - Math.floor(k / 4) / 4
+    })
+    g.setAttribute('aCell', new THREE.InstancedBufferAttribute(uv, 2)); mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.renderOrder = 0
+    this.levelGroup.add(mesh); this.owned.push(g, mat, mesh)
   }
 
   /** Roofs nobody runs on get the full clutter, and the nearest fronts get their frames. */
@@ -307,7 +340,7 @@ export class Scene {
       }
     }
     // the street, with a little traffic to make the drop feel deep
-    const g = new THREE.PlaneGeometry(2400, 2400).rotateX(-Math.PI / 2), mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(this.mood.deep).multiplyScalar(0.8) })
+    const g = new THREE.PlaneGeometry(2400, 2400).rotateX(-Math.PI / 2), mat = tarmac(cell)
     const floor = new THREE.Mesh(g, mat); floor.position.set((x0 + x1) / 2, street, (z0 + z1) / 2)
     this.levelGroup.add(floor); this.owned.push(g, mat)
     // traffic: lamps on the street, and flyers keeping to the lanes between the blocks

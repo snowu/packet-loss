@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { ZIP } from '../sim/config'
 import type { Player } from '../sim/player'
 import { Hand } from './hand'
+import { Leg, SHIN, THIGH, torso, type Stuff } from './leg'
 
 const UP = new THREE.Vector3(0, 1, 0), AHEAD = new THREE.Vector3(0, 0, -1)
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
@@ -35,11 +36,26 @@ function cloth(color: number, creases: number) {
   m.customProgramCacheKey = () => 'cloth' + creases
   return m
 }
-const sleeve = cloth(0x2a2b45, 34), trouser = cloth(0x33344f, 22)
+const sleeve = cloth(0x2a2b45, 34)
+/** Trouser cloth: a weave, a seam down each side, and folds that gather at the knee and the boot. */
+const trouser = new THREE.MeshStandardMaterial({ color: 0x3a3c58, roughness: 0.82 })
+trouser.onBeforeCompile = (sh) => {
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvB = position;')
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+    varying vec3 vB; float ch(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
+    float cn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(ch(i), ch(i + vec2(1, 0)), f.x), mix(ch(i + vec2(0, 1)), ch(i + vec2(1, 1)), f.x), f.y); }`)
+    .replace('#include <normal_fragment_maps>', `{ float a = atan(vB.x, -vB.z), near = smoothstep(.16, .02, abs(vB.y + .44)) + smoothstep(.2, .02, abs(vB.y + .84));
+      float H = (cn(vec2(a * 1.4 + 5., vB.y * 30. + sin(a) * 2.)) * (.35 + near) + cn(vec2(a * 4., vB.y * 75. - sin(a) * 3.)) * .35) * .006;
+      float seam = 1. - smoothstep(.02, .045, abs(abs(a) - 1.57)); H -= seam * .0012; float st = step(.5, fract(vB.y * 160.)) * (1. - smoothstep(.008, .02, abs(abs(a) - 1.64)));
+      float close = 1. - smoothstep(.6, 1.6, vViewPosition.z); H += sin(vB.y * 1500. + a * 40.) * .00006 * close;
+      vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), R1 = cross(sy, normal), R2 = cross(normal, sx); float det = dot(sx, R1) * faceDirection;
+      vec3 gr = sign(det) * (dFdx(H) * R1 + dFdy(H) * R2); normal = normalize(abs(det) * normal - gr); diffuseColor.rgb *= (.66 + H * 75.) * (1. - seam * .35) + st * .25; }`)
+}
+trouser.customProgramCacheKey = () => 'trouser'
 const plate = new THREE.MeshStandardMaterial({ color: 0x858ca4, metalness: 1, roughness: 0.36 })
 const dark = new THREE.MeshStandardMaterial({ color: 0x14141f, metalness: 0.4, roughness: 0.55 })
-const shoe = new THREE.MeshStandardMaterial({ color: 0xb0180f, roughness: 0.55 })
-const rubber = new THREE.MeshStandardMaterial({ color: 0xe9ecf4, roughness: 0.6 })
+const shoe = new THREE.MeshStandardMaterial({ color: 0xb0180f, roughness: 0.6 })
+const rubber = new THREE.MeshStandardMaterial({ color: 0x8d92a8, roughness: 0.75 })
 const cyan = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.08, 0.85, 1) })
 export const SHINY = [chrome, glove, sleeve, trouser, plate, dark, shoe, rubber]
 
@@ -50,24 +66,6 @@ function turned(l: number, rows: [number, number][], m: THREE.Material, flat = 1
   return new THREE.Mesh(g, m)
 }
 const band = (r: number, h: number, y: number, m: THREE.Material, flat = 1) => { const b = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 28, 1, true).scale(1, 1, flat), m); b.position.y = y; return b }
-
-function foot() {
-  const g = new THREE.Group()
-  // the side of a shoe, drawn and given width
-  const side = (pts: [number, number][], wide: number, round: number, m: THREE.Material) => {
-    const s = new THREE.Shape(); s.moveTo(...pts[0]); s.splineThru([...pts.slice(1), pts[0]].map((p) => new THREE.Vector2(...p)))
-    const e = new THREE.ExtrudeGeometry(s, { depth: wide - round * 2, bevelThickness: round, bevelSize: round * 0.8, bevelSegments: 5, curveSegments: 20 })
-    e.translate(0, 0, -(wide - round * 2) / 2).rotateY(Math.PI / 2)
-    const p = e.attributes.position // narrower at the heel, rounded to the toe
-    for (let i = 0; i < p.count; i++) { const z = p.getZ(i), k = 0.8 + 0.28 * Math.sin(Math.min(1, Math.max(0, (0.06 - z) / 0.27)) * Math.PI * 0.72) - Math.max(0, -z - 0.15) * 4.2; p.setX(i, p.getX(i) * k) }
-    e.computeVertexNormals(); g.add(new THREE.Mesh(e, m))
-  }
-  side([[-0.05, -0.05], [-0.056, 0.0], [-0.045, 0.05], [0.02, 0.045], [0.075, 0.012], [0.14, -0.012], [0.182, -0.034], [0.178, -0.056], [0.06, -0.056]], 0.088, 0.024, shoe)
-  side([[-0.062, -0.062], [-0.066, -0.05], [0.02, -0.05], [0.12, -0.052], [0.196, -0.043], [0.192, -0.062], [0.1, -0.078], [-0.03, -0.078]], 0.098, 0.012, rubber)
-  for (let i = 0; i < 4; i++) { const l = new THREE.Mesh(new THREE.CapsuleGeometry(0.0038, 0.04, 3, 8).rotateZ(Math.PI / 2), rubber); l.position.set(0, 0.042 - i * 0.0115, -0.05 - i * 0.021); g.add(l) }
-  const glow = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.005, 0.05), cyan); glow.position.set(0, -0.058, 0.03); g.add(glow)
-  return g
-}
 
 class Limb {
   group = new THREE.Group()
@@ -92,7 +90,8 @@ export class Body {
   arms = new THREE.Group() // in camera space
   legs = new THREE.Group() // follows heading, not pitch
   private A: { limb: Limb; hand: Hand; at: THREE.Vector3; rot: THREE.Quaternion; curl: number[]; spread: number; side: number; hold: THREE.Vector3; held: number }[] = []
-  private L: Limb[] = []
+  private L: Leg[] = []
+  private trunk: THREE.Group
   private feet = [v(0, -1.6, 0), v(0, -1.6, 0)]
   private show = 1
   private sway = new THREE.Vector2()
@@ -101,6 +100,8 @@ export class Body {
   private dropV = 0
 
   constructor() {
+    const stuff: Stuff = { cloth: trouser, dark, plate, shoe, rubber, light: cyan }
+    this.trunk = torso(stuff, sleeve); this.legs.add(this.trunk)
     for (const side of [1, -1]) {
       const hand = new Hand(side, side > 0 ? glove : chrome, side < 0), tip = new THREE.Group(); tip.add(hand.group)
       const upper = turned(UPPER, [[-0.1, 0.066], [0.2, 0.062], [0.5, 0.058], [0.8, 0.05], [1.04, 0.047]], sleeve), lower = new THREE.Group()
@@ -110,12 +111,11 @@ export class Body {
         lower.add(turned(FORE, [[-0.06, 0.04], [0.2, 0.043], [0.6, 0.034], [0.97, 0.026]], dark, 0.9), turned(FORE, [[0.02, 0.043], [0.1, 0.049], [0.4, 0.046], [0.66, 0.037], [0.7, 0.03]], plate, 0.9), turned(FORE, [[0.73, 0.029], [0.75, 0.034], [0.93, 0.0305], [0.95, 0.026]], plate, 0.86), band(0.0325, 0.005, FORE * 0.215, cyan, 0.9))
         for (const a of [-0.5, 0.5]) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.0035, 0.12, 0.003), cyan); s.position.set(Math.sin(a) * 0.046, -0.03, Math.cos(a) * 0.0425); s.rotation.y = a; lower.add(s) }
       }
+      upper.add(band(0.0505, 0.022, UPPER * 0.47, dark))
       const limb = new Limb(upper, lower, tip)
       this.arms.add(limb.group)
       this.A.push({ limb, hand, at: v(side * 0.25, -0.4, -0.3), rot: new THREE.Quaternion(), curl: [...LOOSE], spread: 0, side, hold: v(0, 0, 0), held: -1 })
-      const thigh = turned(0.44, [[-0.06, 0.092], [0.2, 0.09], [0.6, 0.074], [1.05, 0.062]], trouser), shin = new THREE.Group()
-      shin.add(turned(0.42, [[-0.05, 0.062], [0.22, 0.068], [0.5, 0.06], [0.82, 0.046], [0.9, 0.05], [0.94, 0.04]], trouser), band(0.049, 0.008, 0.42 * 0.36, cyan))
-      const leg = new Limb(thigh, shin, foot())
+      const leg = new Leg(side, stuff)
       this.legs.add(leg.group); this.L.push(leg)
     }
   }
@@ -208,20 +208,33 @@ export class Body {
     this.legs.visible = this.show > 0.5
     const ground = feetPos.y - cam.position.y + 0.085, low = p.mode === 'slide'
     const hip = low ? Math.max(ground + 0.12, -0.55) : ground + (p.crouched ? 0.5 : 0.86)
+    // the trunk leans into a run, and back in a slide
+    const waist = v(0, hip + 0.03, low ? 0.06 : 0.19), chest = v(0, Math.max(hip + 0.3, -0.36), low ? 0.42 : 0.3 - run * 0.02)
+    this.trunk.position.copy(waist); this.trunk.quaternion.setFromUnitVectors(UP, chest.sub(waist).normalize()); this.trunk.visible = p.mode !== 'grab' && p.mode !== 'climb'
     this.L.forEach((leg, i) => {
-      const q = i ? -1 : 1, a = phase + (i ? Math.PI : 0)
-      let f: THREE.Vector3
-      if (low) f = i ? v(-0.12, ground + 0.03, -0.72) : v(0.1, ground + 0.12, -0.98)
-      else if (p.mode === 'ground') f = v(q * 0.1, ground + Math.max(0, Math.sin(a)) * 0.34 * run, 0.1 - Math.cos(a) * 0.42 * run)
-      else if (p.mode === 'wall') f = v(q * 0.1 + p.wall!.side * 0.26, ground + 0.15 + Math.max(0, Math.sin(a)) * 0.3, 0.05 - Math.cos(a) * 0.45)
-      else if (p.mode === 'climb') f = v(q * 0.12, ground + 0.3 + Math.sin(p.stride * 3.4 + (i ? Math.PI : 0)) * 0.25, -0.3)
-      else if (p.mode === 'vault') f = v(q * 0.12 + 0.2, ground + 0.42 + (i ? 0.1 : 0), -0.25)
-      else if (p.mode === 'zip') f = v(q * 0.1, ground + 0.2 + Math.sin(p.t * 3 + i) * 0.04, -0.22 - i * 0.1)
-      else f = i ? v(-0.11, ground + 0.36, 0.3) : v(0.11, ground + 0.24, -0.45)
-      const at = this.feet[i].lerp(f, 1 - Math.exp(-(p.mode === 'ground' ? 40 : 14) * dt))
-      const root = v(q * 0.1, hip, low ? 0.02 : 0.2), end = at.clone()
-      leg.set(root, bend(root, end, 0.44, 0.44, v(0, 0.3, -1)), end)
-      leg.tip.rotation.x = low ? 1.05 : p.mode === 'ground' ? -Math.max(0, Math.sin(a)) * 0.7 * run : -0.25
+      // a stride: heel down in front, over it, off the toe, then the heel flicks up and the knee drives through
+      const q = i ? -1 : 1, a = phase - Math.PI / 2 + (i ? Math.PI : 0), u = ((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) / Math.PI
+      const swing = u < 1, w = swing ? u : u - 1, lift = swing ? Math.sin(Math.PI * w ** 0.72) : 0, z = Math.cos(a)
+      const flex = swing ? mix(-0.95, 0.28, w ** 1.4) : w < 0.18 ? mix(0.28, 0, w / 0.18) : w < 0.55 ? 0 : mix(0, -0.95, ((w - 0.55) / 0.45) ** 1.5)
+      const heel = Math.max(0, -flex) * 0.1 // up on the toe, the ankle is higher
+      let f: THREE.Vector3, tilt = -0.25, drive = 0
+      if (low) { f = i ? v(-0.12, ground + 0.03, -0.72) : v(0.1, ground + 0.12, -0.98); tilt = i ? 0.75 : 1.0 }
+      else if (p.mode === 'ground') { f = v(q * (0.1 - 0.035 * run), ground + (lift * 0.34 + heel) * run, 0.06 + z * 0.44 * run); tilt = flex * run; drive = run }
+      else if (p.mode === 'wall') { f = v(q * 0.08 + p.wall!.side * 0.24, ground + 0.12 + lift * 0.3 + heel, 0.04 + z * 0.46); tilt = flex; drive = 1 }
+      else if (p.mode === 'climb') { const c = Math.sin(p.stride * 3.4 + (i ? Math.PI : 0)); f = v(q * 0.12, ground + 0.3 + c * 0.25, -0.3); tilt = 0.75 }
+      else if (p.mode === 'vault') { f = v(q * 0.12 + 0.2, ground + 0.42 + (i ? 0.1 : 0), -0.25 - i * 0.12); tilt = 0.15 }
+      else if (p.mode === 'zip') { f = v(q * 0.09, ground + 0.2 + Math.sin(p.t * 3 + i) * 0.04, -0.24 - i * 0.1); tilt = -0.55 }
+      else { // in the air: one knee up, then both reaching for the roof
+        const fall = Math.min(1, Math.max(0, (-p.vel.y - 3) / 6))
+        f = i ? v(-0.1, ground + mix(0.4, 0.14, fall), mix(0.34, -0.2, fall)) : v(0.1, ground + mix(0.34, 0.1, fall), mix(-0.42, -0.36, fall)); tilt = mix(i ? -0.9 : -0.1, 0.1, fall)
+      }
+      const at = this.feet[i].lerp(f, 1 - Math.exp(-(drive ? 46 : 13) * dt))
+      const root = v(q * 0.092, hip, (low ? 0.02 : 0.17) + (drive ? -z * -0.03 * run : 0)), end = at.clone(), ahead = low ? v(q * 0.12, 1, -0.3) : v(q * 0.08, 0.3, -1)
+      const mid = bend(root, end, THIGH, SHIN, ahead)
+      // the knee faces across the leg, so cloth and pad stay in front
+      const along = end.clone().sub(root).normalize(), face = mid.clone().sub(root).addScaledVector(along, -mid.clone().sub(root).dot(along))
+      leg.set(root, mid, end, face.multiplyScalar(6).add(ahead.normalize().multiplyScalar(0.35)))
+      leg.foot.rotation.x = mix(leg.foot.rotation.x, tilt, 1 - Math.exp(-(drive ? 40 : 14) * dt)); leg.foot.rotation.y = -q * 0.07
     })
   }
 }

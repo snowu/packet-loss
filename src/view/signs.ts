@@ -67,3 +67,29 @@ export function signs() {
   tex.needsUpdate = true
   return tex
 }
+
+let stencils: THREE.CanvasTexture | null = null
+/** Stencils for the roofs, scuffed: a 4 by 4 sheet, of which the top two rows are used. */
+export function paint() {
+  if (stencils) return stencils
+  const c = document.createElement('canvas'); c.width = c.height = 1024
+  const g = c.getContext('2d')!, t = stencils = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8
+  const cell = (i: number, f: () => void) => { g.save(); g.translate((i % 4) * 256 + 128, Math.floor(i / 4) * 256 + 128); f(); g.restore() }
+  const draw = () => {
+    g.clearRect(0, 0, 1024, 1024); g.fillStyle = g.strokeStyle = '#e9ecff'; g.textAlign = 'center'; g.textBaseline = 'middle'
+    const text = (s: string, size: number, y = 0) => { g.font = `850 ${size}px 'Archivo Variable',sans-serif`; g.fillText(s, 0, y) }
+    cell(0, () => { g.lineWidth = 14; g.beginPath(); g.arc(0, 0, 108, 0, 7); g.stroke(); g.lineWidth = 4; g.beginPath(); g.arc(0, 0, 92, 0, 7); g.stroke(); text('H', 130, 6) })
+    cell(1, () => { text('07', 170, 8); g.fillRect(-104, 88, 208, 10) })
+    cell(2, () => { g.fillStyle = '#ffd23d'; g.beginPath(); g.rect(-116, -44, 232, 88); g.clip(); for (let i = -6; i < 7; i++) { g.beginPath(); g.moveTo(i * 44, 44); g.lineTo(i * 44 + 22, 44); g.lineTo(i * 44 + 110, -44); g.lineTo(i * 44 + 88, -44); g.fill() } })
+    cell(3, () => { text('B-24', 92, -20); text('NO SIGNAL', 34, 48); g.lineWidth = 6; g.strokeRect(-116, -84, 232, 164) })
+    cell(4, () => { g.lineWidth = 9; g.setLineDash([34, 16]); g.strokeRect(-108, -108, 216, 216) })
+    cell(5, () => { text('12', 170, 8); g.fillRect(-104, -104, 208, 10) })
+    cell(6, () => { g.fillStyle = '#ffd23d'; for (let i = 0; i < 3; i++) { const y = 50 - i * 52; g.beginPath(); g.moveTo(-70, y); g.lineTo(0, y - 46); g.lineTo(70, y); g.lineTo(70, y + 26); g.lineTo(0, y - 20); g.lineTo(-70, y + 26); g.fill() } })
+    cell(7, () => { [6, 3, 9, 4, 12, 5, 3, 8, 6, 10, 3, 5].reduce((x, w, i) => { g.fillRect(x, -80, w * 1.4, 130); return x + w * 1.4 + 6 + (i % 3) * 2 }, -98); text('PKT 0451', 36, 78) })
+    g.globalCompositeOperation = 'destination-out'; let n = 9; const r = () => ((n = (n * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff)
+    for (let i = 0; i < 5200; i++) { g.globalAlpha = 0.25 + r() * 0.6; const s = r() ** 4 * 16 + 1; g.beginPath(); g.ellipse(r() * 1024, r() * 512, s * (0.5 + r()), s * 0.6, r() * 3, 0, 7); g.fill() }
+    g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; t.needsUpdate = true
+  }
+  draw(); void document.fonts?.load(`850 40px 'Archivo Variable'`).then(draw)
+  return t
+}

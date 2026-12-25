@@ -34,16 +34,16 @@ export function surface(lights: number, kind: 'plain' | 'bevel' | 'part' = 'plai
         #ifdef BEVEL
         attribute vec3 aOff;
         #endif
-        attribute vec2 aInfo; flat varying vec2 vInfo; varying vec3 vW; varying vec3 vN; varying vec3 vL; varying vec3 vS;`)
+        attribute vec2 aInfo; flat varying vec2 vInfo; varying vec3 vW; varying vec3 vN; varying vec3 vL; varying vec3 vS; flat varying vec3 vTurn;`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
         #ifdef BEVEL
           vec3 size_ = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); objectNormal *= size_; // turned, not stretched
         #endif`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vInfo = aInfo; vL = position; vS = vec3(0.);
+        vInfo = aInfo; vL = position; vS = vec3(0.); vTurn = vec3(1., 0., 0.);
         #ifdef USE_INSTANCING
           vec3 sq = vec3(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz));
-          vS = sqrt(sq); vec3 nn = normal;
+          vS = sqrt(sq); vec3 nn = normal; vTurn = vec3(instanceMatrix[0].x / vS.x, instanceMatrix[0].z / vS.x, fract(dot(instanceMatrix[3].xyz, vec3(.137, .311, .173))));
           #ifdef BEVEL
             transformed += aOff * min(.05, min(vS.x, min(vS.y, vS.z)) * .3) / vS; nn *= vS; vL = transformed;
           #endif
@@ -54,7 +54,7 @@ export function surface(lights: number, kind: 'plain' | 'bevel' | 'part' = 'plai
         #endif`)
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        flat varying vec2 vInfo; varying vec3 vW; varying vec3 vN; varying vec3 vL; varying vec3 vS;
+        flat varying vec2 vInfo; varying vec3 vW; varying vec3 vN; varying vec3 vL; varying vec3 vS; flat varying vec3 vTurn; vec3 gTilt = vec3(0.);
         uniform float uTime, uRain, uWet, uFlash, uWindows; uniform vec3 uSky[4], uLit[4], uHaze, uDeep, uRim, uDiscCol; uniform vec4 uDisc;
         uniform vec4 uLight[6]; uniform vec3 uLightCol[6];
         vec3 gAdd = vec3(0.);
@@ -94,11 +94,38 @@ export function surface(lights: number, kind: 'plain' | 'bevel' | 'part' = 'plai
           float wet = 0., puddle = 0., gloss = 0.; vec3 bump = n;
           if (look < .5) {
             if (top) {
-              float g = vn(vW.xz * 1.3) * .6 + vn(vW.xz * 5.) * .4;
-              base *= .80 + .34 * g; base *= 1. - .10 * h21(floor(vW.xz / 3.));
-              float seam = max(line(vW.x, 3., .022), line(vW.z, 3., .022)); base *= 1. - .42 * seam;
+              // four ways to cover a roof, laid square to its edges
+              vec2 p = vL.xz * vS.xz, t = vec2(0.); float kind = floor(vTurn.z * 4.), close = 1. - smoothstep(7., 24., away), mid = 1. - smoothstep(24., 60., away), low = 0., own = .5;
+              float g = vn(vW.xz * 1.3) * .6 + vn(vW.xz * 5.) * .4, grit = vn(vW.xz * 38.) * .6 + vn(vW.xz * 90.) * .4;
+              if (kind < .5) { // paving: every slab its own shade, and not quite level
+                float row = floor(p.y / 1.2); vec2 q = vec2(p.x + mod(row, 2.) * .9, p.y) / vec2(1.8, 1.2), id = floor(q), f = fract(q); vec2 m = min(f, 1. - f) * vec2(1.8, 1.2);
+                own = h21(id + vTurn.z * 40.); float gap = min(m.x, m.y); low = 1. - smoothstep(.012, .030 + fw * .3, gap);
+                t = (vec2(h21(id + 3.), h21(id + 8.)) - .5) * .035; float lip = 1. - smoothstep(.02, .055, gap); t += (m.x < m.y ? vec2(f.x < .5 ? -1. : 1., 0.) : vec2(0., f.y < .5 ? -1. : 1.)) * lip * .55 * close;
+                base *= .80 + .42 * own;
+                float chip = step(.86, own) * smoothstep(.62, .66, vn(p * 6.)) * (1. - smoothstep(.1, .3, gap)); base *= 1. - .5 * chip;
+              } else if (kind < 1.5) { // metal sheet: standing seams, laps and screws
+                float x = p.x / .55, f = fract(x) - .5, rib = 1. - smoothstep(.05, .10, abs(f)); own = h21(vec2(floor(x + .5), floor(p.y / 4.5)));
+                t.x = -sign(f) * rib * smoothstep(.02, .05, abs(f)) * .9 * mid; low = (1. - smoothstep(.0, .035, abs(abs(f) - .11))) * .7;
+                float lap = abs(fract(p.y / 4.5) - .5) * 4.5; low = max(low, 1. - smoothstep(.01, .03 + fw * .3, lap));
+                vec2 sc = vec2(abs(fract(x + .5) - .5) * .55 - .10, fract(p.y / .5) - .5); float screw = 1. - smoothstep(.014, .02, length(sc * vec2(1., .5))); base = mix(base, base * 1.9, screw * close);
+                base *= .9 + .25 * own; base = mix(base, base * vec3(1.25, .82, .72), smoothstep(.58, .8, vn(p * vec2(2.2, .5) + 9.)) * .5); // rust, a little
+              } else if (kind < 2.5) { // felt: rolls with lapped edges, tar, and patches where it leaked
+                float x = p.x + .012 * sin(p.y * 1.7), f = fract(x), id = floor(x); own = h21(vec2(id, 4.)); low = 1. - smoothstep(.01, .03 + fw * .3, f); t.x = -(1. - smoothstep(.02, .10, f)) * .5 * close;
+                vec2 c = floor(p / 3.1), o = fract(p / 3.1) * 3.1 - 1.55, z = vec2(.5 + h21(c), .4 + h21(c + 5.) * .7); vec2 e2 = z - abs(o - (vec2(h21(c + 1.), h21(c + 2.)) - .5) * .8); float in_ = min(e2.x, e2.y), has = step(.62, h21(c + 9.));
+                float tar = has * (1. - smoothstep(.0, .05, abs(in_ + .02))) , patch_ = has * step(0., in_); base *= .72 + .3 * own; base *= mix(1., .72, patch_); low = max(low, tar); grit *= 1.25;
+              } else { // poured concrete: joints, cracks, stains
+                vec2 q = p / 3.6, f = fract(q), m = min(f, 1. - f) * 3.6; float gap = min(m.x, m.y); own = h21(floor(q)); low = 1. - smoothstep(.014, .034 + fw * .3, gap);
+                float lip = 1. - smoothstep(.025, .06, gap); t += (m.x < m.y ? vec2(f.x < .5 ? -1. : 1., 0.) : vec2(0., f.y < .5 ? -1. : 1.)) * lip * .4 * close;
+                float cr = abs(vn(p * .8 + 3.) + .35 * vn(p * 3.1) + .12 * vn(p * 11.) - .74), crack = (1. - smoothstep(.0, .010 + fw * .12, cr)) * smoothstep(.45, .6, vn(p * .35 + 20.)) * mid; low = max(low, crack);
+                base *= .92 + .2 * own;
+              }
+              t += (vec2(vn(vW.xz * 26.), vn(vW.zx * 26. + 9.)) - .5) * .07 * close;
+              base *= .70 + .40 * g; base *= mix(1., .62 + .76 * grit, .55 * close); base *= 1. - .62 * low;
+              // drips and dirt gather along the edge
+              base *= 1. - .35 * (1. - smoothstep(.0, 1.4, edge)) * vn(p * 2.3);
               float pool = vn(vW.xz * .23 + 11.) * .72 + vn(vW.xz * .9) * .28;
-              puddle = smoothstep(.50, .60, pool) * uWet; wet = uWet; gloss = mix(.20, 1., puddle);
+              puddle = smoothstep(.50, .60, pool + low * .05 - (own - .5) * .05) * uWet; wet = uWet; gloss = mix(kind > .5 && kind < 1.5 ? .5 : .22, 1., puddle);
+              t *= 1. - puddle * .85; gTilt = vec3(t.x * vTurn.x - t.y * vTurn.y, 0., t.x * vTurn.y + t.y * vTurn.x);
               // chalk stripes along the edge, so every drop reads
               base += uRim * .10 * (1. - smoothstep(.28, .30, edge)) * step(.2, edge);
             } else if (down > 1.4) {
@@ -129,10 +156,16 @@ export function surface(lights: number, kind: 'plain' | 'bevel' | 'part' = 'plai
           else if (look > 3.5 && look < 4.5 || look > 6.5 && look < 8.5) { // the way on: hot red, edged with light
             bool on = look < 4.5 || (look < 7.5 ? (top || down < .3) : (n.y < -.6 || (!top && vW.y < vInfo.y + .32)));
             if (on) {
-              float rim = 1. - smoothstep(.05, .05 + fw, look < 4.5 ? edge : top ? edge : 9.);
-              float weave = max(line(top ? vW.x : u, 2.5, .02), line(top ? vW.z : vW.y, 2.5, .02));
-              vec3 hot = vec3(1., .045, .02);
-              gAdd += hot * (mix(.26, .52, smoothstep(1., 9., away)) - .16 * weave) + vec3(1.6, .34, .22) * rim * .9 + vec3(.5, .08, .05) * line((top ? vW.x + vW.z : u + vW.y), .5, .014) * .35;
+              float rim = 1. - smoothstep(.05, .05 + fw, look < 4.5 ? edge : top ? edge : 9.), wear = vn(vec2(u * 2.1, vW.y * .7)) * .6 + vn(vec2(u, vW.y) * 9.) * .4;
+              vec3 hot = vec3(1., .045, .02), sheen = mirror(reflect(eye, n)) * (.04 + .5 * pow(1. - abs(dot(eye, n)), 4.));
+              // close to, this is only the backing: the plates on it carry the colour
+              float glow = mix(.05, .52, smoothstep(14., 60., away)); if (top) glow = .42;
+              if (n.y < -.5) { // the underside you slide beneath: ribbed, with a tube along the middle
+                vec2 q = vL.xz * vS.xz; if (vS.x < vS.z) q = q.yx; float rib = abs(fract(q.x / .8) - .5) * .8, lip = min(vS.x, vS.z) * .5 - abs(q.y);
+                glow = .30 * smoothstep(.02, .05, rib) * (.7 + .3 * smoothstep(.05, .16, rib)) * smoothstep(.06, .10, lip);
+                gAdd += vec3(1.5, .30, .18) * (1. - smoothstep(.018, .03, abs(q.y))) * step(.09, rib);
+              }
+              gAdd += hot * glow * (.72 + .5 * wear) * (top ? 1. - .3 * line(vW.x + vW.z, .5, .10) : 1.) + sheen + vec3(1.6, .34, .22) * rim * .8;
               base = hot * .16; wet = 0.;
             } else { base *= 1. - .3 * line(u, 1.25, .014); }
           }
@@ -142,6 +175,13 @@ export function surface(lights: number, kind: 'plain' | 'bevel' | 'part' = 'plai
           }
           else if (look > 5.5 && look < 6.5) { gAdd += mirror(reflect(eye, n)) * .55 + uLit[1] * .05; base *= .3; gloss = .8; }
           else if (look > 8.5 && look < 9.5) { gAdd += uRim * .6; base *= 0.; } // light strip
+          else if (look > 10.5) { // the plates, ribs and tubes of the red walls, told apart by their shade
+            float tone = base.r, f = pow(1. - abs(dot(eye, n)), 3.), wear = vn(vec2(u * 2.1, vW.y * .7)) * .6 + vn(vec2(u + vW.y, vW.y) * 11.) * .4, scr = smoothstep(.80, .9, vn(vec2(u * 3. + vW.y * 2., vW.y * 60.))) * smoothstep(.55, .75, vn(vec2(u, vW.y) * 1.3 + 4.));
+            vec3 hot = vec3(1., .045, .02), r = mirror(reflect(eye, normalize(n + vec3(0., (vn(vec2(u * 1.3, vW.y * .9)) - .5) * .10, 0.))));
+            if (tone < .5) { base = vec3(.055, .05, .085) * (.7 + .6 * wear); gAdd += r * (.10 + .5 * f) + hot * .035; }
+            else if (tone < 1.5) { float lit_ = mix(.27, .54, smoothstep(9., 55., away)); gAdd += hot * lit_ * tone * (.62 + .62 * wear) * max(.22, 1. + 1.25 * n.y + .55 * dot(n, vec3(.6, 0., .8)) * (1. - abs(dot(n, eye)))) * (1. - .55 * scr) + r * (.035 + .30 * f) + vec3(.10, .03, .03) * scr; base = hot * .22 * tone; }
+            else { gAdd += vec3(1.5, .30, .18) * (.85 + .15 * sin(uTime * 2. + u)); base *= 0.; }
+          }
           else if (look > 9.5) { base *= .8 + .35 * vn(vW.xz * 4. + vW.y * 3.); gloss = .4; wet = n.y > .5 ? uWet : 0.; vec3 r = mirror(reflect(eye, n)); gAdd += r * base * 1.1 * (.25 + .75 * pow(1. - abs(dot(eye, n)), 3.)) + uRim * .05 * pow(1. - abs(dot(eye, n)), 2.); }
           // outlines of light on the far towers, as the 2D skyline had
           if (look < .5 && vS.y > 0. && fw > .03) { float ed = top ? edge : min(e.y, e.x < e.z ? e.z : e.x); gAdd += uRim * (1. - smoothstep(fw * .5, fw * 1.4 + .08, ed)) * clamp((away - 40.) / 60., 0., 1.) * .55; }
@@ -149,7 +189,7 @@ export function surface(lights: number, kind: 'plain' | 'bevel' | 'part' = 'plai
           if (wet > 0. && n.y > .5) {
             float near = 1. - smoothstep(14., 34., away);
             vec2 rip = near > 0. ? (rings(vW.xz) * uRain * mix(.10, .34, puddle) + (vec2(vn(vW.xz * 7. + uTime * .6), vn(vW.xz * 7. - uTime * .5)) - .5) * .05 * puddle) * near : vec2(0.);
-            bump = normalize(n + vec3(rip.x, 0., rip.y) + (1. - puddle) * mix(.03, .10, near) * vec3(vn(vW.xz * 14.) - .5, 0., vn(vW.zx * 14. + 5.) - .5));
+            bump = normalize(n + gTilt + vec3(rip.x, 0., rip.y) + (1. - puddle) * mix(.03, .10, near) * vec3(vn(vW.xz * 14.) - .5, 0., vn(vW.zx * 14. + 5.) - .5));
             float f = .05 + .95 * pow(1. - max(dot(-eye, bump), 0.), 4.);
             base *= mix(.80, .42, puddle); gAdd += mirror(reflect(eye, bump)) * f * mix(.34, 1., puddle);
           }
@@ -158,7 +198,7 @@ export function surface(lights: number, kind: 'plain' | 'bevel' | 'part' = 'plai
           for (int i = 0; i < NL; i++) {
             vec3 to = uLight[i].xyz - vW; float d = length(to); to /= d; float reach = uLight[i].w;
             float fall = 1. / (1. + d * d * .022) * (1. - smoothstep(26., 44., d)) * reach;
-            gAdd += base * uLightCol[i] * fall * (.25 + .75 * max(dot(n, to), 0.)) * 2.2;
+            gAdd += base * uLightCol[i] * fall * (.25 + .75 * max(dot(normalize(n + gTilt * 1.4), to), 0.)) * 2.2;
             if (gloss > 0. && n.y > .5) {
               vec2 rh = normalize(r.xz + 1e-4), th = normalize(to.xz); float ah = rh.x * th.y - rh.y * th.x, av = r.y - to.y, size = 2.2 / d;
               float s = exp(-ah * ah / (size * size + .0025 + .018 * (1. - gloss)) - av * av / (size * size + mix(.30, .03, gloss))) * step(0., dot(rh, th));
@@ -166,12 +206,13 @@ export function surface(lights: number, kind: 'plain' | 'bevel' | 'part' = 'plai
             }
           }
           // the street end drowns in its own light
-          float deep = clamp((-vW.y - 9.) / 56., 0., 1.); deep = min(deep, clamp((down - 8.) / 20., 0., 1.)) * (look > 3.5 && look < 4.5 ? 0. : 1.);
+          float deep = clamp((-vW.y - 9.) / 56., 0., 1.); deep = min(deep, clamp((down - 8.) / 20., 0., 1.)) * (look > 3.5 && look < 4.5 || look > 10.5 ? 0. : 1.);
           gAdd = mix(gAdd, uDeep * (.10 + .75 * deep * deep), deep * .72); base *= 1. - deep * .7;
           diffuseColor.rgb = base;
         }`)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(normal + mat3(viewMatrix) * gTilt);')
       .replace('#include <fog_fragment>', `{ // haze never washes the red out
-        float fogFactor = 1. - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth); if (diffuseColor.r > .1 && diffuseColor.g < diffuseColor.r * .1) fogFactor *= .4;
+        float fogFactor = 1. - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth); if (diffuseColor.r > .1 && diffuseColor.g < diffuseColor.r * .1 || vInfo.x > 10.5) fogFactor *= .4;
         gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor); }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += gAdd;')
   }
@@ -204,4 +245,27 @@ export function sky() {
         #include <colorspace_fragment>
       }`,
   }))
+}
+
+/** The street, seen from very high up: wet lanes between the blocks, lamps, and a haze of light. */
+export function tarmac(cell: number) {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...U, cell: { value: cell } },
+    vertexShader: 'varying vec3 w; void main(){ vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
+    fragmentShader: `varying vec3 w; uniform float cell, uTime; uniform vec3 uDeep, uHaze, uLit[4];
+      ${NOISE}
+      void main(){ vec2 q = w.xz / cell - .5, f = abs(fract(q + .5) - .5) * cell; vec2 id = floor(q + .5); float d = distance(w, cameraPosition);
+        float lane = min(f.x, f.y), along = f.x < f.y ? w.z : w.x, road = 1. - smoothstep(5.6, 6.2, lane);
+        vec3 c = uDeep * .10 + uHaze * .10; c *= mix(1.6, .55, road);
+        float dash = (1. - smoothstep(.10, .22, lane)) * step(.5, fract(along / 5.)) * step(8., max(f.x, f.y)); c += vec3(.5, .45, .4) * dash * .5;
+        float zebra = step(6.6, max(f.x, f.y)) * step(max(f.x, f.y), 9.) * road * step(.5, fract(lane / 1.2)); c += vec3(.3) * zebra * step(max(f.x, f.y), 9.);
+        float lamp = length(vec2(lane - 6.6, (fract(along / 17.) - .5) * 17.)); vec3 lc = mix(uLit[2], uLit[int(mod(id.x + id.y * 3., 4.))], .5);
+        c += lc * (exp(-lamp * lamp * .12) * .55 + exp(-lamp * lamp * 2.) * 1.6);
+        c += lc * .35 * road * vn(w.xz * vec2(.35, .35)) * vn(w.xz * 1.3); // light lying on wet tarmac
+        c = mix(c, uDeep * .42, .38 + .3 * vn(w.xz * .02 + uTime * .02)); c = mix(c, uHaze * .8, 1. - exp(-d * d * .00001));
+        gl_FragColor = vec4(c, 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  })
 }

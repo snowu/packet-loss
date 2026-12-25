@@ -23,6 +23,18 @@ const bar = (a: [number, number, number], b: [number, number, number], r: number
 }
 const many = <T>(n: number, f: (i: number) => T) => Array.from({ length: n }, (_, i) => f(i))
 
+/** A flat plate with the given outline and a bevelled edge, its back on the wall. */
+const slab = (p: [number, number][], d: number, tone: number) => {
+  let area = 0; p.forEach(([x, y], i) => { const [a, b] = p[(i + 1) % p.length]; area += x * b - a * y })
+  const o = area < 0 ? [...p].reverse() : p, n = o.length, k = 0.012, pos: number[] = [], c = o.reduce((s, q) => [s[0] + q[0] / n, s[1] + q[1] / n], [0, 0])
+  const inn = o.map(([x, y]) => { const l = Math.hypot(c[0] - x, c[1] - y); return [x + ((c[0] - x) / l) * k * 1.4, y + ((c[1] - y) / l) * k * 1.4] as [number, number] })
+  const quad = (a: number[], b: number[], e: number[], f: number[]) => pos.push(...a, ...b, ...e, ...a, ...e, ...f)
+  o.forEach((q, i) => { const j = (i + 1) % n, r = o[j]; quad([...q, 0], [...r, 0], [...r, d - k], [...q, d - k]); quad([...q, d - k], [...r, d - k], [...inn[j], d], [...inn[i], d]) })
+  for (const t of THREE.ShapeUtils.triangulateShape(inn.map((q) => new THREE.Vector2(...q)), [])) for (const i of t) pos.push(...inn[i], d)
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.setIndex(many(pos.length / 3, (i) => i))
+  return at(g, tone)
+}
+
 /** Every part. Wall parts have their back at z = 0 and face +z; standing parts have their foot at y = 0. */
 const PARTS = {
   // a window's surround: jambs, a head, a sill that sticks out, and glazing bars
@@ -59,11 +71,20 @@ const PARTS = {
   // a louvred panel, one metre square, to be stretched over the side of a block; and a control box for it
   louvre: () => [at(box(1, 0.06, 0.05), 1.15, 0, 0.47, 0.01), at(box(1, 0.06, 0.05), 1.15, 0, -0.47, 0.01), at(box(0.05, 1, 0.05), 1.15, -0.475, 0, 0.01), at(box(0.05, 1, 0.05), 1.15, 0.475, 0, 0.01), at(box(0.92, 0.9, 0.01), 0.18, 0, 0, 0.004), ...many(10, (i) => at(box(0.9, 0.012, 0.055), 0.95, 0, -0.4 + i * 0.089, 0.018, 0.75))],
   meter: () => [at(box(0.4, 0.55, 0.1), 1.3, 0, 0, 0.05), at(box(0.34, 0.49, 0.02), 1.55, 0, 0, 0.105), at(box(0.12, 0.08, 0.02), 0.2, 0, 0.14, 0.115), at(rod(0.02, 0.05, 8), 0.4, 0.12, -0.05, 0.12, Math.PI / 2), at(tube([[-0.1, -0.27, 0.05], [-0.1, -0.5, 0.05], [-0.2, -0.62, 0.04], [-0.2, -0.95, 0.03]], 0.016, 14, 6), 0.4), at(tube([[0.05, -0.27, 0.05], [0.05, -0.95, 0.03]], 0.012, 4, 6), 0.3)],
+  // a red wall is clad in these: two cut plates in a steel frame, one metre square before stretching
+  plate: () => [slab([[-0.47, 0.47], [0.28, 0.47], [0.47, 0.30], [0.47, 0.05], [-0.10, 0.05], [-0.16, -0.01], [-0.47, -0.01]], 0.03, 1), slab([[-0.47, -0.05], [-0.18, -0.05], [-0.12, 0.01], [0.47, 0.01], [0.47, -0.47], [-0.30, -0.47], [-0.47, -0.33]], 0.022, 0.8),
+    slab([[-0.38, 0.40], [0.02, 0.40], [-0.03, 0.34], [-0.38, 0.34]], 0.036, 0.3), ...many(3, (i) => slab([[0.12 + i * 0.09, -0.36], [0.16 + i * 0.09, -0.36], [0.21 + i * 0.09, -0.24], [0.17 + i * 0.09, -0.24]], 0.028, 0.3)), at(box(0.5, 0.012, 0.03), 2, 0.2, 0.03, 0.012),
+    ...[[-0.44, 0.44], [0.44, 0.25], [0.44, -0.44], [-0.44, -0.29]].map(([x, y]) => at(rod(0.011, 0.016, 6), 0.3, x, y, 0.036, Math.PI / 2))],
+  // and a wall for climbing has rungs, so it says so
+  rungs: () => [slab([[-0.47, 0.48], [0.47, 0.48], [0.47, -0.48], [-0.47, -0.48]], 0.018, 0.85), ...[-0.25, 0.25].flatMap((y) => [at(new THREE.CapsuleGeometry(0.02, 0.62, 4, 12).rotateZ(Math.PI / 2), 1.35, 0, y, 0.06), at(box(0.05, 0.10, 0.06), 0.3, -0.3, y, 0.035), at(box(0.05, 0.10, 0.06), 0.3, 0.3, y, 0.035), at(box(0.72, 0.01, 0.012), 2, 0, y - 0.09, 0.02)]), ...[-0.44, 0.44].flatMap((x) => [0.4, 0, -0.4].map((y) => at(rod(0.011, 0.014, 6), 0.3, x, y, 0.024, Math.PI / 2)))],
+  // a hurdle's flank: ribs and a kick strip
+  flank: () => [slab([[-0.48, 0.40], [0.48, 0.40], [0.48, -0.26], [0.42, -0.34], [-0.42, -0.34], [-0.48, -0.26]], 0.025, 1), ...[-0.32, 0, 0.32].map((x) => at(box(0.035, 0.62, 0.03), 0.3, x, 0.03, 0.025)), at(box(0.96, 0.05, 0.04), 0.3, 0, -0.42, 0.02), at(box(0.9, 0.022, 0.02), 2, 0, 0.335, 0.026)],
+  drain: () => [at(new THREE.CylinderGeometry(0.17, 0.19, 0.03, 24), 0.7, 0, 0.012), ...many(3, (i) => at(ring(0.04 + i * 0.045, 0.007, 20, 4), 0.25, 0, 0.028, 0, Math.PI / 2)), at(rod(0.02, 0.03, 8), 1.2, 0, 0.02)],
   rail: () => [...[0.35, 0.7, 1.05].map((y) => bar([-1.2, y, 0], [1.2, y, 0], 0.022, 0.6)), ...[-1.2, 0, 1.2].map((x) => bar([x, 0, 0], [x, 1.05, 0], 0.028, 0.6)), ...[-1.2, 0, 1.2].map((x) => at(box(0.12, 0.02, 0.12), 0.5, x, 0.01))],
   // the little house at the top of the stairs
   hut: () => [at(box(2.8, 2.6, 3.2), 1, 0, 1.3), at(box(3.1, 0.14, 3.5), 1.35, 0, 2.66), at(box(1.05, 2.1, 0.08), 0.35, 0.3, 1.05, 1.62), at(box(1.25, 0.1, 0.14), 1.3, 0.3, 2.15, 1.64), at(box(0.1, 2.15, 0.14), 1.3, -0.28, 1.07, 1.64), at(box(0.1, 2.15, 0.14), 1.3, 0.88, 1.07, 1.64), at(box(0.04, 0.16, 0.06), 1.6, 0.68, 1.05, 1.7), at(box(1.5, 0.06, 0.7), 1.2, 0.3, 2.35, 1.9), ...many(7, (i) => at(box(0.02, 0.05, 1.3), 0.5, 1.42, 1.3 + i * 0.12, -0.3, 0, 0, 0.5))],
   // flat things: a hatch, and a grating
-  hatch: () => [at(box(1.3, 0.035, 1.3), 0.7, 0, 0.012), at(box(1.14, 0.03, 1.14), 0.95, 0, 0.024), ...many(5, (i) => at(box(0.9, 0.008, 0.05), 1.3, 0, 0.041, -0.36 + i * 0.18, 0, 0.5)), ...[[-0.6, -0.6], [0.6, -0.6], [0.6, 0.6], [-0.6, 0.6]].map(([x, z]) => at(rod(0.025, 0.02, 6), 1.5, x, 0.035, z))],
+  hatch: () => [at(box(1.3, 0.035, 1.3), 0.35, 0, 0.012), at(box(1.14, 0.03, 1.14), 0.5, 0, 0.024), ...many(5, (i) => at(box(0.9, 0.008, 0.05), 0.75, 0, 0.041, -0.36 + i * 0.18, 0, 0.5)), ...[[-0.6, -0.6], [0.6, -0.6], [0.6, 0.6], [-0.6, 0.6]].map(([x, z]) => at(rod(0.025, 0.02, 6), 1.5, x, 0.035, z))],
   grate: () => [at(box(0.6, 0.02, 2.2), 0.25, 0, 0.008), at(box(0.05, 0.035, 2.2), 0.9, -0.3, 0.015), at(box(0.05, 0.035, 2.2), 0.9, 0.3, 0.015), ...many(21, (i) => at(box(0.58, 0.02, 0.028), 0.75, 0, 0.024, -1.05 + i * 0.105))],
   // a cable tray along a roof's edge
   tray: () => [...[-0.05, 0, 0.05].map((x, i) => at(tube([[x, 0.022, -1.5], [x + 0.02 * (i - 1), 0.022, -0.5], [x - 0.015, 0.022, 0.5], [x, 0.022, 1.5]], 0.016, 14, 6), 0.3 + i * 0.3)), ...[-1.1, 0, 1.1].map((z) => at(box(0.18, 0.045, 0.05), 0.9, 0, 0.018, z))],
@@ -73,7 +94,8 @@ const PARTS = {
 }
 export type Part = keyof typeof PARTS
 /** Big enough to matter from a long way off. */
-const BIG: Part[] = ['tank', 'mast', 'hut', 'truss', 'fan', 'dish']
+const BIG: Part[] = ['tank', 'mast', 'hut', 'truss', 'fan', 'dish', 'plate', 'rungs', 'flank']
+const CLAD: Part[] = ['plate', 'rungs', 'flank']
 const made = new Map<Part, G>()
 const part = (p: Part) => { let g = made.get(p); if (!g) { g = mergeGeometries(PARTS[p]()) as G; made.set(p, g) } return g }
 
@@ -94,9 +116,9 @@ export class Kit {
     const col = new THREE.Color()
     for (const list of this.bins.values()) {
       const g = part(list[0].part).clone(), mesh = new THREE.InstancedMesh(g, mat, list.length), info = new Float32Array(list.length * 2)
-      list.forEach((o, i) => { mesh.setMatrixAt(i, o.m); mesh.setColorAt(i, col.setHex(o.c)); info[i * 2] = 10; info[i * 2 + 1] = o.top })
+      list.forEach((o, i) => { mesh.setMatrixAt(i, o.m); mesh.setColorAt(i, col.setHex(o.c)); info[i * 2] = CLAD.includes(o.part) ? 11 : 10; info[i * 2 + 1] = o.top })
       g.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 2))
-      const big = BIG.includes(list[0].part); mesh.castShadow = big || rich && ['balcony', 'ac', 'pipes', 'stairs'].includes(list[0].part); mesh.userData.big = big; mesh.receiveShadow = true
+      const big = BIG.includes(list[0].part); mesh.castShadow = big && !CLAD.includes(list[0].part) || rich && ['balcony', 'ac', 'pipes', 'stairs'].includes(list[0].part); mesh.userData.big = big; mesh.receiveShadow = true
       mesh.computeBoundingSphere(); group.add(mesh); owned.push(g, mesh); this.meshes.push(mesh)
     }
   }
