@@ -73,7 +73,7 @@ export class Sound {
     switch (e.type) {
       case 'jump': this.step(1.1); this.puff(700, 0.7, 0.1, 0.22, 'bandpass', 1500); break
       case 'pad': this.thump(170, 0.5, 0.22); this.puff(500, 0.8, 0.3, 0.4, 'bandpass', 2600); break
-      case 'vault': this.puff(1100, 0.8, 0.26, 0.09); this.thump(150, 0.2, 0.08); this.puff(800, 0.6, 0.14, 0.3, 'bandpass', 1900); if (e.n > 1) this.chime(1); break
+      case 'vault': if (e.n > 2) { this.chime(1); break } this.puff(1100, 0.8, 0.26, 0.09); this.thump(150, 0.2, 0.08); this.puff(800, 0.6, 0.14, 0.3, 'bandpass', 1900); if (e.n > 1) this.chime(1); break
       case 'grab': this.puff(1300, 1, 0.3, 0.07); this.thump(120, 0.25, 0.1); break
       case 'climb': case 'wall': this.step(1.2); this.puff(1000, 0.7, 0.12, 0.25, 'bandpass', 1700); break
       case 'walljump': this.step(1.5); this.puff(800, 0.6, 0.2, 0.3, 'bandpass', 2200); break

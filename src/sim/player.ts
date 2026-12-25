@@ -72,6 +72,11 @@ export class Player {
   private zipLock = 0
   private zipOff: V3 = { x: 0, y: 0, z: 0 }
 
+  /** in the part of a roll that cannot be cut short */
+  private get rolling() { return this.rollT > LAND.roll - LAND.free }
+  private cleanV = 0 // the speed a clean vault would leave you with
+  private queued: '' | 'jump' | 'down' = ''
+  private after: '' | 'down' = '' // what was waiting, on the step it is let go
   /** what they wear: see kit.ts */
   kit = PLAIN
 
@@ -93,7 +98,15 @@ export class Player {
     const i = input
     this.prev = { ...this.pos }
     this.t += DT
-    this.jumpBuf = i.jumpHit ? AIR.buffer : this.jumpBuf - DT
+    // A press is never lost: in the middle of a vault, a pull-up or a roll it waits for the end of it. The last one pressed wins.
+    const busy = this.mode === 'vault' || this.mode === 'grab' || this.rolling
+    const late = this.mode === 'vault' && i.jumpHit && !this.clean && this.t <= VAULT.late
+    if (late) this.cleaner()
+    else if (busy && (i.jumpHit || i.downHit)) this.queued = i.jumpHit ? 'jump' : 'down'
+    const next = busy ? '' : this.queued
+    if (!busy) this.queued = ''
+    this.after = next === 'down' ? 'down' : ''
+    this.jumpBuf = late ? 0 : i.jumpHit || next === 'jump' ? AIR.buffer : this.jumpBuf - DT
     this.downBuf = i.downHit ? LAND.window : this.downBuf - DT
     this.coyote -= DT; this.wallCoyote -= DT; this.lockT -= DT; this.zipLock -= DT
     this.rollT = Math.max(0, this.rollT - DT); this.stunT = Math.max(0, this.stunT - DT)
@@ -156,11 +169,11 @@ export class Player {
     const w = this.wish(i), v = this.vel
     // pressed a moment before a spring pad: wait for it
     if (this.jumpBuf > 0 && !this.onPad() && this.onPad(AIR.buffer)) this.jumpBuf = AIR.buffer
-    else if (this.jumpBuf > 0 && this.rollT < LAND.roll * 0.45 && this.stand()) {
+    else if (this.jumpBuf > 0 && !this.rolling && this.stand()) {
       if (this.tryVault(w, true)) return
       return this.jump(AIR.jump, i)
     }
-    if (i.downHit && this.speed > 4 && this.rollT <= 0) return this.startSlide()
+    if ((i.downHit || this.after === 'down') && this.speed > 4 && !this.rolling) return this.startSlide()
     if (this.slope > 0.2 && this.speed > 3) return this.startSlide()
     if (i.down && this.rollT <= 0) this.duck()
     else if (this.crouched) this.stand()
@@ -390,7 +403,8 @@ export class Player {
       const top = this.world.topAt(h.solid, ex, ez), rel = top - p.y
       if (rel < BODY.step + this.legs || rel > VAULT.max || h.solid.slope) continue
       if (!this.world.clear(ex, ez, top + 0.02, top + BODY.height - 0.1, BODY.radius * 0.6, h.solid)) continue
-      const speed = Math.max(4.8, pressed ? Math.min(Math.max(s, RUN.top + 1.6), s + VAULT.cleanBoost) : air ? s * 0.97 : s * VAULT.lazyKeep)
+      this.cleanV = Math.max(4.8, Math.min(Math.max(s, RUN.top + 1.6), s + VAULT.cleanBoost))
+      const speed = pressed ? this.cleanV : Math.max(4.8, air ? s * 0.97 : s * VAULT.lazyKeep)
       this.clean = pressed
       const dist = h.t + 0.1
       const ux = s > 2 ? this.vel.x / s : dx, uz = s > 2 ? this.vel.z / s : dz
@@ -405,6 +419,9 @@ export class Player {
     }
     return false
   }
+
+  /** Pressed a moment after it began: still a clean one. */
+  private cleaner() { this.clean = true; this.script.speed = this.cleanV; this.say('vault', 3) } // 3: heard as well timed, without a second vault
 
   private vaulting() {
     const s = this.script, k = Math.min(1, this.t / s.time), p = this.pos
@@ -572,7 +589,8 @@ export class Player {
 
   private wallJump() {
     const w = this.wall!, v = this.vel, s = Math.max(this.speed, 7.5)
-    const lx = -Math.sin(this.yaw), lz = -Math.cos(this.yaw), out = lx * w.nx + lz * w.nz
+    const yaw = this.yaw + this.turning // a kick in the middle of a turn goes where the turn is going
+    const lx = -Math.sin(yaw), lz = -Math.cos(yaw), out = lx * w.nx + lz * w.nz
     let dx: number, dz: number
     if (this.mode === 'climb') {
       // off a climb you go where you look, or straight back

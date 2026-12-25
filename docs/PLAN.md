@@ -22,6 +22,10 @@ Decided by the owner: movement matters most (smooth, never clunky); Mirror's Edg
 
 Decided by the owner: not a copy of Mirror's Edge but the 2D game's cyberpunk rooftops, with neon, weather and stormy nights; proper hands, animation and modelled shapes. More detail is wanted still. It must stay free of lag on a phone: about 640,000 triangles and 270 draw calls at worst there now.
 
+## Precision
+
+The owner wants "a very precise game of skill and execution", with the limits of every move and what follows what defined very well. [LIMITS.md](LIMITS.md) holds them, measured from the game and checked by a test. Three rules came of it: a press is never lost, Jump pressed just as a vault begins still makes it a clean one, and a kick in the middle of a turn goes where the turn is going. As built, the courses are forgiving: nothing on the main way through Rooftops or The towers has less than a fifth of a second of room, and nearly all of it has a third.
+
 ## Order (proposed)
 
 1. Look: neon city, storm, wet roofs, sculpted hands, clad red walls, four kinds of roof and a jointed body are in. Next: whatever looks cheapest in play.
