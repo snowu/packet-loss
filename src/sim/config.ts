@@ -99,13 +99,24 @@ export const DRONE = {
   range: 19, cone: 0.23, // the light: how far, and half how wide
   turn: 2.3, // how fast the light can follow: cut across close by, and it slips off you
   notice: 0.25, pause: 0.6, // a moment in the light is nothing; then it stops, and you have this long
-  guess: 0.7, slip: 0.5, giveUp: 3.4, blind: 1.5,
+  guess: 0.7, slip: 0.5, giveUp: 3.4, blind: 1.5, look: 2.5,
 }
 /** How a chase adds up. Shares of the meter a second. */
 export const TRACE = { still: 0.42, sprint: 0.11, drain: 0.13, calm: 0.4 }
 
 /** Data packets: how close you have to come, to the side and above your feet. */
 export const PACKET = { reach: 1.5, up: 2.6 }
+
+/** The heist (see heist.ts). Money is in creds. */
+export const HEIST = {
+  length: 6, strikes: 2, // jobs in a night, and how often they can catch you before it is over
+  pay: 100, hard: 180, rise: 0.25, // for the plain package, for the awkward one, and how much more each job
+  fast: 0.5, terms: 0.5, dent: 0.2, // shares of the pay: for speed, for the contract, and lost with each fall
+  near: 22, far: 62, trip: 45, // how far off packages turn up, and the shortest delivery
+  grace: 8, pace: 4.4, // time for the fast pay
+  first: 1.2, ping: 8, pingRise: 0.7, pingLeast: 4.5, // seconds between calls, shorter each job
+  drones: 2, floor: 0.04,
+}
 
 /** The endless course (see endless.ts). Distances are metres along the way. */
 export const ENDLESS = {

@@ -14,7 +14,7 @@ export class Run {
   falls = 0
   tops = 0
   /** how it ended, where it can end */
-  over: '' | 'fall' | 'swarm' = ''
+  over: '' | 'fall' | 'swarm' | 'caught' | 'done' = ''
   passed: number | null = null // gate reached on this step
   fell = false
   drones: Drone[] = []
@@ -42,7 +42,9 @@ export class Run {
     this.bag = []; this.home = 0; this.spot = null
   }
 
-  private release() { this.trace = 0; this.caught = false; this.drones = this.world.patrols.map((p) => new Drone(this.world, p)) }
+  protected get eyes() { return this.world.patrols.length }
+  protected release() { this.trace = 0; this.caught = false; this.drones = Array.from({ length: this.eyes }, (_, i) => this.fresh(i)) }
+  protected fresh(i: number) { return new Drone(this.world, this.world.patrols[i]) }
 
   step(i: Input) {
     const p = this.player
@@ -67,8 +69,9 @@ export class Run {
     if (p.pos.y < this.world.gates[this.gate].low) this.fell = true
   }
 
-  private carry() {
+  protected carry() {
     const p = this.player, w = this.world
+    this.rest()
     w.packets.forEach((k, n) => {
       if (this.took !== null || this.found.has(n) || this.bag.includes(n)) return
       const up = k.y - p.pos.y // reach out for it: hands, body or feet
@@ -79,6 +82,11 @@ export class Run {
       this.home = n; this.gave = this.bag.length
       for (const k of this.bag.splice(0)) this.found.add(k)
     })
+  }
+
+  /** Remember the last safe footing. */
+  protected rest() {
+    const p = this.player, w = this.world
     if (p.mode === 'ground' && p.stunT <= 0) {
       const f = w.floor(p.pos.x, p.pos.z, p.pos.y + 0.2, 0.1), s = f?.solid
       // well in from the edge, so there is room to run up again
@@ -89,7 +97,7 @@ export class Run {
     }
   }
 
-  private hunt() {
+  protected hunt() {
     let lit = false, after = false
     for (const d of this.drones) {
       d.step(this.player)

@@ -12,6 +12,8 @@ export class PacketView {
   private core: THREE.InstancedMesh
   private cage: THREE.InstancedMesh
   private shaft: THREE.InstancedMesh
+  private homes: THREE.InstancedMesh
+  private rings: THREE.Mesh[] = []
   private burst: THREE.Points
   private pop = 9
   private size: number[]
@@ -34,10 +36,10 @@ export class PacketView {
     })), count)
     this.shaft = beam(COLOR, 0.16, 26, 0.55, n)
     const red = new THREE.Color(RED), ring = own(new THREE.RingGeometry(1.75, 2, 56).rotateX(-Math.PI / 2)), dot = own(new THREE.RingGeometry(0.45, 0.62, 40).rotateX(-Math.PI / 2)), paint = own(new THREE.MeshBasicMaterial({ color: red.clone().multiplyScalar(1.3) }))
-    const homes = beam(red, 0.5, 44, 0.5, w.homes.length)
+    const homes = this.homes = beam(red, 0.5, 44, 0.5, w.homes.length)
     w.homes.forEach((h, i) => {
       homes.setMatrixAt(i, this.m.makeTranslation(h.x, h.y + 2.95, h.z))
-      for (const g of [ring, dot]) { const o = new THREE.Mesh(g, paint); o.position.set(h.x, h.y + 0.02, h.z); this.group.add(o) }
+      for (const g of [ring, dot]) { const o = new THREE.Mesh(g, paint); o.position.set(h.x, h.y + 0.02, h.z); this.group.add(o); this.rings.push(o) }
     })
     const at = new Float32Array(48 * 3), dir = new Float32Array(48 * 3)
     for (let i = 0; i < 48; i++) { const y = (i + 0.5) / 24 - 1, r = Math.sqrt(1 - y * y), a = i * 2.4; dir.set([Math.cos(a) * r, y, Math.sin(a) * r], i * 3) }
@@ -50,6 +52,15 @@ export class PacketView {
   }
 
   took(n: number) { const p = this.w.packets[n]; this.burst.position.set(p.x, p.y + 1, p.z); this.pop = 0; this.size[n] = 0 }
+
+  /** Light only some of the rings. */
+  open(on: (n: number) => boolean) {
+    this.w.homes.forEach((h, i) => {
+      this.homes.setMatrixAt(i, this.m.makeScale(on(i) ? 1 : 0, on(i) ? 1 : 0, on(i) ? 1 : 0).setPosition(h.x, h.y + 2.95, h.z))
+      for (const k of [0, 1]) this.rings[i * 2 + k].visible = on(i)
+    })
+    this.homes.instanceMatrix.needsUpdate = true
+  }
 
   update(t: number, dt: number, gone: (n: number) => boolean) {
     this.w.packets.forEach((p, i) => {
