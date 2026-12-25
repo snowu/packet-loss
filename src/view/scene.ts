@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { Endless, type Part } from '../sim/endless'
 import type { Look, Solid, World } from '../sim/world'
-import { bevelled, Kit } from './kit'
+import { bevelled, lend, Kit } from './kit'
 import { MOODS, type Mood } from './mood'
 import { paint, SHEET, signs, tallAt, tallColor, wideAt, wideColor } from './signs'
 import { setMood, sky, surface, tarmac, U } from './surface'
@@ -46,6 +46,7 @@ function contact() {
 interface Block { part: Part | null; group: THREE.Group; owned: { dispose(): void }[]; kit: Kit; glows: { at: THREE.Vector3; color: THREE.Color; d: number }[]; near: [THREE.InstancedMesh, THREE.InstancedMesh][]; paint: { s: Solid; top: number; k: number; u: number; v: number }[]; work: Generator | null }
 interface Sign { x: number; y: number; z: number; yaw: number; w: number; h: number; uv: [number, number, number, number]; color: string; out: number }
 
+const BOX = new THREE.BoxGeometry(1, 1, 1), SOFT = bevelled()
 /** The grid the streets lie on, and how far down they are. */
 const CELL = 34, STREET = -66
 /** How much of an endless course is drawn. The way beyond `ahead` + `side` must be known, or it could run into a building.
@@ -68,6 +69,9 @@ export class Scene {
   private now!: Block
   private mats = new Map<string, THREE.Material>()
   private whole!: World
+  private trash: { dispose(): void }[] = []
+  private loading = false
+  private lamps: Block['glows'] = []
   private taken = new Set<string>()
   private boards: { x: number; z: number }[] = []
   private floor!: THREE.Mesh
@@ -86,30 +90,33 @@ export class Scene {
   }
 
   load(w: World, mood: Mood) {
-    for (const o of [...this.owned.splice(0), ...this.mats.values(), ...this.blocks.flatMap((b) => b.owned)]) o.dispose()
-    this.level.clear(); this.blocks = []; this.mats.clear(); this.taken.clear(); this.boards = []; this.whole = w
+    this.trash.push(...this.owned.splice(0), ...this.blocks.flatMap((b) => b.owned))
+    this.loading = true; this.level.clear(); this.blocks = []; this.lamps = []; this.taken.clear(); this.boards = []; this.whole = w
     this.mood = mood; setMood(mood)
     const fog = this.scene.fog as THREE.FogExp2; fog.color.setHex(mood.haze); fog.density = mood.thick
     this.dir.set(...mood.keyDir).normalize(); this.key.color.setHex(mood.key); this.fill.color.setHex(mood.over); this.fill.groundColor.setHex(mood.under)
     this.weather.set(mood.rain, mood.storm)
     this.street(w)
-    if (!(w instanceof Endless)) { this.finish(this.open(null)); return }
+    // materials last: throwing one away would mean compiling it again for the next place
+    this.slab().color.setHex(mood.prop); this.worn().color.setHex(mood.prop).lerp(new THREE.Color(0xffffff), 0.2)
     this.warm()
-    this.follow(0); while (this.blocks.some((b) => b.work)) this.build(1000)
+    if (w instanceof Endless) this.follow(0); else this.open(null)
   }
+
+  /** Still putting the place up: call `build` until it is not. */
+  get busy() { return this.loading && (this.loading = this.blocks.some((b) => b.work)) }
 
   private open(part: Part | null) {
     const b: Block = { part, group: new THREE.Group(), owned: [], kit: new Kit(), glows: [], near: [], paint: [], work: null }
     b.work = this.raise(part ?? this.whole, part?.n ?? 0); this.level.add(b.group); this.blocks.push(b)
     return b
   }
-  private finish(b: Block) { this.now = b; while (!b.work!.next().done) { /* on to the next step */ } b.work = null }
 
   /** Keep the pieces round someone this far along: ask for those ahead, throw away those behind. */
   follow(dist: number) {
     const w = this.whole
     if (!(w instanceof Endless)) return
-    while (this.blocks.length && this.blocks[0].part!.to < dist - VIEW.behind) { const b = this.blocks.shift()!; b.group.removeFromParent(); for (const o of b.owned) o.dispose() }
+    while (this.blocks.length && this.blocks[0].part!.to < dist - VIEW.behind) { const b = this.blocks.shift()!; b.group.removeFromParent(); this.trash.push(...b.owned); this.lamps = [] }
     const last = this.blocks[this.blocks.length - 1]?.part?.n ?? -1
     // the last one there is has no neighbour yet, so it cannot be drawn
     const next = w.parts.find((p, i) => p.n > last && i < w.parts.length - 1)
@@ -118,10 +125,12 @@ export class Scene {
 
   /** Get on with whatever is half built, for about this long. */
   build(ms: number) {
+    // freeing buffers stalls the graphics card, so what is thrown away goes a few at a time
+    for (const o of this.trash.splice(0, this.loading ? 60 : 3)) o.dispose()
     const b = this.blocks.find((k) => k.work), end = performance.now() + ms
     if (!b) return
     this.now = b
-    do { if (b.work!.next().done) { b.work = null; return } } while (performance.now() < end)
+    do { if (b.work!.next().done) { b.work = null; this.lamps = []; return } } while (performance.now() < end)
   }
 
   /** One of each kind of mesh, down in the street, so nothing has to be compiled the first time it comes up. */
@@ -132,7 +141,10 @@ export class Scene {
   }
 
   private mat<T extends THREE.Material>(name: string, make: () => T) { let m = this.mats.get(name); if (!m) { m = make(); this.mats.set(name, m) } return m as T }
-  private slab() { return this.mat('slab', () => { const m = surface(this.lights); m.color.setHex(this.mood.prop); return m }) }
+  private slab() { return this.mat('slab', () => surface(this.lights)) }
+  private worn() { return this.mat('paint', () => { const mat = new THREE.MeshLambertMaterial({ map: paint(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })
+    mat.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aCell;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = uv * .25 + aCell;') }
+      return mat }) }
   private red() { return this.mat('red', () => new THREE.MeshBasicMaterial({ color: new THREE.Color(RED).multiplyScalar(1.05) })) }
 
   /** Build one block, a small step at a time. */
@@ -162,13 +174,13 @@ export class Scene {
     yield* this.trim(w, n, boxes, rnd)
     yield* this.city(w, boxes, rnd)
     yield* this.hang(w, boxes, rnd)
-    const geo = new THREE.BoxGeometry(1, 1, 1), soft = bevelled(), round = this.mat('bevel', () => surface(this.lights, 'bevel')), parts = this.mat('part', () => surface(this.lights, 'part'))
-    this.now.owned.push(soft, geo); yield
+    const round = this.mat('bevel', () => surface(this.lights, 'bevel')), parts = this.mat('part', () => surface(this.lights, 'part'))
+    yield
     // near boxes go in blocks, so those behind you are skipped
     const blocks = new Map<string, Box[]>()
     for (const b of boxes) { const k = b.far ? 'far' : `${Math.floor(b.x / 40)} ${Math.floor(b.z / 40)}`; blocks.set(k, [...(blocks.get(k) ?? []), b]) }
     for (const [name, set] of blocks) {
-      const far = name === 'far', g = (far ? geo : soft).clone()
+      const far = name === 'far', g = lend(far ? BOX : SOFT)
       this.now.owned.push(g)
       const mesh = new THREE.InstancedMesh(g, far ? mat : round, set.length), info = new Float32Array(set.length * 2)
       set.forEach((b, i) => {
@@ -183,7 +195,7 @@ export class Scene {
       this.now.group.add(mesh)
       this.now.owned.push(mesh)
       if (!far) { // rounded edges are too fine to see from a way off: plain boxes stand in
-        const g2 = geo.clone(); g2.setAttribute('aInfo', g.attributes.aInfo)
+        const g2 = lend(BOX); g2.setAttribute('aInfo', g.attributes.aInfo)
         const plain = new THREE.InstancedMesh(g2, mat, 0); plain.instanceMatrix = mesh.instanceMatrix; plain.instanceColor = mesh.instanceColor; plain.count = set.length
         plain.boundingSphere = mesh.boundingSphere; plain.castShadow = plain.receiveShadow = true; plain.visible = false
         this.now.group.add(plain); this.now.owned.push(g2, plain); this.now.near.push([mesh, plain])
@@ -343,9 +355,7 @@ export class Scene {
   /** Worn paint on the roofs: numbers, a landing pad, hatching. */
   private marks() {
     const set = this.now.paint.filter(({ s, top }) => s.look === 'tower' && top > -60), g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), uv = new Float32Array(set.length * 2)
-    const mat = this.mat('paint', () => { const mat = new THREE.MeshLambertMaterial({ map: paint(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, color: this.mood.prop }); mat.color.lerp(new THREE.Color(0xffffff), 0.2)
-    mat.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aCell;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = uv * .25 + aCell;') }
-      return mat })
+    const mat = this.worn()
     const mesh = new THREE.InstancedMesh(g, mat, set.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0)
     set.forEach(({ s, top, k, u, v }, i) => {
       const size = Math.min(k === 0 ? 9 : 5, Math.min(s.hx, s.hz) * 1.5), ox = (u * 2 - 1) * (s.hx - size / 2 - 0.3), oz = (v * 2 - 1) * (s.hz - size / 2 - 0.3)
@@ -421,11 +431,11 @@ export class Scene {
   private street(w: World) {
     const roll = w instanceof Endless, [x0, x1, z0, z1] = roll ? [-6, 6, -6, 6] : this.extent(w), cell = CELL, street = STREET, rnd = rng(5)
     // the street, with a little traffic to make the drop feel deep
-    const g = new THREE.PlaneGeometry(2400, 2400).rotateX(-Math.PI / 2), mat = tarmac(cell)
+    const g = new THREE.PlaneGeometry(2400, 2400).rotateX(-Math.PI / 2), mat = this.mat('street', () => tarmac(cell))
     const floor = new THREE.Mesh(g, mat); floor.position.set((x0 + x1) / 2, street, (z0 + z1) / 2)
-    this.floor = floor; this.level.add(floor); this.owned.push(g, mat)
+    this.floor = floor; this.level.add(floor); this.owned.push(g)
     // traffic: lamps on the street, and flyers keeping to the lanes between the blocks
-    const cg = new THREE.BoxGeometry(1, 1, 1), cm = new THREE.MeshBasicMaterial(), n = 420
+    const cg = new THREE.BoxGeometry(1, 1, 1), cm = this.mat('cars', () => new THREE.MeshBasicMaterial()), n = 420
     const mesh = new THREE.InstancedMesh(cg, cm, n), at = [], c = new THREE.Color()
     for (let i = 0; i < n; i++) {
       const along = rnd() < 0.5, dir = rnd() < 0.5 ? -1 : 1, high = i % 3 === 0
@@ -435,7 +445,7 @@ export class Scene {
       mesh.setColorAt(i, c.setHex(dir > 0 ? 0xfff0cf : [0xffb03d, this.mood.neon[0], this.mood.neon[4]][i % 3]).multiplyScalar(1.7))
     }
     mesh.frustumCulled = false
-    this.level.add(mesh); this.owned.push(cg, cm, mesh)
+    this.level.add(mesh); this.owned.push(cg, mesh)
     this.cars = { mesh, at, roll }
   }
 
@@ -527,7 +537,8 @@ export class Scene {
     }
     const f = U.uFlash.value; this.key.intensity = this.mood.keyPower * (1 + f * 1.6); this.fill.intensity = this.mood.fill * (1 + f * 1.1)
     // the nearest signs shine on the roof; the last in line fades out, so none is seen to switch
-    const glows = this.blocks.length > 1 ? this.blocks.flatMap((b) => b.glows) : this.blocks[0].glows
+    if (!this.lamps.length) this.lamps = this.blocks.flatMap((b) => b.work ? [] : b.glows)
+    const glows = this.lamps
     for (const g of glows) g.d = g.at.distanceTo(eye)
     glows.sort((a, b) => a.d - b.d)
     const edge = glows[this.lights]?.d ?? 99

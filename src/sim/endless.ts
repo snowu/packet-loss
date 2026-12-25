@@ -228,12 +228,13 @@ export class Chase extends Run {
   tend() { this.world.drop(this.dist - ENDLESS.behind); return this.world.grow(this.dist + ENDLESS.ahead) }
 
   /** The spot this far along the way: where the swarm flies. */
-  spotAt(d: number) {
+  spotAt(d: number, to = { x: 0, y: 0, z: 0 }) {
     const { route, miles, start } = this.world
     let i = this.i
     while (i > 0 && miles[i - 1] > d) i--
     while (i < route.length - 1 && miles[i] < d) i++
     const a = i ? route[i - 1] : start, b = route[i], l = miles[i] - (i ? miles[i - 1] : 0), t = l ? (d - (i ? miles[i - 1] : 0)) / l : 0
-    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * Math.max(0, t), z: a.z + (b.z - a.z) * t }
+    to.x = a.x + (b.x - a.x) * t; to.y = a.y + (b.y - a.y) * Math.max(0, t); to.z = a.z + (b.z - a.z) * t
+    return to
   }
 }

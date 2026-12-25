@@ -242,6 +242,12 @@ function frame(now: number) {
     if (save.guide && !bot && !falling && !run.done) guide.update(p, dt, input.dx, input.dy, input.steer)
   }
   input.dx = input.dy = 0
+  if (stage.busy) { // put the place up behind the dark, without holding the page still
+    stage.build(12); fade = 1; left = 0; $('#fade').style.opacity = '1'; document.body.classList.add('loading'); frames = slow = 0
+    return
+  }
+  document.body.classList.remove('loading')
+  if (!warmed) warm()
   if (live) {
     left += dt
     let i: Input | null = null
@@ -360,13 +366,24 @@ function chased(r: Chase, dt: number) {
 }
 let word = '', glare = 0, bagged = ''
 
+/** Things only some places have: get their shaders ready while the menu is up, and keep one of each so they stay ready. */
+let warmed: THREE.Group | null = null
+function warm() {
+  const g = warmed = new THREE.Group(), env = environment(gl, stage.mood), at = { x: 0, y: 0, z: 0, r: 2, yaw: 0 }
+  new DroneView(env).add(g)
+  g.add(new Swarm(env).group, new PacketView({ packets: [at], homes: [at] } as unknown as Run['world']).group)
+  g.add(new THREE.Mesh(stage.weather.bolt.geometry, stage.weather.bolt.material))
+  g.traverse((o) => { o.visible = true })
+  post.warm(g, stage.scene, cam).catch(() => {})
+}
+
 /** Drop resolution before dropping frames. */
 function tune(real: number) {
   if (real > 0.25 || document.hidden) return
-  frames++; slow += real
+  frames++; if (real > 1 / 48) slow++ // count slow frames: one long hitch says nothing about the rest
   if (frames < 90) return
-  const avg = slow / frames; frames = slow = 0
-  if (avg < 1 / 50) return
+  const share = slow / frames; frames = slow = 0
+  if (share < 0.4) return
   if (ratio > 1.3) { ratio = Math.max(1.3, ratio * 0.85); size() } // a little sharpness goes first, then small parts, more sharpness, and last the glow
   else if (stage.detail > 0.5) stage.detail = 0.5
   else if (ratio > 1) { ratio = Math.max(1, ratio * 0.85); size() }
@@ -380,4 +397,4 @@ run.player.pitch = -0.04
 requestAnimationFrame(frame)
 
 // for the screenshot script
-Object.assign(window, { nc: { gl, get run() { return run }, begin, save, place: (p: string) => { place = p }, useBot(short = false) { bot = new Bot(run.world, run.world[short ? 'short' : 'route']) }, draw, cam, stage, post, body, step(n: number) { for (let i = 0; i < n; i++) { if (bot) run.step(bot.step(run.player)); eye.update(run.player, DT, cam, feet.copy(run.player.pos as THREE.Vector3), save); body.update(run.player, DT, cam, feet, eye.phase); run.player.events.length = 0 } }, stop() { state = 'pause' } } })
+Object.assign(window, { nc: { gl, get run() { return run }, begin(demo: boolean) { begin(demo); while (stage.busy) stage.build(1000) }, save, place: (p: string) => { place = p }, useBot(short = false) { bot = new Bot(run.world, run.world[short ? 'short' : 'route']) }, draw, cam, stage, post, body, step(n: number) { for (let i = 0; i < n; i++) { if (bot) run.step(bot.step(run.player)); eye.update(run.player, DT, cam, feet.copy(run.player.pos as THREE.Vector3), save); body.update(run.player, DT, cam, feet, eye.phase); run.player.events.length = 0 } }, stop() { state = 'pause' } } })

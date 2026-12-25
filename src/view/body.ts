@@ -121,7 +121,7 @@ export class Body {
   }
 
   /** The city's light, for things that shine. */
-  light(env: THREE.Texture, power = 1) { for (const m of SHINY) { m.envMap = env; m.envMapIntensity = power; m.needsUpdate = true } }
+  light(env: THREE.Texture, power = 1) { for (const m of SHINY) { if (!m.envMap) m.needsUpdate = true; m.envMap = env; m.envMapIntensity = power } }
   /** A knock from below: arms sink and come back. */
   hit(n: number) { this.dropV -= n * 0.32 }
 

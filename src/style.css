@@ -68,3 +68,5 @@ table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nu
 @media (max-height: 460px) { #card > section { padding-block: 16px } h1 { font-size: 40px } .go button { min-height: 44px; padding-block: 6px } }
 
 .far #clock { top: calc(max(16px, env(safe-area-inset-top)) + 44px); }
+.loading #fade::after { content: 'Loading'; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-weight: 650; font-size: 18px; opacity: 0; animation: wait .2s .35s forwards }
+@keyframes wait { to { opacity: .8 } }

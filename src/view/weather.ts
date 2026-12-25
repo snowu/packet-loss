@@ -7,7 +7,7 @@ const BOX = new THREE.Vector3(26, 18, 26)
 export class Weather {
   group = new THREE.Group()
   private rain: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>
-  private bolt: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
+  bolt: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
   private wait = 6
   private t = 9
   storm = 0
@@ -36,7 +36,7 @@ export class Weather {
         }`,
     }))
     this.rain.frustumCulled = false; this.rain.renderOrder = 5
-    this.bolt = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
+    this.bolt = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(9, 3)), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { k: { value: 0 } },
       vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: 'uniform float k; void main(){ gl_FragColor = vec4(vec3(2.4, 2.6, 3.4) * k, k); }',

@@ -99,6 +99,15 @@ const CLAD: Part[] = ['plate', 'rungs', 'flank']
 const made = new Map<Part, G>()
 const part = (p: Part) => { let g = made.get(p); if (!g) { g = mergeGeometries(PARTS[p]()) as G; made.set(p, g) } return g }
 
+/** A geometry that borrows its shape, so a hundred of them send it to the graphics card once. Letting one go leaves the shape there. */
+export function lend(base: G) {
+  const g = new THREE.BufferGeometry(), end = g.dispose.bind(g)
+  for (const k in base.attributes) g.setAttribute(k, base.attributes[k])
+  g.setIndex(base.index)
+  g.dispose = () => { for (const k in base.attributes) g.deleteAttribute(k); g.index = null; end() }
+  return g
+}
+
 /** Gathers parts, then makes one mesh for each kind in each block of the city, so what is behind you costs nothing. */
 export class Kit {
   private bins = new Map<string, { part: Part; m: THREE.Matrix4; c: number; top: number }[]>()
@@ -115,7 +124,7 @@ export class Kit {
   *build(mat: THREE.Material, group: THREE.Group, owned: { dispose(): void }[], rich: boolean) {
     const col = new THREE.Color()
     for (const list of this.bins.values()) {
-      const g = part(list[0].part).clone(), mesh = new THREE.InstancedMesh(g, mat, list.length), info = new Float32Array(list.length * 2)
+      const g = lend(part(list[0].part)), mesh = new THREE.InstancedMesh(g, mat, list.length), info = new Float32Array(list.length * 2)
       list.forEach((o, i) => { mesh.setMatrixAt(i, o.m); mesh.setColorAt(i, col.setHex(o.c)); info[i * 2] = CLAD.includes(o.part) ? 11 : 10; info[i * 2 + 1] = o.top })
       g.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 2))
       const big = BIG.includes(list[0].part); mesh.castShadow = big && !CLAD.includes(list[0].part) || rich && ['balcony', 'ac', 'pipes', 'stairs'].includes(list[0].part); mesh.userData.big = big; mesh.receiveShadow = true
