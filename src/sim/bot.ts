@@ -6,39 +6,45 @@ import type { World } from './world'
 
 export class Bot {
   n = 0
+  /** seconds too soon it presses things: a stand-in for a hurried hand */
+  early = 0
   private hold = 0
   private low = 0
   private px = 0
   private pz = 0
-  constructor(private world: World) { this.px = world.start.x; this.pz = world.start.z }
+  private kick = 0 // 1 going up, then counting down to the jump
+  constructor(world: World, private route = world.route) { this.px = world.start.x; this.pz = world.start.z }
 
   /** After a fall: carry on from the first node beyond this spot. */
   resume(x: number, z: number) {
     let best = 0, d = Infinity
-    this.world.route.forEach((r, i) => { const e = Math.hypot(r.x - x, r.z - z); if (e < d) { d = e; best = i } })
-    this.n = best; this.px = x; this.pz = z; this.hold = this.low = 0
+    this.route.forEach((r, i) => { const e = Math.hypot(r.x - x, r.z - z); if (e < d) { d = e; best = i } })
+    this.n = best; this.px = x; this.pz = z; this.hold = this.low = this.kick = 0
   }
 
   step(p: Player): Input {
-    const i = idle(), node = this.world.route[this.n]
+    const i = idle(), node = this.route[this.n]
     this.hold -= DT; this.low -= DT
     if (node) {
       const ax = node.x - this.px, az = node.z - this.pz, l = Math.hypot(ax, az) || 1
       const left = ((node.x - p.pos.x) * ax + (node.z - p.pos.z) * az) / l
-      const settled = p.mode !== 'grab' && p.mode !== 'climb' && p.mode !== 'zip'
+      const settled = !this.kick && p.mode !== 'grab' && p.mode !== 'climb' && p.mode !== 'zip'
       const ready = node.act !== 'jump' || p.mode === 'wall' || p.grounded || p.mode === 'air'
       const roll = node.act === 'roll' && p.mode === 'air' && p.vel.y < -11 && p.pos.y - node.y < 2.2
-      if (node.act === 'roll' ? roll || p.grounded : settled && ready && left < 0.12 && (node.act !== 'slide' || p.grounded)) {
-        if (node.act === 'jump' || node.act === 'hop') { i.jumpHit = true; this.hold = node.act === 'hop' ? 0.1 : 0.7 }
+      if (node.act === 'roll' ? roll || p.grounded : settled && ready && left < 0.12 + (node.act === 'run' ? 0 : this.early * p.speed) && (node.act !== 'slide' || p.grounded)) {
+        if (node.act === 'jump' || node.act === 'hop' || node.act === 'kick') { i.jumpHit = true; this.hold = node.act === 'hop' ? 0.1 : 0.7; if (node.act === 'kick') this.kick = 1 }
         if (node.act === 'slide' || node.act === 'roll') { i.downHit = true; this.low = node.act === 'slide' ? 0.5 : 0.05 }
         this.px = node.x; this.pz = node.z
         this.n++
       }
-      const t = this.world.route[this.n] ?? node
+      const t = this.route[this.n] ?? node
       const want = Math.atan2(-(t.x - p.pos.x), -(t.z - p.pos.z)), d = wrap(want - p.yaw)
-      p.yaw = wrap(p.yaw + d * (1 - Math.exp(-9 * DT)))
+      if (!this.kick) p.yaw = wrap(p.yaw + d * (1 - Math.exp(-9 * DT)))
       p.pitch += (-0.06 - p.pitch) * 3 * DT
       i.y = 1
+      if (this.kick && p.mode === 'climb') { // turn near the top of the climb, then off
+        if (this.kick === 1 && p.vel.y < 1.2) { i.turnHit = true; this.kick = 0.24 } else if (this.kick < 1 && (this.kick -= DT) <= 0) { i.jumpHit = true; this.hold = 0.6; this.kick = 0 }
+      }
     } else i.y = 0
     i.jump = this.hold > 0
     i.down = this.low > 0

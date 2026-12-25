@@ -4,10 +4,9 @@ import { World } from './world'
 function dress(w: World, seed: number, tries: number, keep: number) {
   let n = seed
   const rnd = () => ((n = (n * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff)
-  const line = [w.start, ...w.route]
   const off = (x: number, z: number) => {
     let d = Infinity
-    for (let i = 1; i < line.length; i++) {
+    for (const line of [[w.start, ...w.route], [w.start, ...w.short]]) for (let i = 1; i < line.length; i++) {
       const a = line[i - 1], b = line[i], dx = b.x - a.x, dz = b.z - a.z
       const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)))
       d = Math.min(d, Math.hypot(x - a.x - dx * t, z - a.z - dz * t))
@@ -125,6 +124,113 @@ export function course(): World {
   d.gate(0, 199, -4.6, 22, -20, 'Finish')
   d.go(0, 208)
   dress(w, 7, 9, 2.6)
+  return w
+}
+
+/** Up through the towers and back down past the start. Every shortcut cuts off a detour, for a harder move. */
+export function spire(): World {
+  const w = new World()
+  w.start = { x: 0, y: 0, z: 5, yaw: 0 }
+  const frame = (s: ReturnType<World['section']>, r: number, f: number, y0: number, y1: number) => {
+    s.box(r - 2.5, r - 2.2, f, f + 0.3, y0, y1, 'duct'); s.box(r + 2.2, r + 2.5, f, f + 0.3, y0, y1, 'duct'); s.box(r - 2.5, r + 2.5, f, f + 0.3, y1 - 0.3, y1, 'duct')
+  }
+
+  // --- 1: up to the shelf. Plainly, round by the annexe; or along the board and straight up the face ---
+  const a = w.section(0, 0, 0, 0)
+  a.gate(0, -5, 0, 12, -14, 'Start')
+  a.roof(-6, 6, -9, 29, 0)
+  a.box(-6, 6, 8, 8.7, 0, 1, 'red')
+  a.go(0, 5.9, 'hop')
+  a.roof(-6, 6, 36, 67, 7)
+  a.roof(10, 22, 12, 28, 2.2)
+  a.roof(10, 22, 33.5, 50, 5)
+  a.pad(16, 25.5, 2.2, 4)
+  a.box(-6.9, -6.1, 20, 35.5, -8, 8, 'red')
+  a.box(-5.5, -2.5, 35.94, 36.1, 0, 6.9, 'red')
+  w.way = 'main'
+  a.go(2, 14); a.go(5.2, 18, 'jump'); a.go(13, 20.5); a.go(16, 25, 'jump', 2.2); a.go(15.5, 38, 'run', 5); a.go(11, 44.5, 'jump', 5); a.go(3, 49, 'run', 7)
+  w.way = 'short'
+  a.go(-3.4, 16); a.go(-4.6, 24, 'jump'); a.go(-5.4, 29); a.go(-5.2, 32.2, 'jump'); a.go(-4, 38, 'run', 7); a.go(-1, 47, 'run', 7)
+  w.way = 'both'
+  a.gate(0, 46, 7, 13, -10, 'Shelf', true)
+
+  // --- 2: up to the long roof. Plainly, the hoist and back over; or climb, turn, kick, climb again ---
+  a.roof(-7, 7, 67, 92.5, 16.3)
+  a.roof(3, 20, 97, 114, 11.4)
+  a.box(-5.8, -1, 56.6, 62.6, 10.5, 11.4, 'wall')
+  for (const r of [-5.8, -1.3]) for (const f of [56.6, 62.3]) a.box(r, r + 0.3, f, f + 0.3, 7, 10.5, 'duct')
+  a.box(-4.6, -2.2, 66.94, 67.1, 7, 16.2, 'red')
+  a.tip(-3, 56, 7, 7, 'kick', 'Run up the wall, <kbd>Q</kbd> to turn, <kbd>Space</kbd> to kick off to the ledge behind', 'Run up the wall, <b>Turn</b>, then <b>Jump</b> to kick off to the ledge behind')
+  a.zip(9.8, 58, 9.9, 10.2, 101, 14.9)
+  frame(a, 9.8, 57.4, 0, 10.2); frame(a, 10.5, 101, 11.4, 15.2)
+  a.roof(8, 13, 54, 67, 6.4)
+  a.pad(4.6, 99.7, 11.4, 3)
+  w.way = 'main'
+  a.go(3, 55, 'run', 7); a.go(5.4, 57.2, 'jump', 7); a.go(10, 63, 'run', 7); a.go(10.8, 106, 'run', 11.4); a.go(5, 109, 'run', 11.4); a.go(4.6, 100, 'jump', 11.4); a.go(4, 88, 'run', 16.3); a.go(0, 80, 'run', 16.3)
+  w.way = 'short'
+  a.go(-3, 53, 'run', 7); a.go(-3.4, 65.3, 'kick', 7); a.go(-3.4, 60, 'run', 11.4); a.go(-3.4, 58.3, 'run', 11.4); a.go(-3.4, 61.8, 'jump', 11.4); a.go(1.5, 73.4, 'run', 16.3)
+  w.way = 'both'
+  a.gate(0, 78, 16.3, 17, -1, 'Long roof', true)
+
+  // --- 3, west: up to the crown. Plainly, wall, pad and climb; or spring to the high cable ---
+  const o = a.at(-7, 79), b = w.section(o.x, 16.3, o.z, 90)
+  b.box(2.6, 3.4, -1, 14.5, -8, 6, 'red')
+  b.roof(-6, 6, 13.5, 30, 0)
+  b.pad(-1, 27, 0, 4)
+  b.roof(-6, 6, 33, 52, 4.4)
+  b.roof(-6, 6, 52, 72, 9)
+  b.box(-1.4, 1.4, 51.94, 52.1, 4.4, 8.9, 'red')
+  b.pad(-3.6, -4.4, 0, 2.6)
+  b.zip(-3.6, -3, 5.1, -3.2, 57, 12.3)
+  frame(b, -3.6, -3.4, 0, 5.4); frame(b, -3.2, 57.2, 9, 12.6)
+  w.way = 'main'
+  b.go(0.4, -4); b.go(0.6, -1, 'jump'); b.go(2.2, 5); b.go(2, 12, 'jump'); b.go(-1, 19); b.go(-1, 26.6, 'jump'); b.go(0, 37, 'run', 4.4); b.go(0, 50.6, 'jump', 4.4); b.go(0, 55, 'run', 9)
+  w.way = 'short'
+  b.go(-3.6, -4.6, 'jump'); b.go(-3.2, 58, 'run', 9)
+  w.way = 'both'
+  b.gate(0, 59, 9, 13, -14, 'Crown', true)
+
+  // --- 4: down to the yard roof. Plainly, the glass and round; or dive ---
+  const c = w.section(-70, 25.3, -73, 180)
+  c.box(-4, 4, 0.02, 0.2, -3, -0.1, 'red')
+  c.box(-5, 5, 4.5, 30.5, -46, -5, 'slope', -10)
+  c.roof(-6, 6, 37.5, 55, -12.5)
+  const d = w.section(-64, 12.8, -27, -90)
+  d.box(-3.4, -2.6, -1, 15.5, -8, 6, 'red')
+  d.roof(-6, 6, 14.5, 32, -1)
+  const y4 = w.section(-47, 7, -52, -90)
+  y4.roof(-9, 12.5, -11, 11, 0)
+  w.way = 'main'
+  b.go(0, 62, 'run', 9); c.go(0, -1, 'jump'); c.go(0, 29.6, 'jump', -10); c.go(0, 43, 'run', -12.5); c.go(-2, 46.5, 'run', -12.5)
+  d.go(-0.6, -0.9, 'jump'); d.go(-2.2, 6); d.go(-2, 12.6, 'jump'); d.go(0, 20, 'run', -1); d.go(-2, 22.5, 'run', -1); d.go(-5.4, 22.5, 'jump', -1); y4.go(6, -1.5, 'roll'); y4.go(0, 0)
+  w.way = 'short'
+  b.go(-3, 57, 'run', 9); b.go(-5.6, 54.4, 'jump', 9); y4.go(-3, -6, 'roll'); y4.go(-1, 0)
+  w.way = 'both'
+  b.tip(0, 62, 9, 9, 'dive', 'The glass is the easy way down. There is a roof far below the ledge, if you can roll', 'The glass is the easy way down. There is a roof far below the ledge, if you can roll')
+  y4.gate(0, 0, 0, 16, -14, 'Yard roof', true)
+
+  // --- 5, south past the start. Plainly, over the low roofs; or spring to the last cable ---
+  y4.roof(-7, 7, 16, 34, -1.5)
+  y4.go(0, 10.2, 'jump')
+  const g = w.section(-22, 5.5, -45, 180)
+  g.pad(-5, -3.4, 0, 3)
+  g.zip(-5, -0.5, 5.1, -1, 72, -7.6)
+  g.box(-5.15, -4.85, -1, -0.7, 0, 5.3, 'duct'); frame(g, -1, 72.2, -11.8, -7.3)
+  g.roof(-6, 8, 5, 26, -2.5)
+  g.box(-6, 8, 11, 11.8, -2.5, -1.5, 'red')
+  g.box(-6, 8, 19, 20.4, -1.35, 0.2, 'red'); g.box(-6, -4.4, 18.8, 20.6, -2.5, 0.3); g.box(6.4, 8, 18.8, 20.6, -2.5, 0.3)
+  g.box(3.4, 4.2, 25, 42, -12, 4, 'red')
+  g.roof(-6, 8, 41, 58, -4)
+  g.box(-6, 8, 49, 50.4, -4, -2.9, 'red')
+  g.roof(-8, 10, 63, 98, -11.8)
+  w.way = 'main'
+  y4.go(0, 22, 'run', -1.5); g.go(1, -0.9, 'jump'); g.go(1, 8.8, 'hop', -2.5); g.go(1, 16.6, 'slide', -2.5); g.go(1.4, 25, 'jump', -2.5); g.go(3.1, 32); g.go(2.8, 39.6, 'jump'); g.go(1, 47, 'hop', -4); g.go(1, 57.2, 'jump', -4); g.go(1, 66, 'roll', -11.8)
+  w.way = 'short'
+  y4.go(0, 19, 'run', -1.5); g.go(-4.4, -6); g.go(-5, -3.6, 'jump'); g.go(-1, 74, 'run', -11.8)
+  w.way = 'both'
+  g.gate(1, 84, -11.8, 18, -26, 'Finish')
+  g.go(1, 94, 'run', -11.8)
+  dress(w, 23, 9, 2.6)
   return w
 }
 

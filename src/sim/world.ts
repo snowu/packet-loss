@@ -14,11 +14,13 @@ export interface Solid {
 }
 export interface Zip { a: V3; b: V3; dir: V3; len: number }
 export interface Pad { x: number; y: number; z: number; yaw: number; w: number; d: number }
-export interface Gate { x: number; y: number; z: number; yaw: number; w: number; low: number; name: string }
+export interface Gate { x: number; y: number; z: number; yaw: number; w: number; low: number; name: string; round?: boolean }
 export interface V3 { x: number; y: number; z: number }
 export interface Hit { t: number; nx: number; nz: number; solid: Solid }
 
-export type Do = 'run' | 'jump' | 'hop' | 'slide' | 'roll' | 'turnjump'
+/** `kick`: jump at a wall, climb it, turn, and jump off to whatever is behind. */
+export type Do = 'run' | 'jump' | 'hop' | 'slide' | 'roll' | 'kick'
+export interface Tip { x: number; z: number; y: number; r: number; id: string; keys: string; thumbs: string }
 export interface Node { x: number; y: number; z: number; act: Do }
 
 export class World {
@@ -26,7 +28,11 @@ export class World {
   zips: Zip[] = []
   pads: Pad[] = []
   gates: Gate[] = []
-  route: Node[] = []
+  route: Node[] = [] // the plain way
+  short: Node[] = [] // the way with every shortcut
+  /** which of the two `go` is laying out */
+  way: 'both' | 'main' | 'short' = 'both'
+  tips: Tip[] = []
   start = { x: 0, y: 0, z: 0, yaw: 0 }
 
   add(x: number, y: number, z: number, w: number, d: number, h: number, yaw = 0, look: Look = 'prop', rise = 0) {
@@ -64,13 +70,18 @@ export class World {
         const p = at(r, f)
         w.pads.push({ x: p.x, y: y + up, z: p.z, yaw, w: wide, d: deep })
       },
-      gate(r: number, f: number, up: number, wide: number, low: number, name: string) {
+      gate(r: number, f: number, up: number, wide: number, low: number, name: string, round = false) {
         const p = at(r, f)
-        w.gates.push({ x: p.x, y: y + up, z: p.z, yaw, w: wide, low: y + low, name })
+        w.gates.push({ x: p.x, y: y + up, z: p.z, yaw, w: wide, low: y + low, name, round })
       },
       go(r: number, f: number, act: Do = 'run', up = 0) {
         const p = at(r, f)
-        w.route.push({ x: p.x, y: y + up, z: p.z, act })
+        const n = { x: p.x, y: y + up, z: p.z, act }
+        if (w.way !== 'short') w.route.push(n)
+        if (w.way !== 'main') w.short.push(n)
+      },
+      tip(r: number, f: number, up: number, reach: number, id: string, keys: string, thumbs: string) {
+        w.tips.push({ ...at(r, f), y: y + up, r: reach, id, keys, thumbs })
       },
     }
   }

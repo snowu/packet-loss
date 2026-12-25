@@ -7,7 +7,7 @@ const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swif
   const keys = async () => {
     const p = await b.newPage({ viewport: { width: 480, height: 270 } }); p.on('pageerror', (e) => console.log('ERR', e.message))
     await p.goto(url); await p.waitForTimeout(800)
-    await p.click('[data-go=course]'); await p.keyboard.down('KeyW'); await p.waitForTimeout(2500); console.log('keys: running', await info(p))
+    await p.click('[data-go=one]'); await p.keyboard.down('KeyW'); await p.waitForTimeout(2500); console.log('keys: running', await info(p))
     await p.mouse.move(240, 100); await p.mouse.move(300, 100); await p.waitForTimeout(300); console.log('keys: looked', await info(p))
     await p.keyboard.press('KeyR'); await p.waitForTimeout(200); console.log('keys: restarted', await info(p))
     await p.keyboard.press('KeyP'); await p.waitForTimeout(300); console.log('keys: paused', await info(p))

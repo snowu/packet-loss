@@ -9,7 +9,7 @@ Decided by the owner: movement matters most (smooth, never clunky); Mirror's Edg
 | From the 2D game | In 3D |
 |---|---|
 | Physics, autopilot | **Rebuilt**: `src/sim/player.ts`, `bot.ts` |
-| Trials with ghosts and splits | **Rebuilt** for one course. To do: medals, more courses, the daily |
+| Trials with ghosts and splits | **Rebuilt**: two courses, with medals. To do: more courses, the daily |
 | Synthesized sound and music | **Rebuilt**: `src/audio.ts` |
 | Installable, offline, self-updating | **Rebuilt**, and takes over from old installs |
 | Heist rules: trace, integrity, routes, contracts, deals, unlocks (`legacy/src/sim/`) | **Rules can carry over** almost as they are: they are plain numbers with no drawing. Hazards need 3D shapes |
@@ -21,6 +21,6 @@ Decided by the owner: movement matters most (smooth, never clunky); Mirror's Edg
 ## Order (proposed)
 
 1. Look: glass, contact shade and bounce are in. Next: finishing effects on fast machines, signs, and richer roofs.
-2. More to run: a second course, then medals.
+2. More to run: the towers and medals are in.
 3. Districts.
 4. The heist.

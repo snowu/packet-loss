@@ -38,7 +38,9 @@ export class Run {
     if (g && !this.done) {
       const c = Math.cos(g.yaw), s = Math.sin(g.yaw), f = (o: { x: number; z: number }) => -((o.x - g.x) * s + (o.z - g.z) * c)
       const across = Math.abs((p.pos.x - g.x) * c - (p.pos.z - g.z) * s)
-      if (f(p.prev) < 0 && f(p.pos) >= 0 && across < g.w / 2 + 1 && p.pos.y > g.y - 1 && p.pos.y < g.y + 9) {
+      // where ways meet from different sides, a gate is a patch of roof; elsewhere it is a line
+      const met = g.round ? p.grounded && Math.hypot(p.pos.x - g.x, p.pos.z - g.z) < g.w / 2 : f(p.prev) < 0 && f(p.pos) >= 0 && across < g.w / 2 + 1
+      if (met && p.pos.y > g.y - 1 && p.pos.y < g.y + 9) {
         this.gate++; this.passed = this.gate; this.splits.push(this.time)
         if (this.gate === this.world.gates.length - 1) this.done = true
       }

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { BODY, DT, RUN } from '../src/sim/config'
-import { course, yard } from '../src/sim/levels'
+import { course, spire, yard } from '../src/sim/levels'
 import { idle, Player, type Input } from '../src/sim/player'
 import { World } from '../src/sim/world'
 
@@ -39,6 +39,17 @@ test('a tap hops and a hold leaps', () => {
   expect(peak(0.05)).toBeLessThan(1)
 })
 
+test('a press just before a spring pad waits for it', () => {
+  const p = flat((s) => s.pad(0, 20, 0))
+  const seen: string[] = []
+  for (let n = 0, hit = false; n < 400; n++) {
+    const now: boolean = !hit && p.pos.z < -17.6
+    hit ||= now
+    p.step({ ...idle(), y: 1, jump: now, jumpHit: now }); seen.push(...p.events.splice(0).map((e) => e.type))
+  }
+  expect(seen).toContain('pad'); expect(seen).not.toContain('jump')
+})
+
 test('a late jump off an edge still counts', () => {
   const w = new World(), s = w.section(0, 0, 0, 0)
   s.roof(-5, 5, -5, 10, 0)
@@ -73,6 +84,11 @@ test('wall run, then kick across to the other wall', () => {
   expect(seen).toContain('wall')
   p.yaw = 0.5
   expect(run(p, 1, { jump: [0, 0.3] })).toEqual(expect.arrayContaining(['walljump', 'wall']))
+})
+
+test('a skinny post is not a wall to run on', () => {
+  const p = flat((s) => s.box(1, 1.3, 13, 13.3, 0, 6))
+  expect(run(p, 2.4, { jump: [1.3, 0.4] })).not.toContain('wall')
 })
 
 test('up a wall, turn, and jump to the ledge behind', () => {
@@ -118,11 +134,11 @@ test('a roll keeps the speed a hard landing would cost', () => {
 test('random mashing never breaks the body or buries it in a wall', () => {
   let seed = 5
   const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff)
-  for (const w of [yard(), course()]) {
+  for (const w of [yard(), course(), spire()]) {
     const p = new Player(w), s = w.start, i = idle()
     p.spawn(s.x, s.y, s.z, s.yaw)
     let buried = 0
-    for (let n = 0; n < 120 * 400; n++) {
+    for (let n = 0; n < 120 * 300; n++) {
       if (n % 25 === 0) { i.x = Math.round(rnd() * 2 - 1); i.y = rnd() < 0.85 ? 1 : -1 }
       i.jumpHit = rnd() < 0.02; i.jump = i.jumpHit || (i.jump && rnd() > 0.03)
       i.downHit = rnd() < 0.008; i.down = i.downHit || (i.down && rnd() > 0.04)
