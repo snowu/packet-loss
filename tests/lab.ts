@@ -2,6 +2,7 @@
 import { AIR, BODY, DT, GRAB, LAND, RUN, SLIDE, VAULT, WALL } from '../src/sim/config'
 import { Bot } from '../src/sim/bot'
 import { course, spire, stack } from '../src/sim/levels'
+import { needle } from '../src/sim/needle'
 import { idle, Player, type Ev, type Input } from '../src/sim/player'
 import { World } from '../src/sim/world'
 
@@ -116,7 +117,7 @@ export function presses(w: World, way: World['route']) {
   for (let t = 0, i = 0; t < 120 && bot.n < way.length; t += DT, i++) {
     if (i % 6 === 0) { back.push({ p: copy(p), b: copy(bot), n: bot.n }); if (back.length > 14) back.shift() }
     const n = bot.n; p.step(bot.step(p)); p.events.length = 0
-    if (bot.n === n || !/jump|hop|slide|kick|turn/.test(way[n].act)) continue
+    if (bot.n === n || !/jump|hop|slide|kick|turn|let/.test(way[n].act)) continue
     const from = back.find((q) => q.n === n && true) ?? back[back.length - 1]
     const ok = (by: number) => {
       const q = copy(from.p), b = copy(from.b); let low = Infinity
@@ -162,8 +163,8 @@ export function limits() {
   for (const k of Object.keys(STATES)) row(k, then(k, 'jump'), then(k, 'down'), then(k, 'turn'))
   out.push('', '## The courses, press by press', '', 'How much room each press on the way leaves, sooner and later added up, with everything else done well. Counted up to half a second. These are the tightest.', '')
   row('Course', 'Presses', 'Under 0.1 s', 'Under 0.2 s', 'The five tightest'); row('---', '---', '---', '---', '---')
-  const NICE: Record<string, string> = { hop: 'vault', slide: 'slide', jump: 'jump', kick: 'climb and kick', turn: 'turn and kick' }
-  for (const [name, make, way] of [['Rooftops', course, 'route'], ['The towers', spire, 'route'], ['The towers, short ways', spire, 'short'], ['The stack', stack, 'route']] as const) {
+  const NICE: Record<string, string> = { hop: 'vault', slide: 'slide', jump: 'jump', kick: 'climb and kick', turn: 'turn and kick', let: 'let go' }
+  for (const [name, make, way] of [['Rooftops', course, 'route'], ['The towers', spire, 'route'], ['The towers, short ways', spire, 'short'], ['The stack', stack, 'route'], ['The needle', needle, 'route']] as const) {
     const w = make(), all = presses(w, w[way]).map((q) => ({ ...q, all: q.soon + q.late })).sort((a, b) => a.all - b.all)
     const near = (n: number) => { const o = w[way][n]; let g = w.gates[0], d = Infinity; for (const q of w.gates) { const e = Math.hypot(q.x - o.x, q.z - o.z) + Math.abs(q.y - o.y); if (e < d) { d = e; g = q } } return g.name }
     row(name, all.length, all.filter((q) => q.all < 0.1).length, all.filter((q) => q.all < 0.2).length, all.slice(0, 5).map((q) => `${NICE[q.act]} near ${near(q.n)} ${s2(q.all)}`).join('; '))

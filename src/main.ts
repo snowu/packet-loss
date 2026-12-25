@@ -10,6 +10,7 @@ import { district, PACKETS } from './sim/district'
 import { Heist, TERMS } from './sim/heist'
 import { buy, has, next, UPGRADES, type Owned } from './sim/kit'
 import { course, spire, stack, yard } from './sim/levels'
+import { needle } from './sim/needle'
 import { medal, MEDALS } from './sim/medals'
 import { offline } from './offline'
 import type { Input } from './sim/player'
@@ -36,6 +37,7 @@ const COURSES = [
   { id: 'one', name: 'Rooftops', make: course, mood: 'storm' },
   { id: 'two', name: 'The towers', make: spire, mood: 'dusk' },
   { id: 'three', name: 'The stack', make: stack, mood: 'acid' },
+  { id: 'four', name: 'The needle', make: needle, mood: 'dark' }, // for experts: quick to throw you off, and quick to put you back
 ]
 const save: Save = { records: {}, sens: 1, fov: 76, motion: 1, volume: 0.8, invert: false, music: true, flashes: !matchMedia('(prefers-reduced-motion: reduce)').matches, guide: matchMedia('(pointer: coarse)').matches, hints: {}, found: [], far: 0, runs: 0, heist: 0, pay: -1, kit: {}, cleared: -1, nights: [] }
 try {
@@ -123,7 +125,7 @@ const creds = (n: number) => `¢${n.toLocaleString('en')}`
 const metres = (n: number) => `${Math.floor(n).toLocaleString('en')} m`
 const entry = (c: { id: string; name: string }) => {
   const b = save.records[slot(c.id)]?.best ?? 0, m = medal(c.id, b).name
-  return `<button type="button" data-go="${c.id}">${c.name} <small>${b ? `${time(b)}${m ? `, ${m.toLowerCase()}` : ''}` : `Gold ${time(MEDALS[c.id][0])}`}</small></button>`
+  return `<button type="button" data-go="${c.id}">${c.name} <small>${b ? `${time(b)}${m ? `, ${m.toLowerCase()}` : ''}` : `${c.id === 'four' ? 'Expert, gold' : 'Gold'} ${time(MEDALS[c.id][0])}`}</small></button>`
 }
 
 /** The way into the shop, and what there is to spend. */
@@ -160,7 +162,7 @@ function show(s: State) {
   if (s === 'title') card.innerHTML = `<section><h1>Packet Loss</h1><p>You carry what the network can’t. Run the roofs, follow the red, and don’t slow down.</p>
     <div class="go">${COURSES.map(entry).join('')}<button type="button" data-go="heist">Heist <small>${save.heist ? `Best ${creds(save.heist)}` : 'Deliver, with drones on your tail'}</small></button>${till()}<button type="button" data-go="far">Endless <small>${save.far ? `Best ${metres(save.far)}` : 'Outrun the swarm'}</small></button><button type="button" data-go="free">Free run <small>${save.found.length ? `${save.found.length} of ${PACKETS} packets` : 'Packets and drones'}</small></button>
     <div class="pair"><button type="button" data-go="yard">Practice yard</button><button type="button" data-go="hunt">Shake the drone</button></div></div>${controls()}${settings()}</section>`
-  if (s === 'pause') card.innerHTML = `<section><h2>Paused</h2><div class="go"><button type="button" data-go="on">Carry on</button><button type="button" data-go="again">Restart</button><button type="button" data-go="title">Menu</button></div>${controls()}${settings()}</section>`
+  if (s === 'pause') card.innerHTML = `<section><h2>Paused</h2><div class="go"><button type="button" data-go="on">Carry on</button>${run.timed && run.gate ? '<button type="button" data-go="gate">Last checkpoint</button>' : ''}<button type="button" data-go="again">Restart</button><button type="button" data-go="title">Menu</button></div>${controls()}${settings()}</section>`
 }
 
 card.addEventListener('click', (e) => {
@@ -187,6 +189,7 @@ card.addEventListener('click', (e) => {
   }
   if (go === 'again') begin(false)
   if (go === 'fresh') { save.found = []; keep(); built = ''; begin(false) }
+  if (go === 'gate') { input.onBack(); show('play') }
   if (go === 'on') show('play')
   input.lock()
 })
@@ -361,7 +364,7 @@ function frame(now: number) {
       if (run instanceof Chase) {
         if (run.over && !falling) { falling = run.over === 'swarm' ? 0.9 : 0.6; if (run.over === 'swarm') sound.caught() }
         if (!run.over && !beaten && save.far && run.dist > save.far) { beaten = true; sound.gate(false); tell('Further than ever') }
-      } else if (run.fell && !falling) falling = 0.28
+      } else if (run.fell && !falling) falling = place === 'four' ? 0.13 : 0.28
       if (run.caught && !falling) { falling = 0.5; sound.caught(); tell(run instanceof Heist ? run.chances <= 1 ? 'Caught again' : `Caught${run.cargo ? '. Package lost' : ''}. ${run.chances > 2 ? 'Twice more' : 'Once more'} and it’s over` : run.bag.length ? `Caught. ${count(run.bag.length)} lost` : run.world.homes.length ? 'Caught' : 'Caught. Back to the start') }
       if (run instanceof Heist) { if (heist(run)) break }
       else if (run.took !== null) { packets?.took(run.took); sound.pick(); say('packet', 'Take packets to a red ring to deliver them') }
@@ -372,10 +375,10 @@ function frame(now: number) {
       }
     }
     if (falling) { // white out, then back at the last gate
-      falling -= dt; fade = Math.min(1, fade + dt * (run instanceof Chase ? 1.8 : 5))
+      falling -= dt; fade = Math.min(1, fade + dt * (run instanceof Chase ? 1.8 : place === 'four' ? 9 : 5))
       if (falling <= 0 && run instanceof Chase) { falling = 0; ended(run) }
       else if (falling <= 0) { falling = 0; run.respawn(); if (run instanceof Heist && run.over) robbed(run); left = 0; fade = 1; bot?.resume(p.pos.x, p.pos.z) }
-    } else fade = Math.max(0, fade - dt * 3.2)
+    } else fade = Math.max(0, fade - dt * (place === 'four' ? 5 : 3.2))
     if (bot && run.done && run.player.speed < 0.5) begin(true)
   }
   if (run instanceof Chase && live) { if (run.tend()) guide.more(); stage.follow(run.dist); stage.build(touch ? 2 : 1.5) }
