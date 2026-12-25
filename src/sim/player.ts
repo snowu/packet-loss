@@ -1,4 +1,5 @@
 // The runner. Pure rules: no three.js, no DOM, one fixed step at a time.
+import { PLAIN } from './kit'
 import { AIR, BODY, CLIMB, DT, GRAB, LAND, PAD, RUN, SLIDE, VAULT, WALL, ZIP } from './config'
 import type { Hit, Pad, Solid, V3, World, Zip } from './world'
 
@@ -71,6 +72,9 @@ export class Player {
   private zipLock = 0
   private zipOff: V3 = { x: 0, y: 0, z: 0 }
 
+  /** what they wear: see kit.ts */
+  kit = PLAIN
+
   constructor(public world: World) {}
 
   get speed() { return Math.hypot(this.vel.x, this.vel.z) }
@@ -78,8 +82,8 @@ export class Player {
   get grounded() { return this.mode === 'ground' || this.mode === 'slide' }
 
   spawn(x: number, y: number, z: number, yaw: number, speed = 0) {
-    const w = this.world
-    Object.assign(this, new Player(w))
+    const w = this.world, k = this.kit
+    Object.assign(this, new Player(w)); this.kit = k
     this.pos = { x, y, z }; this.prev = { x, y, z }
     this.yaw = yaw
     this.vel = { x: -Math.sin(yaw) * speed, y: 0, z: -Math.cos(yaw) * speed }
@@ -349,7 +353,7 @@ export class Player {
     if (this.slope > 0.2) { // a downhill landing is a soft one
       this.say('land', fall)
       this.startSlide()
-    } else if (fall > LAND.hard) {
+    } else if (fall > this.kit.hard) {
       if (this.downBuf > 0) {
         this.downBuf = 0
         this.rollT = LAND.roll
@@ -499,7 +503,7 @@ export class Player {
       if (this.swing(b.x, b.z, this.speed / b.r) < 0.03) this.bend = null
     }
     const s = this.speed, tx = v.x / s, tz = v.z / s
-    v.y -= WALL.gravity * DT
+    v.y -= WALL.gravity * this.kit.sink * DT
     if (s < WALL.speed) this.setSpeed(Math.min(WALL.speed, s + 2.5 * DT))
     this.stride += s * DT
     const h = this.world.cast(p.x, p.z, -w.nx, -w.nz, BODY.radius + 0.9, p.y + 0.3)[0]
@@ -512,7 +516,7 @@ export class Player {
     const wish = this.wish(i)
     if (!this.bend && wish.m && i.y > 0.2 && !i.downHit && this.round(wish, !lost)) return
     const away = wish.m === 0 || i.y < 0.2 || (wish.x * w.nx + wish.z * w.nz > 0.8 && !this.turning && this.t > 0.2 && Math.abs(i.x) > 0.5)
-    if (lost || away || i.downHit || this.t > WALL.time) {
+    if (lost || away || i.downHit || this.t > this.kit.wall) {
       this.wallCoyote = i.downHit ? 0 : WALL.coyote
       this.lockT = WALL.lock
       this.jumped = false
@@ -561,7 +565,7 @@ export class Player {
     this.lockId = hit.solid.id
     v.y = Math.max(v.y, WALL.lift2)
     if (this.mode !== 'wall') this.to('wall')
-    this.t = Math.min(this.t, WALL.time - WALL.again)
+    this.t = Math.min(this.t, this.kit.wall - WALL.again)
     this.say('wall')
     return true
   }

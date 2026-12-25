@@ -8,6 +8,7 @@ import { DT, HEIST } from './sim/config'
 import { Chase } from './sim/endless'
 import { district, PACKETS } from './sim/district'
 import { Heist, TERMS } from './sim/heist'
+import { buy, has, next, UPGRADES, type Owned } from './sim/kit'
 import { course, spire, stack, yard } from './sim/levels'
 import { medal, MEDALS } from './sim/medals'
 import { offline } from './offline'
@@ -30,18 +31,18 @@ const time = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStar
 // ---- what is remembered between visits ----
 const KEY = 'no-carrier' // the prototype's name; kept so times set on it still load
 interface Best { best: number; splits: number[]; ghost: number[] }
-interface Save { records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; flashes: boolean; guide: boolean; hints: Record<string, number>; found: number[]; far: number; runs: number; heist: number }
+interface Save { records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; flashes: boolean; guide: boolean; hints: Record<string, number>; found: number[]; far: number; runs: number; heist: number; pay: number; kit: Owned }
 const COURSES = [
   { id: 'one', name: 'Rooftops', make: course, mood: 'storm' },
   { id: 'two', name: 'The towers', make: spire, mood: 'dusk' },
   { id: 'three', name: 'The stack', make: stack, mood: 'acid' },
 ]
-const save: Save = { records: {}, sens: 1, fov: 76, motion: 1, volume: 0.8, invert: false, music: true, flashes: !matchMedia('(prefers-reduced-motion: reduce)').matches, guide: matchMedia('(pointer: coarse)').matches, hints: {}, found: [], far: 0, runs: 0, heist: 0 }
+const save: Save = { records: {}, sens: 1, fov: 76, motion: 1, volume: 0.8, invert: false, music: true, flashes: !matchMedia('(prefers-reduced-motion: reduce)').matches, guide: matchMedia('(pointer: coarse)').matches, hints: {}, found: [], far: 0, runs: 0, heist: 0, pay: -1, kit: {} }
 try {
   const { best: _b, splits: _s, ghost: _g, course: _, ...rest } = JSON.parse(localStorage.getItem(KEY) ?? '{}')
   Object.assign(save, rest)
-
 } catch { /* private window */ }
+if (save.pay < 0) save.pay = save.heist // pay from before there was anything to buy: the best night's
 const none: Best = { best: 0, splits: [], ghost: [] }
 /** Where a course's times are kept. The number goes up when the courses change, so old times and ghosts retire. */
 const slot = (id: string) => `${id}-2`
@@ -124,6 +125,18 @@ const entry = (c: { id: string; name: string }) => {
   return `<button type="button" data-go="${c.id}">${c.name} <small>${b ? `${time(b)}${m ? `, ${m.toLowerCase()}` : ''}` : `Gold ${time(MEDALS[c.id][0])}`}</small></button>`
 }
 
+/** The way into the shop, and what there is to spend. */
+const till = () => `<button type="button" data-go="shop">Upgrades <small>${UPGRADES.every((u) => !next(save.kit, u)) ? 'All yours' : `${creds(save.pay)} to spend`}</small></button>`
+let back = '' // the card the shop was opened from
+function shop(focus = '') {
+  card.innerHTML = `<section><h2>Upgrades</h2><p>You have <b>${creds(save.pay)}</b>. You wear what you buy on every heist, but not on the timed courses, Endless or Free run.</p>
+    <div class="shop">${UPGRADES.map((u) => {
+      const n = has(save.kit, u), l = next(save.kit, u), short = l ? l.price - save.pay : 0
+      return `<button type="button" data-buy="${u.id}" ${!l || short > 0 ? 'aria-disabled="true"' : ''}><b>${u.name}${u.levels.length > 1 ? `<i aria-label="level ${n} of ${u.levels.length}">${u.levels.map((_, i) => `<u class="${i < n ? 'on' : ''}"></u>`).join('')}</i>` : ''}</b><span>${l ? creds(l.price) : 'Yours'}</span><small>${(l ?? u.levels[n - 1]).what}</small>${short > 0 ? `<small>${creds(short)} short</small>` : ''}</button>`
+    }).join('')}</div><div class="go"><button type="button" data-go="heist">Start a heist</button><button type="button" data-go="back">Back</button></div></section>`
+  if (focus) card.querySelector<HTMLElement>(`[data-buy=${focus}]`)?.focus()
+}
+
 function show(s: State) {
   state = s
   input.playing = s === 'play'
@@ -137,15 +150,25 @@ function show(s: State) {
   if (s !== 'play') { input.unlock(); hint.classList.remove('on') }
   if (s === 'play') card.innerHTML = ''
   if (s === 'title') card.innerHTML = `<section><h1>Packet Loss</h1><p>You carry what the network can’t. Run the roofs, follow the red, and don’t slow down.</p>
-    <div class="go">${COURSES.map(entry).join('')}<button type="button" data-go="heist">Heist <small>${save.heist ? `Best ${creds(save.heist)}` : 'Deliver, with drones on your tail'}</small></button><button type="button" data-go="far">Endless <small>${save.far ? `Best ${metres(save.far)}` : 'Outrun the swarm'}</small></button><button type="button" data-go="free">Free run <small>${save.found.length ? `${save.found.length} of ${PACKETS} packets` : 'Packets and drones'}</small></button>
+    <div class="go">${COURSES.map(entry).join('')}<button type="button" data-go="heist">Heist <small>${save.heist ? `Best ${creds(save.heist)}` : 'Deliver, with drones on your tail'}</small></button>${till()}<button type="button" data-go="far">Endless <small>${save.far ? `Best ${metres(save.far)}` : 'Outrun the swarm'}</small></button><button type="button" data-go="free">Free run <small>${save.found.length ? `${save.found.length} of ${PACKETS} packets` : 'Packets and drones'}</small></button>
     <div class="pair"><button type="button" data-go="yard">Practice yard</button><button type="button" data-go="hunt">Shake the drone</button></div></div>${controls()}${settings()}</section>`
   if (s === 'pause') card.innerHTML = `<section><h2>Paused</h2><div class="go"><button type="button" data-go="on">Carry on</button><button type="button" data-go="again">Restart</button><button type="button" data-go="title">Menu</button></div>${controls()}${settings()}</section>`
 }
 
 card.addEventListener('click', (e) => {
+  const item = (e.target as HTMLElement).closest<HTMLElement>('[data-buy]')?.dataset.buy
+  if (item) {
+    const b = buy(save.pay, save.kit, item)
+    if (!b) return
+    const y = card.firstElementChild!.scrollTop
+    save.pay = b.money; save.kit = b.owned; keep(); sound.start(); sound.paid(); shop(item)
+    card.firstElementChild!.scrollTop = y; return
+  }
   const go = (e.target as HTMLElement).closest<HTMLElement>('[data-go]')?.dataset.go
   if (!go) return
   sound.start()
+  if (go === 'shop') { back = card.innerHTML; shop(); return }
+  if (go === 'back') { if (state === 'title') show('title'); else { card.innerHTML = back; const s = card.querySelector('[data-go=shop] small'); if (s) s.textContent = `${creds(save.pay)} to spend` } return }
   if (go === 'title') { if (!COURSES.some((c) => c.id === place)) place = 'one'; begin(true); return }
   if (go === 'yard' || go === 'hunt' || go === 'free' || go === 'far' || go === 'heist' || COURSES.some((c) => c.id === go)) {
     if (go === 'free' && save.found.length >= PACKETS) { save.found = []; keep(); if (built === 'free') built = '' } // all home: hide them again
@@ -166,7 +189,7 @@ function begin(demo: boolean) {
   const c = COURSES.find((o) => o.id === place)
   if (place === 'far') { // never the same twice, and a different night each time
     run = new Chase((Math.random() * 0x7fffffff) | 0); build(['storm', 'dusk', 'dark', 'acid'][save.runs++ % 4]); built = place; said.clear(); beaten = false; keep()
-  } else if (built !== place) { run = place === 'heist' ? new Heist() : place === 'free' ? new Run(district(), false, new Set(save.found)) : new Run(c ? c.make() : yard(place === 'hunt'), !!c); build(c ? c.mood : place === 'free' ? 'dark' : place === 'heist' ? 'storm' : 'acid'); built = place; said.clear() } else run.restart()
+  } else if (built !== place) { run = place === 'heist' ? new Heist(Math.random, save.kit) : place === 'free' ? new Run(district(), false, new Set(save.found)) : new Run(c ? c.make() : yard(place === 'hunt'), !!c); build(c ? c.mood : place === 'free' ? 'dark' : place === 'heist' ? 'storm' : 'acid'); built = place; said.clear() } else if (run instanceof Heist) run.wear(save.kit); else run.restart()
   if (place === 'heist') said.clear()
   bot = demo ? new Bot(run.world) : null; guide = new Guide(run.world)
   trail = []; left = 0; falling = 0; fade = 1; splitT = 0
@@ -201,9 +224,9 @@ function robbed(r: Heist) {
   const old = save.heist, best = r.cash > old
   if (best) { save.heist = r.cash; keep(); sound.gate(true) }
   show('over')
-  card.innerHTML = `<section><h2>${creds(r.cash)}</h2><p>${r.over === 'done' ? 'All six delivered. You’re clear.' : 'They caught you twice. You keep what you were paid.'} ${best ? (old ? `New best, by ${creds(r.cash - old)}.` : 'Your first night’s pay. Now beat it.') : `Your best is ${creds(old)}.`}</p>
+  card.innerHTML = `<section><h2>${creds(r.cash)}</h2><p>${r.over === 'done' ? 'All six delivered. You’re clear.' : `They caught you ${r.strikes === 2 ? 'twice' : 'three times'}. You keep what you were paid.`} ${best ? (old ? `New best, by ${creds(r.cash - old)}.` : 'Your first night’s pay. Now beat it.') : `Your best is ${creds(old)}.`}</p>
     <table><tr><td>Delivered</td><td>${r.jobs} of ${HEIST.length}</td></tr><tr><td>Contracts kept</td><td>${r.kept}</td></tr><tr><td>Drones lost</td><td>${r.escapes}</td></tr><tr><td>Falls</td><td>${r.falls - r.strikes}</td></tr><tr><td>Out for</td><td>${time(r.time)}</td></tr></table>
-    <div class="go"><button type="button" data-go="again">Another night</button><button type="button" data-go="title">Menu</button></div></section>`
+    <div class="go"><button type="button" data-go="again">Another night</button>${till()}<button type="button" data-go="title">Menu</button></div></section>`
 }
 
 /** What the heist says as it goes. True once it is over. */
@@ -211,7 +234,7 @@ function heist(r: Heist) {
   const c = r.cargo
   if (r.took !== null) { packets?.took(r.took); sound.pick(); tell(`To the red ring. Extra pay: ${TERMS[c!.terms].toLowerCase()}`) }
   if (r.pinged) { sound.ping(); if (r.took === null) say('ping', 'That beep is the package giving you away. Keep moving') }
-  if (r.paid) { const p = r.paid; sound.paid(); tell(`${creds(p.total)} paid${p.fast ? `, ${creds(p.fast)} for speed` : ''}${p.bonus ? `, ${creds(p.bonus)} for the contract` : ''}`) }
+  if (r.paid) { const p = r.paid; save.pay += p.total; keep(); sound.paid(); tell(`${creds(p.total)} paid${p.fast ? `, ${creds(p.fast)} for speed` : ''}${p.bonus ? `, ${creds(p.bonus)} for the contract` : ''}`) }
   if (r.over === 'done') { robbed(r); return true }
   return false
 }
@@ -235,7 +258,7 @@ function goals(r: Heist) {
   })
   if (state !== 'play') return
   $('#clock').hidden = !c
-  const t = `<b>${creds(r.cash)}</b> · job ${Math.min(HEIST.length, r.jobs + 1)} of ${HEIST.length}${r.strikes ? ' · last chance' : ''}${c ? `<small class="${c.kept ? 'kept' : c.terms === 'shake' ? '' : 'lost'}">${TERMS[c.terms]}</small>` : ''}`
+  const t = `<b>${creds(r.cash)}</b> · job ${Math.min(HEIST.length, r.jobs + 1)} of ${HEIST.length}${r.strikes ? r.chances > 1 ? ` · ${r.chances} chances left` : ' · last chance' : ''}${c ? `<small class="${c.kept ? 'kept' : c.terms === 'shake' ? '' : 'lost'}">${TERMS[c.terms]}</small>` : ''}`
   if (t !== bagged) { bagged = t; $('#bag').innerHTML = t }
 }
 
@@ -324,7 +347,7 @@ function frame(now: number) {
         if (run.over && !falling) { falling = run.over === 'swarm' ? 0.9 : 0.6; if (run.over === 'swarm') sound.caught() }
         if (!run.over && !beaten && save.far && run.dist > save.far) { beaten = true; sound.gate(false); tell('Further than ever') }
       } else if (run.fell && !falling) falling = 0.28
-      if (run.caught && !falling) { falling = 0.5; sound.caught(); tell(run instanceof Heist ? run.strikes ? 'Caught again' : `Caught${run.cargo ? '. Package lost' : ''}. Once more and it’s over` : run.bag.length ? `Caught. ${count(run.bag.length)} lost` : run.world.homes.length ? 'Caught' : 'Caught. Back to the start') }
+      if (run.caught && !falling) { falling = 0.5; sound.caught(); tell(run instanceof Heist ? run.chances <= 1 ? 'Caught again' : `Caught${run.cargo ? '. Package lost' : ''}. ${run.chances > 2 ? 'Twice more' : 'Once more'} and it’s over` : run.bag.length ? `Caught. ${count(run.bag.length)} lost` : run.world.homes.length ? 'Caught' : 'Caught. Back to the start') }
       if (run instanceof Heist) { if (heist(run)) break }
       else if (run.took !== null) { packets?.took(run.took); sound.pick(); say('packet', 'Take packets to a red ring to deliver them') }
       if (run.gave && !(run instanceof Heist)) { deliver(run.gave); if (state !== 'play') break }
