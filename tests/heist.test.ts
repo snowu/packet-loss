@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import { Bot } from '../src/sim/bot'
 import { DT, HEIST } from '../src/sim/config'
 import { Heist } from '../src/sim/heist'
+import { UPGRADES, type Owned } from '../src/sim/kit'
 import { idle } from '../src/sim/player'
 import type { Node, V3 } from '../src/sim/world'
 
@@ -67,8 +68,8 @@ class Courier {
   }
 }
 
-function night(seed: number, hard: boolean, blind = false) {
-  const run = new Heist(dice(seed)), c = new Courier(run, hard), log = { jobs: [] as number[], left: [] as number[], falls: 0, spots: 0, lost: 0, caught: 0, pings: 0, time: 0, cash: 0, over: '', bad: '' }
+function night(seed: number, hard: boolean, blind = false, owned: Owned = {}) {
+  const run = new Heist(dice(seed), owned), c = new Courier(run, hard), log = { jobs: [] as number[], left: [] as number[], falls: 0, spots: 0, lost: 0, caught: 0, pings: 0, time: 0, cash: 0, over: '', bad: '' }
   let since = 0, par = 0, left = 0
   for (; log.time < 900 && !run.over; log.time += DT) {
     if (blind) { run.trace = 0; for (const d of run.drones) d.dazzle() }
@@ -122,3 +123,10 @@ test('more drones come as the night goes on, never close by', () => {
   }
   expect([run.over, run.jobs, seen]).toEqual(['done', 6, [2, 3, 3, 4, 4, 4]])
 })
+
+test('with every upgrade the same runners get away far more often, and no way across stops working', () => {
+  const all = Object.fromEntries(UPGRADES.map((u) => [u.id, u.levels.length])) as Owned
+  const nights = [false, true].flatMap((h) => seeds.slice(0, 5).map((s) => night(s, h, false, all)))
+  expect(nights.filter((n) => n.over === 'caught').length).toBeLessThan(3)
+  for (const n of nights) if (n.falls > 2 || !n.over) throw new Error(JSON.stringify(n))
+}, 60000)

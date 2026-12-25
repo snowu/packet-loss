@@ -18,6 +18,8 @@ export class Drone {
   /** the runner is in the light, this step */
   lit = false
   events: ('spot' | 'chase' | 'lost')[] = []
+  /** how long it goes on looking, as a share of the usual */
+  patience = 1
   private leg = 1
   private at = 1 // the stop it has just reached, once it is choosing the next
   private clock = 0
@@ -89,7 +91,7 @@ export class Drone {
       if (this.mind === 'search') {
         const r = Math.min(6, this.t * 3); look.x += Math.cos(this.t * 3.4) * r; look.z += Math.sin(this.t * 3.4) * r
         if (this.lit) this.be('chase')
-        else if (this.unseen > D.giveUp) this.quit()
+        else if (this.unseen > D.giveUp * this.patience) this.quit()
       }
     }
     this.fly(to, top)

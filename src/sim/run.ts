@@ -21,6 +21,7 @@ export class Run {
   trace = 0 // how nearly they have you
   caught = false
   escapes = 0
+  protected seen = 1 // how fast the trace fills, as a share of the usual
   /** packets by number: on you, and safely handed in */
   bag: number[] = []
   home = 0 // the last drop-off visited
@@ -107,7 +108,7 @@ export class Run {
     }
     // the faster you go, the worse the picture they get
     const quick = Math.max(0, Math.min(1, Math.hypot(this.player.speed, this.player.vel.y * 0.5) / RUN.top))
-    this.trace = Math.max(0, Math.min(1, this.trace + (lit ? TRACE.still + (TRACE.sprint - TRACE.still) * quick : after ? -TRACE.drain : -TRACE.calm) * DT))
+    this.trace = Math.max(0, Math.min(1, this.trace + (lit ? (TRACE.still + (TRACE.sprint - TRACE.still) * quick) * this.seen : after ? -TRACE.drain : -TRACE.calm) * DT))
     if (this.trace >= 1) this.caught = true
   }
 

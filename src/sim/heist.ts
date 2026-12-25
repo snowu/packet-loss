@@ -3,6 +3,7 @@
 import { DT, HEIST as H, PACKET } from './config'
 import { district } from './district'
 import { Drone } from './drone'
+import { kit, type Owned } from './kit'
 import { Run } from './run'
 import type { Input } from './player'
 
@@ -26,7 +27,11 @@ export class Heist extends Run {
   private next = 0
   private rnd: () => number
 
-  constructor(rnd: () => number = Math.random) { super(district(true), false); this.rnd = rnd; this.begin() }
+  constructor(rnd: () => number = Math.random, owned: Owned = {}) { super(district(true), false); this.rnd = rnd; this.wear(owned) }
+  /** Put on what you own, and start the night over. */
+  wear(owned: Owned) { this.player.kit = kit(owned); this.seen = this.player.kit.seen; this.restart() }
+  /** How many more times they can catch you before it is over. */
+  get chances() { return this.player.kit.strikes - this.strikes }
   restart() { super.restart(); if (this.offers) this.begin() } // the first call comes before there is anything to set
   private begin() {
     this.over = ''; this.jobs = this.cash = this.strikes = this.kept = 0
@@ -67,7 +72,7 @@ export class Heist extends Run {
   /** The package calls out, and whichever drones are nearest and idle come to where it was. */
   private ping() {
     const p = this.player.pos, away = (d: { pos: { x: number; z: number } }) => Math.hypot(d.pos.x - p.x, d.pos.z - p.z)
-    this.pinged = true; this.next = Math.max(H.pingLeast, H.ping - H.pingRise * this.jobs)
+    this.pinged = true; this.next = Math.max(H.pingLeast, H.ping - H.pingRise * this.jobs) + this.player.kit.ping
     this.drones.filter((d) => d.mind === 'patrol').sort((a, b) => away(a) - away(b)).slice(0, this.jobs >= 3 ? 2 : 1).forEach((d) => d.call(p))
   }
 
@@ -102,7 +107,7 @@ export class Heist extends Run {
   /** Starting its round wherever that is farthest from you, so none appears overhead. */
   protected fresh(i: number) {
     const p = this.player.pos, r = this.world.patrols[i], far = r.map((o) => Math.hypot(o.x - p.x, o.z - p.z)), k = far.indexOf(Math.max(...far))
-    return new Drone(this.world, [...r.slice(k), ...r.slice(0, k)])
+    const d = new Drone(this.world, [...r.slice(k), ...r.slice(0, k)]); d.patience = this.player.kit.shake; return d
   }
 
   protected hunt() {
@@ -113,7 +118,7 @@ export class Heist extends Run {
   respawn() {
     if (this.caught) {
       this.strikes++; this.cargo = null
-      if (this.strikes >= H.strikes) { this.over = 'caught'; this.falls++; return }
+      if (this.chances <= 0) { this.over = 'caught'; this.falls++; return }
       const lost = this.escapes; super.respawn(); this.escapes = lost; this.deal(); return
     }
     super.respawn()

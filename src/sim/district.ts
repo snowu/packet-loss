@@ -94,11 +94,11 @@ export function district(late = false): World & { roofs: Record<string, Roof> } 
   // round a corner over the avenue, on either side of town
   s.box(-41.9, -41.1, 66.5, 79, -7, 8, 'red'); s.box(-41.1, -31, 78.2, 79, -7, 8, 'red')
   tip(-44, 60, 0, 'corner', ...round)
-  link('a3 b4', node(-43.2, 55, 0), node(-43, 67, 0, 'jump'), node(-42, 72, 1), node(-42.1, 78.4, 1), node(-39.9, 79.4, 1), node(-34.5, 79.4, 1, 'jump'), node(-29, 87, 4), node(-28, 92, 4))
+  link('a3 b4', node(-45, 55, 0), node(-43, 67, 0, 'jump'), node(-42, 72, 1), node(-42.1, 78.4, 1), node(-39.9, 79.4, 1), node(-34.5, 79.4, 1, 'jump'), node(-29, 87, 4), node(-28, 92, 4))
   s.box(39.7, 40.5, 73.8, 86, -7, 8, 'red'); s.box(33, 39.7, 73.8, 74.6, -7, 8, 'red')
   s.box(26, 32, 70.4, 76, -1, 4, 'wall'); s.box(31.94, 32.1, 70.9, 75.6, 0.4, 3.9, 'red') // a balcony square to you, to catch if you come in low
   tip(42, 92, 0, 'corner', ...round)
-  link('e4 d3', node(41.8, 98, 0), node(41.6, 85, 0, 'jump'), node(40.6, 80, 1), node(40.7, 74.4, 1), node(38.5, 73.4, 1), node(35.4, 73.4, 1, 'jump'), node(30, 73, 4), node(28, 66, 4), node(28, 62, 4))
+  link('e4 d3', node(44, 98, 0), node(41.6, 85, 0, 'jump'), node(40.6, 80, 1), node(40.7, 74.4, 1), node(38.5, 73.4, 1), node(35.4, 73.4, 1, 'jump'), node(30, 73, 4), node(28, 66, 4), node(28, 62, 4))
   // along a hoarding from the middle, then turn and kick over to the east
   s.box(6.6, 7.4, 65, 82, -7, 11.8, 'red'); s.box(16, 22, 75, 81.5, 5.9, 6.5, 'wall'); s.box(15.94, 16.1, 75.4, 81.1, 5.95, 6.45, 'red'); for (const r of [16.3, 21.4]) s.box(r, r + 0.3, 80.9, 81.2, -7, 5.9, 'duct')
   tip(8.6, 59, 7, 'turnkick', 'Run along the wall, then <kbd>Q</kbd> and <kbd>Space</kbd> to kick straight across', 'Run along the wall, then <b>Turn</b> and <b>Jump</b> to kick straight across')
