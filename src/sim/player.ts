@@ -54,6 +54,9 @@ export class Player {
   private lockT = 0
   private lockId = -1
   private wallUses = 0
+  /** going round a corner of the wall: the way it leads, and how many so far */
+  private bend: { x: number; z: number; r: number } | null = null
+  private bends = 0
   private climbed = false
   private sinceSlide = 9
   private airT = 0
@@ -302,6 +305,8 @@ export class Player {
       if (this.coyote > 0) return this.jump(AIR.jump, i)
       if (this.wallCoyote > 0 && this.wall) return this.wallJump()
     }
+    // turned into the corner a moment late: still round it
+    if (this.wallCoyote > 0.06 && this.wall?.side && w.m && i.y > 0.2 && this.round(w)) return
     if (w.m) {
       const s = this.speed
       v.x += w.x * AIR.steer * w.m * DT; v.z += w.z * AIR.steer * w.m * DT
@@ -468,6 +473,7 @@ export class Player {
     if (this.lockT > 0 && this.sameWall(h)) return false
     if (this.sameWall(h)) { if (this.wallUses > 1) return false } else this.wallUses = 0
     this.wallUses++
+    this.bend = null; this.bends = 0
     let tx = ux + h.nx * into, tz = uz + h.nz * into
     const tl = Math.hypot(tx, tz); tx /= tl; tz /= tl
     const sp = Math.max(s, 7)
@@ -488,18 +494,23 @@ export class Player {
   private wallRun(i: Input) {
     const w = this.wall!, v = this.vel, p = this.pos
     if (this.jumpBuf > 0) return this.wallJump()
+    if (this.bend) { // carried round, at the same speed
+      const b = this.bend
+      if (this.swing(b.x, b.z, this.speed / b.r) < 0.03) this.bend = null
+    }
     const s = this.speed, tx = v.x / s, tz = v.z / s
     v.y -= WALL.gravity * DT
     if (s < WALL.speed) this.setSpeed(Math.min(WALL.speed, s + 2.5 * DT))
     this.stride += s * DT
     const h = this.world.cast(p.x, p.z, -w.nx, -w.nz, BODY.radius + 0.9, p.y + 0.3)[0]
-    const lost = !h || h.nx * w.nx + h.nz * w.nz < 0.9
-    if (!lost) { // ease in to an arm's length
+    const lost = !this.bend && (!h || h.nx * w.nx + h.nz * w.nz < 0.9)
+    if (!lost && h && !this.bend) { // ease in to an arm's length
       const by = (h.t - (BODY.radius + 0.12)) * (1 - Math.exp(-14 * DT))
       p.x -= w.nx * by; p.z -= w.nz * by
       w.solid = h.solid
     }
     const wish = this.wish(i)
+    if (!this.bend && wish.m && i.y > 0.2 && !i.downHit && this.round(wish, !lost)) return
     const away = wish.m === 0 || i.y < 0.2 || (wish.x * w.nx + wish.z * w.nz > 0.8 && !this.turning && this.t > 0.2 && Math.abs(i.x) > 0.5)
     if (lost || away || i.downHit || this.t > WALL.time) {
       this.wallCoyote = i.downHit ? 0 : WALL.coyote
@@ -510,7 +521,7 @@ export class Player {
       return this.air(i)
     }
     // a wall square ahead: up it or over it
-    const front = this.world.cast(p.x, p.z, tx, tz, BODY.radius + 0.2, p.y + 0.5)[0]
+    const front = !this.bend && this.world.cast(p.x, p.z, tx, tz, BODY.radius + 0.2, p.y + 0.5)[0]
     if (front) {
       this.lockT = WALL.lock; this.airT = 1
       this.to('air')
@@ -523,6 +534,36 @@ export class Player {
       const f = this.world.floor(p.x, p.z, from + 0.1, BODY.radius - 0.1)
       if (f && f.y >= p.y) this.land(f.y, f.solid, i)
     }
+  }
+
+  /** Where the wall turns a corner, and you turn into it, run on round. `on`: still beside the wall, so only a wall ahead counts. */
+  private round(wish: { x: number; z: number }, on = false) {
+    const w = this.wall!, v = this.vel, p = this.pos, s = this.speed
+    if (this.bends >= WALL.bends || s < WALL.minSpeed) return false
+    const k = v.x * w.nx + v.z * w.nz, lx = v.x - w.nx * k, lz = v.z - w.nz * k, l = Math.hypot(lx, lz) || 1, tx = lx / l, tz = lz / l
+    let to: { x: number; z: number }, hit: Hit | undefined
+    if (on) { // one ahead: turn away along it
+      to = { x: w.nx, z: w.nz }
+      if (wish.x * to.x + wish.z * to.z < WALL.steer) return false
+      const see = (side: number) => this.world.cast(p.x + to.x * side, p.z + to.z * side, tx, tz, BODY.radius + WALL.bend, p.y + 0.35, p.y + 1.3).find((h) => h.nx * tx + h.nz * tz < -0.9)
+      hit = see(0)
+      if (!hit || !see(WALL.face)) return false
+    } else { // the wall has ended: is there a side to it?
+      to = { x: -w.nx, z: -w.nz }
+      if (wish.x * to.x + wish.z * to.z < WALL.steer) return false
+      const see = (deep: number) => this.world.cast(p.x + to.x * deep + tx * 0.3, p.z + to.z * deep + tz * 0.3, -tx, -tz, 2, p.y + 0.35, p.y + 1.3).find((h) => h.nx * tx + h.nz * tz > 0.9)
+      hit = see(0.9)
+      if (!hit || !see(WALL.face)) return false
+    }
+    this.bends++
+    this.bend = { ...to, r: on ? clamp(hit.t - BODY.radius - 0.04, 0.3, WALL.bend) : WALL.bend } // as wide as there is room for
+    this.wall = { nx: hit.nx, nz: hit.nz, side: w.side, solid: hit.solid }
+    this.lockId = hit.solid.id
+    v.y = Math.max(v.y, WALL.lift2)
+    if (this.mode !== 'wall') this.to('wall')
+    this.t = Math.min(this.t, WALL.time - WALL.again)
+    this.say('wall')
+    return true
   }
 
   private wallJump() {
@@ -546,6 +587,7 @@ export class Player {
       v.x = (dx / l) * keep; v.z = (dz / l) * keep; v.y = WALL.up
     }
     this.jumpBuf = 0; this.wallCoyote = 0
+    this.bend = null
     this.lockT = WALL.lock; this.lockId = w.solid.id
     this.jumped = true; this.climbed = false; this.airT = 0
     this.to('air')

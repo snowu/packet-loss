@@ -59,6 +59,8 @@ export const WALL = {
   up: 7.1,
   lock: 0.35,
   coyote: 0.16,
+  bend: 0.8, bends: 3, face: 2.2, // round a corner: how tight, how many in one go, and how long the next face must be
+  steer: 0.25, again: 1.05, lift2: 2.2, // how much you must turn into it, the time it leaves you at least, and the lift
 }
 
 export const SLIDE = { min: 0.42, boost: 1.7, again: 0.9, drag: 2.3, steer: 1.9, slope: 17, jump: 7.3 }

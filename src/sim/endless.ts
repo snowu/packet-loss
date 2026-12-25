@@ -3,7 +3,7 @@
 import { DT, ENDLESS, SWARM } from './config'
 import type { Input } from './player'
 import { Run } from './run'
-import { World, type V3, type Zip } from './world'
+import { World, type Do, type V3, type Zip } from './world'
 
 type Section = ReturnType<World['section']>
 /** Some 85 metres of it: a small world of its own, so it can be drawn and thrown away by itself. */
@@ -22,12 +22,14 @@ const MOVES = {
   leap: { up: -1, from: 0, run: 0 }, ledge: { up: 2.2, from: 0, run: 0 }, spring: { up: 4, from: 0, run: 0 }, climb: { up: 4.4, from: 0, run: 0 },
   drop: { up: -6, from: 0, run: 0 }, wall: { up: 0, from: 0, run: 0 }, cable: { up: -5, from: 0, run: 0 }, slip: { up: -1, from: 60, run: 3 },
   glass: { up: -13, from: 60, run: 0 }, walls: { up: 0, from: 150, run: 0 }, hoist: { up: 9, from: 100, run: 3 }, stones: { up: 0, from: 150, run: 0 },
-  dive: { up: -12, from: 200, run: 3 }, scale: { up: 6, from: 200, run: 6 }, beam: { up: 0, from: 250, run: 0 }, swing: { up: -6, from: 300, run: 0 },
+  dive: { up: -12, from: 200, run: 3 }, scale: { up: 6, from: 200, run: 6 }, beam: { up: 0, from: 250, run: 0 }, swing: { up: -6, from: 300, run: 10 },
   cables: { up: -11, from: 300, run: 0 }, back: { up: 9.3, from: 350, run: 9 }, zigzag: { up: -1, from: 400, run: 0 },
+  corner: { up: 0, from: 150, run: 0 }, bends: { up: 0, from: 300, run: 0 }, across: { up: 1, from: 200, run: 0 }, chimney: { up: 10.6, from: 400, run: 6 }, sprint: { up: -3.5, from: 250, run: 26 },
 }
 export type Move = keyof typeof MOVES
 export const ALL = Object.keys(MOVES) as Move[]
-interface End { f: number; y: number; long?: number }
+/** `r`: how far to the side it comes out */
+interface End { f: number; y: number; r?: number; long?: number }
 
 export class Endless extends World {
   parts: Part[] = []
@@ -68,7 +70,7 @@ export class Endless extends World {
   drop(before: number) {
     while (this.parts.length > 2 && this.parts[0].to < before) {
       const p = this.parts.shift()!, gone = new Set(p.solids)
-      this.tips = this.tips.filter((t) => !p.tips.includes(t))
+      this.tips = this.tips.filter((t) => !p.tips.includes(t)); this.fasts = this.fasts.filter((t) => !p.fasts.includes(t))
       this.parts[0].kin = this.parts[0].kin.filter((k) => k !== p)
       this.solids = this.solids.filter((s) => !gone.has(s)); this.zips = this.zips.filter((z) => !p.zips.includes(z)); this.pads = this.pads.filter((k) => !p.pads.includes(k))
     }
@@ -97,7 +99,7 @@ export class Endless extends World {
     const old = this.parts[this.parts.length - 1]
     if (old) { old.kin.push(p); p.kin.push(old) }
     for (const s of p.solids) { s.id = this.made++; this.solids.push(s) }
-    this.zips.push(...p.zips); this.pads.push(...p.pads); this.tips.push(...p.tips)
+    this.zips.push(...p.zips); this.pads.push(...p.pads); this.tips.push(...p.tips); this.fasts.push(...p.fasts)
     for (const k of p.route) {
       const b = this.route[this.route.length - 1] ?? this.start
       this.length += Math.hypot(k.x - b.x, k.z - b.z, Math.max(0, k.y - b.y)); this.route.push(k); this.miles.push(this.length)
@@ -107,7 +109,7 @@ export class Endless extends World {
     p.to = this.length; this.parts.push(p)
   }
 
-  private move(s: Section, e: End) { this.cur = { ...s.at(0, e.f), y: this.cur.y + e.y, yaw: s.yaw } }
+  private move(s: Section, e: End) { this.cur = { ...s.at(e.r ?? 0, e.f), y: this.cur.y + e.y, yaw: s.yaw } }
 
   /** Swing the way round on a wide patch of roof. It never doubles back, so it can never cross itself. */
   private turn(p: Part) {
@@ -147,6 +149,14 @@ export class Endless extends World {
     /** a red board to run along; `k` says which side */
     const board = (k: number, f0: number, f1: number, y0 = -11, y1 = 7, r = 2.4) => s.box(k > 0 ? r : -r - 0.8, k > 0 ? r + 0.8 : -r, f0, f1, y0, y1, 'red')
     const roof = (f0: number, y: number, clear: number, land = 4) => { this.next = this.pick(dist); return this.roof(s, f0, y, clear, hard, land, kind) }
+    /** the same, but well over to one side */
+    const beside = (r: number, f0: number, y: number, clear: number, land = 4): End => {
+      const at = s.at(r, 0), o = this.now.section(at.x, this.cur.y, at.z, (s.yaw * 180) / Math.PI)
+      this.next = this.pick(dist); return { ...this.roof(o, f0, y, clear, hard, land, kind), r }
+    }
+    /** boxes and nodes for either hand: r runs towards the wall */
+    const red = (r0: number, r1: number, f0: number, f1: number, y0: number, y1: number) => s.box(side > 0 ? r0 : -r1, side > 0 ? r1 : -r0, f0, f1, y0, y1, 'red')
+    const go = (r: number, f: number, act: Do = 'run', y = 0) => s.go(r * side, f, act, y)
 
     switch (kind) {
       case 'ledge': { const g = this.span(3.8, 4.4 + 0.5 * hard), y = this.span(1.8, 2.6); s.go(0, -0.7, 'jump'); s.box(-1.6, 1.6, g - 0.06, g + 0.1, y - 3, y - 0.1, 'red'); return roof(g, y, 13) }
@@ -184,6 +194,39 @@ export class Endless extends World {
         s.go(0, -1.7, 'kick'); s.go(0, -6.2, 'run', 4.4); s.go(0, -7.9, 'run', 4.4); s.go(0, -4.4, 'jump', 4.4)
         this.now.tips.push({ ...s.at(0, -14), y: this.cur.y, r: 9, id: 'kick', keys: 'Run up the wall, <kbd>Q</kbd> to turn, <kbd>Space</kbd> to kick off to the shelf behind. Turn again and climb', thumbs: 'Run up the wall, <b>Turn</b>, then <b>Jump</b> to kick off to the shelf behind. Turn again and climb' })
         return roof(0, 9.3, 14, 6)
+      }
+      case 'corner': { // along the side of a building, round its corner, and kick off to the roof beyond
+        red(2.6, 14, -2, 11, -11, 8)
+        go(1.5, -1, 'jump'); go(2.5, 4, 'run', 1); go(2.4, 10.4, 'run', 1); go(4.6, 11.4, 'run', 1); go(8.6, 11.4, 'jump', 1)
+        s.roof(side > 0 ? 7 : -23, side > 0 ? 23 : -7, 15, 28, -0.68) // you arrive going sideways: room to swing round
+        return beside(14 * side, 15, -0.6, 24, 8)
+      }
+      case 'bends': { // into one corner and out round the next
+        red(2.6, 3.4, -2, 11, -11, 8); red(-6, 3.4, 11, 20, -11, 8)
+        go(1.5, -1, 'jump'); go(2.5, 4, 'run', 1); go(1.6, 9.8, 'run', 1); go(-5.6, 10.5, 'run', 1); go(-6.5, 12.4, 'run', 1); go(-6.4, 18.4, 'jump', 1)
+        return beside(-7.5 * side, 20.5, -0.4, 21, 5)
+      }
+      case 'across': { // along a wall, then turn and kick straight over to the roof beside it
+        red(2.6, 3.4, -2, 19, -9, 8)
+        go(1.5, -1, 'jump'); go(2.5, 4, 'run', 1); go(2.2, 13.6, 'turn', 1); go(-6, 15, 'run', 0.6); go(-8.4, 17, 'run', 0.6)
+        red(-3.5, -3.34, 12, 19, -1.9, 0.5)
+        this.now.tips.push({ ...s.at(0, -8), y: this.cur.y, r: 8, id: 'turnkick', keys: 'Run along the wall, then <kbd>Q</kbd> and <kbd>Space</kbd> to kick straight across', thumbs: 'Run along the wall, then <b>Turn</b> and <b>Jump</b> to kick straight across' })
+        s.roof(side > 0 ? -14 : 3.4, side > 0 ? -3.4 : 14, 11, 21, 0.6)
+        return beside(-8.7 * side, 20.9, 0.52, 17, 5)
+      }
+      case 'chimney': { // up between two faces, kicking from one to the other
+        s.box(-1.6, 1.6, -0.08, 0.1, 0, 10.4, 'red'); s.box(-2.4, 2.4, -5.2, -4.4, 3.2, 10, 'wall'); s.box(-1.6, 1.6, -4.5, -4.32, 3.3, 9.8, 'red')
+        for (const k of [-2.4, 2]) s.box(k, k + 0.4, -5.2, -4.4, 0, 3.2, 'duct')
+        s.go(0, -10); s.go(0, -1.6, 'kick'); s.go(0, -4, 'again', 5)
+        this.now.tips.push({ ...s.at(0, -13), y: this.cur.y, r: 9, id: 'chimney', keys: 'Run up the wall, <kbd>Q</kbd>, <kbd>Space</kbd>, and hold <kbd>Space</kbd> to climb the next. Then again', thumbs: 'Run up the wall, <b>Turn</b>, <b>Jump</b> and hold it to climb the next. Then again' })
+        return roof(0, 10.6, 14, 3)
+      }
+      case 'sprint': { // too far for a plain run: vault, vault, slide and leap
+        for (const f of [-23.6, -14.6]) s.box(-7, 7, f, f + 0.8, 0, 1, 'red')
+        s.box(-3.3, 3.3, -3.2, -1.8, 1.15, 2.6, 'red'); for (const k of [-1, 1]) s.box(k > 0 ? 3.3 : -7, k > 0 ? 7 : -3.3, -3.2, -1.8, 0, 2.6)
+        const c = s.at(0, -11); this.now.fasts.push({ ...c, y: this.cur.y, r: 13, speed: 11.1 })
+        s.box(-3, 3, 13.14, 13.3, -6.1, -3.6, 'red')
+        s.go(0, -25.9, 'hop'); s.go(0, -16.9, 'hop'); s.go(0, -4.6, 'slide'); s.go(0, -0.3, 'jump'); return roof(13.2, -3.5, 17, 3)
       }
       case 'cable': {
         const l = this.span(34, 54), end = 3.3 - 0.156 * (l + 6), y = end - 3.4
@@ -312,7 +355,7 @@ export class Chase extends Run {
     const p = this.player, was = this.dist
     this.dist = Math.max(this.dist, this.along(p.pos.x, p.pos.y, p.pos.z))
     // straight up is slow going for anyone: it hangs back rather than take you off a wall
-    const { route } = this.world, up = p.mode === 'climb' || p.mode === 'grab' || route.slice(Math.max(0, this.i - 3), this.i + 1).some((n) => n.act === 'kick') ? SWARM.climb : 1
+    const { route } = this.world, up = p.mode === 'climb' || p.mode === 'grab' || (p.mode !== 'ground' || p.speed > 2) && route.slice(Math.max(0, this.i - 3), this.i + 1).some((n) => n.act === 'kick' || n.act === 'again') ? SWARM.climb : 1
     if (this.time > SWARM.start) this.lead -= up * (SWARM.slow + (SWARM.fast - SWARM.slow) * Math.min(1, this.dist / ENDLESS.hard)) * DT
     this.lead = Math.min(this.room, this.lead + this.dist - was)
     if (p.pos.y < this.low) this.over = 'fall'
