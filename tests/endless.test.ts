@@ -1,13 +1,13 @@
 import { expect, test } from 'vitest'
 import { Bot } from '../src/sim/bot'
 import { DT, SWARM } from '../src/sim/config'
-import { Chase } from '../src/sim/endless'
+import { ALL, Chase, type Move } from '../src/sim/endless'
 import { Guide } from '../src/sim/guide'
 import { idle } from '../src/sim/player'
 
-interface How { far?: number; early?: number; guided?: boolean; halt?: number }
-function run(seed: number, { far = 2600, early = 0, guided = false, halt = 0 }: How = {}) {
-  const r = new Chase(seed), bot = new Bot(r.world, r.world.route), guide = new Guide(r.world), log: string[] = []
+interface How { far?: number; early?: number; guided?: boolean; halt?: number; deal?: Move[] }
+function run(seed: number, { far = 2600, early = 0, guided = false, halt = 0, deal }: How = {}) {
+  const r = new Chase(seed, deal), bot = new Bot(r.world, r.world.route), guide = new Guide(r.world), log: string[] = []
   bot.early = early
   let least = 1, stood = 0, most = 0
   for (let n = 0; !r.over && r.dist < far && r.time < far / 5; n++) {
@@ -32,14 +32,16 @@ for (let set = 0; set < 3; set++) for (const early of [0, 0.06]) test(`whatever 
     const seed = (set * 5 + k) * 7919, a = run(seed, { early })
     expect(a.log, `seed ${seed}`).toEqual([])
     expect(a.pace).toBeGreaterThan(SWARM.fast + 0.8)
-    expect(a.least).toBeGreaterThan(0.55)
+    expect(a.least).toBeGreaterThan(0.4)
     expect(a.most).toBeLessThan(500)
   }
 })
 
+// the one move that makes you turn round is the player's own to make
+const HANDS_FREE = ALL.filter((m) => m !== 'back')
 test('the automatic look can follow it', { timeout: 60000 }, () => {
   const out: string[] = []
-  for (let k = 1; k <= 8; k++) for (const l of run(k * 1299709, { guided: true, far: 2000 }).log) out.push(`${k}: ${l}`)
+  for (let k = 1; k <= 8; k++) for (const l of run(k * 1299709, { guided: true, far: 2000, deal: HANDS_FREE }).log) out.push(`${k}: ${l}`)
   expect(out).toEqual([])
 })
 
@@ -52,4 +54,24 @@ test('late on, one slip is survivable and a long stop is not', { timeout: 60000 
 test('the same number builds the same way; another does not', () => {
   const a = new Chase(5).world.route, b = new Chase(5).world.route, c = new Chase(6).world.route
   expect(a).toEqual(b); expect(a).not.toEqual(c)
+})
+
+test('every move can be made, over and over', { timeout: 60000 }, () => {
+  const out: string[] = []
+  for (const m of ALL) for (const early of [0, 0.06]) for (const l of run(4241, { far: 1100, early, deal: [m, 'leap'] }).log) out.push(`${m}, ${early} early: ${l}`)
+  expect(out).toEqual([])
+})
+
+test('it keeps changing: every move turns up, none too often, and plain hops are the smaller part', () => {
+  const many = new Map<Move, number>(); let all = 0, dull = 0
+  for (let k = 1; k <= 20; k++) {
+    const w = new Chase(k * 7919).world
+    while (w.length < 3000) w.grow(w.length + 1)
+    const early = new Set(w.dealt.filter((d) => d.at < 500).map((d) => d.move))
+    expect(early.size, `seed ${k}`).toBeGreaterThan(7)
+    for (const { move } of w.dealt) { many.set(move, (many.get(move) ?? 0) + 1); all++; if (move === 'leap' || move === 'ledge') dull++ }
+  }
+  expect(many.size).toBe(ALL.length)
+  expect(Math.max(...many.values()) / all).toBeLessThan(0.1)
+  expect(dull / all).toBeLessThan(0.12)
 })

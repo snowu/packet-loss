@@ -17,6 +17,16 @@ export class Part extends World {
   get lines(): V3[][] { return [this, ...this.kin].flatMap((k) => k.ways) }
   get cables(): Zip[] { return [this, ...this.kin].flatMap((k) => k.zips) }
 }
+/** Every move it can deal. `up`: metres gained; `from`: how far in before it turns up; `run`: extra clear roof it needs before it. */
+const MOVES = {
+  leap: { up: -1, from: 0, run: 0 }, ledge: { up: 2.2, from: 0, run: 0 }, spring: { up: 4, from: 0, run: 0 }, climb: { up: 4.4, from: 0, run: 0 },
+  drop: { up: -6, from: 0, run: 0 }, wall: { up: 0, from: 0, run: 0 }, cable: { up: -5, from: 0, run: 0 }, slip: { up: -1, from: 60, run: 3 },
+  glass: { up: -13, from: 60, run: 0 }, walls: { up: 0, from: 150, run: 0 }, hoist: { up: 9, from: 100, run: 3 }, stones: { up: 0, from: 150, run: 0 },
+  dive: { up: -12, from: 200, run: 3 }, scale: { up: 6, from: 200, run: 6 }, beam: { up: 0, from: 250, run: 0 }, swing: { up: -6, from: 300, run: 0 },
+  cables: { up: -11, from: 300, run: 0 }, back: { up: 9.3, from: 350, run: 9 }, zigzag: { up: -1, from: 400, run: 0 },
+}
+export type Move = keyof typeof MOVES
+export const ALL = Object.keys(MOVES) as Move[]
 interface End { f: number; y: number; long?: number }
 
 export class Endless extends World {
@@ -24,16 +34,23 @@ export class Endless extends World {
   /** distance along the way of each node of the route */
   miles: number[] = []
   length = 0
+  /** every move so far, roughly how far along it is, and its first node on the route */
+  dealt: { move: Move; at: number; node: number }[] = []
   private cur = { x: 0, y: 0, z: 0, yaw: 0 }
   private n: number
   private count = 0
-  private last: string[] = []
+  private now!: Part
+  private next: Move = 'leap'
+  /** how many moves ago each was dealt */
+  private since = new Map<Move, number>()
 
-  constructor(public seed: number) {
+  /** `deal`: only ever these moves, to try them out */
+  constructor(public seed: number, private deal: Move[] = ALL) {
     super()
     this.n = seed & 0x7fffffff
     for (let i = 0; i < 5; i++) this.rnd()
     this.start = { x: 0, y: 0, z: 5, yaw: 0 }
+    this.next = this.pick(0)
     this.grow(ENDLESS.ahead)
   }
 
@@ -51,13 +68,14 @@ export class Endless extends World {
   drop(before: number) {
     while (this.parts.length > 2 && this.parts[0].to < before) {
       const p = this.parts.shift()!, gone = new Set(p.solids)
+      this.tips = this.tips.filter((t) => !p.tips.includes(t))
       this.parts[0].kin = this.parts[0].kin.filter((k) => k !== p)
       this.solids = this.solids.filter((s) => !gone.has(s)); this.zips = this.zips.filter((z) => !p.zips.includes(z)); this.pads = this.pads.filter((k) => !p.pads.includes(k))
     }
   }
 
   private build() {
-    const p = new Part(this.count++), from = this.length
+    const p = this.now = new Part(this.count++), from = this.length
     p.from = from
     if (!p.n) {
       this.gates.push({ x: 0, y: 0, z: 4, yaw: 0, w: 14, low: -Infinity, name: 'Endless' })
@@ -69,7 +87,7 @@ export class Endless extends World {
     let made = 0
     while (made < ENDLESS.part) {
       const at = this.cur, hard = Math.min(1, (from + made) / ENDLESS.hard)
-      const s = p.section(at.x, at.y, at.z, (at.yaw * 180) / Math.PI), end = this.piece(s, hard)
+      const s = p.section(at.x, at.y, at.z, (at.yaw * 180) / Math.PI), end = this.piece(s, hard, from + made)
       made += end.f
       this.move(s, end)
       // on a short roof the corners of a turned one would stick out into the last gap
@@ -79,10 +97,10 @@ export class Endless extends World {
     const old = this.parts[this.parts.length - 1]
     if (old) { old.kin.push(p); p.kin.push(old) }
     for (const s of p.solids) { s.id = this.made++; this.solids.push(s) }
-    this.zips.push(...p.zips); this.pads.push(...p.pads)
+    this.zips.push(...p.zips); this.pads.push(...p.pads); this.tips.push(...p.tips)
     for (const k of p.route) {
       const b = this.route[this.route.length - 1] ?? this.start
-      this.length += Math.hypot(k.x - b.x, k.z - b.z); this.route.push(k); this.miles.push(this.length)
+      this.length += Math.hypot(k.x - b.x, k.z - b.z, Math.max(0, k.y - b.y)); this.route.push(k); this.miles.push(this.length)
     }
     if (old) p.route.unshift(old.route[old.route.length - 1])
     p.start = { ...p.route[0], yaw: 0 }; p.short = []
@@ -97,75 +115,164 @@ export class Endless extends World {
     const yaw = Math.max(-most, Math.min(most, c.yaw + side * this.span(0.3, 0.75))), back = 6
     const x = c.x + Math.sin(c.yaw) * back, z = c.z + Math.cos(c.yaw) * back
     const s = p.section(x, c.y, z, (yaw * 180) / Math.PI)
-    s.roof(-7, 7, -6, 20, -0.08) // a hair lower, so the two roofs meet at a small lip
+    const l = 20 + MOVES[this.next].run
+    s.roof(-7, 7, -6, l, -0.08) // a hair lower, so the two roofs meet at a small lip
     s.go(0, 1); s.go(0, 9)
-    this.cur = { ...s.at(0, 20), y: c.y - 0.08, yaw }
-    return 14
+    this.cur = { ...s.at(0, l), y: c.y - 0.08, yaw }
+    return l - back
   }
 
-  private piece(s: Section, hard: number): End {
-    const high = this.cur.y, r = () => this.rnd()
-    // what may come next, and how likely: up when low, down when high, and nothing twice running
-    const up = high < -8 ? 3 : high > 12 ? 0 : 1, down = high > 12 ? 3 : high < -8 ? 0 : 1
-    const bag: [string, number][] = [['leap', 2.2], ['ledge', 1.1 * up], ['spring', 1 * up], ['climb', 0.9 * up], ['drop', 0.9 * down], ['wall', 1.3], ['cable', 0.8 * down], ['glass', 0.7 * down], ['walls', hard > 0.25 ? 1.1 : 0]]
-    const open = bag.filter(([k]) => !this.last.includes(k))
-    let t = r() * open.reduce((a, b) => a + b[1], 0), kind = open[0][0]
-    for (const [k, w] of open) { if ((t -= w) <= 0) { kind = k; break } }
-    this.last = kind === 'leap' ? ['leap'] : [this.last[this.last.length - 1] === 'leap' ? '' : this.last[this.last.length - 1] ?? '', kind]
-    const side = r() < 0.5 ? -1 : 1
+  /** What comes next. The longer ago a move was dealt the likelier it is, and the course is steered back to the middle heights. */
+  private pick(dist: number): Move {
+    const high = this.cur.y, tilt = Math.max(-1, Math.min(1, (high - 3) / 16)) // 1 far up, -1 far down
+    const open = this.deal.filter((k) => dist >= MOVES[k].from && (this.since.get(k) ?? 9) > Math.min(4, this.deal.length - 1) && (high + MOVES[k].up > -20 || MOVES[k].up > 0))
+    const weigh = (k: Move) => Math.min(20, this.since.get(k) ?? 12) ** 1.6 * Math.exp((-tilt * MOVES[k].up) / 4) * (k === 'leap' || k === 'ledge' || k === 'back' ? 0.5 : 1)
+    const list = open.length ? open : [this.deal[0]]
+    let t = this.rnd() * list.reduce((n, k) => n + weigh(k), 0), got = list[list.length - 1]
+    for (const k of list) if ((t -= weigh(k)) <= 0) { got = k; break }
+    for (const k of this.deal) this.since.set(k, (this.since.get(k) ?? 12) + 1)
+    this.since.set(got, 1)
+    return got
+  }
+
+  /** Two posts and a bar, to hold up the end of a cable. */
+  private post(s: Section, r: number, f: number, y0: number, y1: number) {
+    for (const k of [-1, 1]) s.box(r + k * 2.35 - 0.15, r + k * 2.35 + 0.15, f, f + 0.3, y0, y1, 'duct')
+    s.box(r - 2.5, r + 2.5, f, f + 0.3, y1 - 0.3, y1, 'duct')
+  }
+
+  private piece(s: Section, hard: number, dist: number): End {
+    this.dealt.push({ move: this.next, at: dist, node: this.route.length + this.now.route.length })
+    const kind = this.next, side = this.rnd() < 0.5 ? -1 : 1
+    /** a red board to run along; `k` says which side */
+    const board = (k: number, f0: number, f1: number, y0 = -11, y1 = 7, r = 2.4) => s.box(k > 0 ? r : -r - 0.8, k > 0 ? r + 0.8 : -r, f0, f1, y0, y1, 'red')
+    const roof = (f0: number, y: number, clear: number, land = 4) => { this.next = this.pick(dist); return this.roof(s, f0, y, clear, hard, land, kind) }
 
     switch (kind) {
-      case 'ledge': { const g = this.span(3.8, 4.4 + 0.5 * hard), y = this.span(1.8, 2.6); s.go(0, -0.7, 'jump'); s.box(-1.6, 1.6, g - 0.06, g + 0.1, y - 3, y - 0.1, 'red'); return this.roof(s, g, y, 13, hard) }
-      case 'spring': { const g = this.span(2.6, 4), y = this.span(3.4, 4.6); s.pad(0, -3.2, 0, 4); s.go(0, -3.7, 'jump'); return this.roof(s, g, y, 17, hard) }
-      case 'climb': { s.box(-1.4, 1.4, -0.06, 0.1, 0, 4.3, 'red'); s.go(0, -1.4, 'jump'); return this.roof(s, 0, 4.4, 11, hard) }
-      case 'drop': { const g = this.span(4, 5.5), y = -this.span(5, 7.5); s.go(0, -0.7, 'jump'); s.go(0, g + 5.5, 'roll', y); return this.roof(s, g, y, 21, hard, 9) }
+      case 'ledge': { const g = this.span(3.8, 4.4 + 0.5 * hard), y = this.span(1.8, 2.6); s.go(0, -0.7, 'jump'); s.box(-1.6, 1.6, g - 0.06, g + 0.1, y - 3, y - 0.1, 'red'); return roof(g, y, 13) }
+      case 'spring': { const g = this.span(2.6, 4), y = this.span(3.4, 4.6); s.pad(0, -3.2, 0, 4); s.go(0, -3.7, 'jump'); return roof(g, y, 17) }
+      case 'climb': { s.box(-1.4, 1.4, -0.06, 0.1, 0, 4.3, 'red'); s.go(0, -1.4, 'jump'); return roof(0, 4.4, 11) }
+      case 'drop': { const g = this.span(4, 5.5), y = -this.span(5, 7.5); s.go(0, -0.7, 'jump'); s.go(0, g + 5.5, 'roll', y); return roof(g, y, 21, 9) }
+      case 'dive': { // a long way down, and only a roll will save your speed
+        const g = this.span(6, 8.5), y = -this.span(10.5, 13.5)
+        s.box(-3, 3, 0.02, 0.2, -2.5, -0.1, 'red'); s.go(0, -0.7, 'jump'); s.go(0, 13, 'roll', y); return roof(g, y, 25, 15 - g + 2)
+      }
       case 'wall': {
         const g = this.span(12.5, 14.5), a = side > 0 ? 2.6 : -3.4
         s.box(a, a + 0.8, -2, g + 1, -7, 7.1, 'red')
         s.go(1 * side, -1, 'jump'); s.go(2.3 * side, 5, 'run', 0.6); s.go(2 * side, g - 1.6, 'jump', 0.6)
-        return this.roof(s, g, -0.4, 19, hard)
+        return roof(g, -0.4, 19)
       }
       case 'walls': {
-        const b = (k: number, f0: number, f1: number) => s.box(k > 0 ? 2.4 : -3.2, k > 0 ? 3.2 : -2.4, f0, f1, -11, 7, 'red')
-        b(-side, -0.5, 14); b(side, 11, 26)
+        board(-side, -0.5, 14); board(side, 11, 26)
         s.go(-0.8 * side, -0.8, 'jump'); s.go(-2.1 * side, 5, 'run', 1); s.go(-2 * side, 11.2, 'jump', 1); s.go(2.1 * side, 18.5, 'run', 1); s.go(1.8 * side, 23.6, 'jump', 1)
-        return this.roof(s, 25, 0, 22, hard)
+        return roof(25, 0, 22)
+      }
+      case 'zigzag': { // three boards, side to side
+        board(side, -0.5, 13); board(-side, 10, 25.5); board(side, 22.5, 37)
+        s.go(0.6 * side, -1, 'jump'); s.go(2.1 * side, 5, 'run', 0.9); s.go(2 * side, 10.4, 'jump', 0.9); s.go(-2.1 * side, 17, 'run', 0.9); s.go(-2 * side, 22.8, 'jump', 0.9); s.go(2.1 * side, 29.5, 'run', 0.9); s.go(1.8 * side, 34.6, 'jump', 0.9)
+        return roof(36, 0.3, 22)
+      }
+      case 'scale': { // along a board, then kick across and up the face
+        s.box(side > 0 ? 1.7 : -2.5, side > 0 ? 2.5 : -1.7, -6, 6.5, -8, 8, 'red'); s.box(-1.6, 1.6, 6.94, 7.1, 0, 6, 'red')
+        s.go(0.5 * side, -5.2, 'jump'); s.go(1.4 * side, -1.6); s.go(1.2 * side, 0.6); s.go(0.8 * side, 3.2, 'jump')
+        return roof(7, 6.1, 14, 3)
+      }
+      case 'back': { // up the face, turn, kick to the shelf behind, and up again from there
+        s.box(-2.4, 2.4, -9.6, -3.6, 3.5, 4.4, 'wall'); for (const k of [-2.4, 2.1]) for (const f of [-9.6, -3.9]) s.box(k, k + 0.3, f, f + 0.3, 0, 3.5, 'duct')
+        s.box(-1.3, 1.3, -0.06, 0.1, 0, 9.2, 'red')
+        s.go(0, -1.7, 'kick'); s.go(0, -6.2, 'run', 4.4); s.go(0, -7.9, 'run', 4.4); s.go(0, -4.4, 'jump', 4.4)
+        this.now.tips.push({ ...s.at(0, -14), y: this.cur.y, r: 9, id: 'kick', keys: 'Run up the wall, <kbd>Q</kbd> to turn, <kbd>Space</kbd> to kick off to the shelf behind. Turn again and climb', thumbs: 'Run up the wall, <b>Turn</b>, then <b>Jump</b> to kick off to the shelf behind. Turn again and climb' })
+        return roof(0, 9.3, 14, 6)
       }
       case 'cable': {
         const l = this.span(34, 54), end = 3.3 - 0.156 * (l + 6), y = end - 3.4
-        const post = (f: number, y0: number, y1: number) => { for (const k of [-1, 1]) s.box(k * 2.35 - 0.15, k * 2.35 + 0.15, f, f + 0.3, y0, y1, 'duct'); s.box(-2.5, 2.5, f, f + 0.3, y1 - 0.3, y1, 'duct') }
-        s.zip(0, -6, 3.3, 0, l, end); post(-6.2, 0, 3.6); post(l + 0.3, y, end + 0.3)
+        s.zip(0, -6, 3.3, 0, l, end); this.post(s, 0, -6.2, 0, 3.6); this.post(s, 0, l + 0.3, y, end + 0.3)
         s.go(0, -2.4, 'jump'); s.go(0, l - 1, 'run', y)
-        return this.roof(s, l - 7, y, 26, hard, 12)
+        return roof(l - 7, y, 26, 12)
+      }
+      case 'cables': { // let go of one and take hold of the next
+        const r = 0.7 * side, a = 30, e1 = -2.4, b0 = a + 3.5, b1 = b0 + this.span(30, 40), y0 = e1 + 1.2, y1 = y0 - 0.17 * (b1 - b0), y = y1 - 3.4
+        s.zip(0, -6, 3.3, 0, a, e1); this.post(s, 0, -6.2, 0, 3.6)
+        s.zip(r, b0, y0, r, b1, y1); this.post(s, r, b1 + 0.3, y, y1 + 0.3)
+        s.box(-3, 3, b0 - 0.3, b0, y0 + 0.6, y0 + 0.9, 'duct'); for (const k of [-3, 2.7]) s.box(k, k + 0.3, b0 - 0.3, b0, -60 - this.cur.y, y0 + 0.9, 'duct') // a gantry between the two
+        s.go(0, -2.4, 'jump'); s.go(0, a - 2, 'let', e1 - 2); s.go(r, b1 - 1, 'run', y)
+        return roof(b1 - 7, y, 26, 12)
+      }
+      case 'swing': { // off the end of a board, onto a cable
+        const l = 13 + this.span(28, 40), y0 = 3.2, y1 = y0 - 0.17 * (l - 12), y = y1 - 3.4
+        board(side, -2, 12.5, -7, 7.1, 2.6)
+        s.zip(0, 12, y0, 0, l, y1); this.post(s, 0, l + 0.3, y, y1 + 0.3)
+        s.go(1 * side, -1, 'jump'); s.go(2.3 * side, 5, 'run', 0.6); s.go(2 * side, 10.4, 'jump', 0.6); s.go(0, l - 1, 'run', y)
+        return roof(l - 7, y, 26, 12)
+      }
+      case 'hoist': { // a pad throws you up to a cable that climbs
+        const l = this.span(46, 57), y1 = 5.1 + 0.12 * (l + 3), y = y1 - 3.3
+        s.pad(0, -4.4, 0, 3); s.zip(0, -3, 5.1, 0, l, y1); this.post(s, 0, -3.4, 0, 5.4); this.post(s, 0, l + 0.2, y, y1 + 0.3)
+        s.go(0, -4.6, 'jump'); s.go(0, l + 1, 'run', y)
+        return roof(l - 6, y, 24, 10)
+      }
+      case 'slip': { // under a bar at the very edge, and off it still sliding
+        const g = this.span(3, 3.8 + 0.6 * hard), y = -this.span(0.4, 1.6)
+        s.box(-3.3, 3.3, -3.4, -1.9, 1.15, 2.6, 'red'); for (const k of [-1, 1]) s.box(k > 0 ? 3.3 : -7, k > 0 ? 7 : -3.3, -3.4, -1.9, 0, 2.6)
+        s.go(0, -5.9, 'slide'); s.go(0, -0.6, 'jump'); return roof(g, y, 17)
+      }
+      case 'stones': { // no time to think between them
+        const n = 3 + Math.floor(this.rnd() * (1 + 2 * hard)); let e = 0, y = 0, x = 0
+        for (let i = 0; i < n; i++) {
+          s.go(x, e - 0.7, 'jump', y)
+          const g = this.span(4.3, 5), x1 = x + (i % 2 ? -side : side) * this.span(0.5, 1.5), w = 2.3 - 0.5 * hard
+          y += this.span(-0.6, 0.6); x = x1; s.go(x, e + g + 3.6, 'run', y); s.roof(x - w, x + w, e + g, e + g + 7.6, y); e += g + 7.6
+        }
+        s.go(x, e - 0.7, 'jump', y); return roof(e + 4, y - 0.3, 17)
+      }
+      case 'beam': { // two girders end to end, with a gap to clear
+        const l = this.span(10, 14), g = this.span(3.2, 4), m = this.span(9, 13), x = side * this.span(0, 1), w = 0.75
+        s.box(-w, w, -1, l, -0.5, 0.02, 'red'); s.box(x - w, x + w, l + g, l + g + m + 0.5, -0.8, -0.28, 'red')
+        s.go(0, -1); s.go(0, l - 0.7, 'jump'); s.go(x, l + g + 3, 'run', -0.3); s.go(x, l + g + m, 'run', -0.3)
+        return roof(l + g + m, -0.3, 16)
       }
       case 'glass': {
         s.box(-5, 5, 0, 26, -46, -5, 'slope', -10)
         s.go(0, -1, 'slide'); s.go(0, 25, 'jump', -10)
-        return this.roof(s, 34.2, -13, 20, hard)
+        return roof(34.2, -13, 20)
       }
-      default: { const g = this.span(4, 5 + hard), y = this.span(-2.4, g > 5.3 ? 0 : 0.8); s.go(0, -0.7, 'jump'); return this.roof(s, g, y, 17, hard) }
+      default: { const g = this.span(4.4, 5.6 + 0.6 * hard), y = this.span(-2.4, g > 5.3 ? -0.4 : 0.8); s.go(0, -0.7, 'jump'); return roof(g, y, 17) }
     }
   }
 
-  /** The roof you land on. `clear`: how much of it is left free, for the fastest landing. */
-  private roof(s: Section, f0: number, y: number, clear: number, hard: number, land = 4): End {
+  /** The roof you land on. `clear`: how much of it is left free, for the fastest landing. `land`: where along it the way picks up. */
+  private roof(s: Section, f0: number, y: number, clear: number, hard: number, land: number, kind: Move): End {
     const wide = 7.5 - 2.6 * hard, a = this.span(wide - 1.5, wide), b = this.span(wide - 1.5, wide)
     s.go(0, f0 + land, 'run', y)
     let f = f0 + clear
-    const n = Math.floor(this.rnd() * (1.5 + 1.4 * hard))
+    const over = () => { const h = this.span(0.8, 1.2), d = this.span(0.6, 1.8); s.go(0, f - 2.1, 'hop', y); s.box(-a, b, f, f + d, y, y + h, 'red'); f += d }
+    const under = () => {
+      s.go(0, f - 2.4, 'slide', y); s.box(-a, b, f, f + 1.5, y + 1.15, y + 2.6, 'red')
+      for (const [x0, x1] of [[-a + 0.1, -a + 1.6], [b - 1.6, b - 0.1]]) s.box(x0, x1, f - 0.2, f + 1.7, y, y + 2.7)
+      s.go(0, f + 4, 'run', y); f += 1.5
+    }
+    let n = Math.floor(this.rnd() * (1.7 + 1.3 * hard))
+    if (!n && kind === 'leap') n = 1 // a plain leap at least lands you in front of something
     for (let i = 0; i < n; i++) {
-      if (this.rnd() < 0.55) {
-        const h = this.span(0.8, 1.2), d = this.span(0.6, 1.8)
-        s.go(0, f - 2.1, 'hop', y); s.box(-a, b, f, f + d, y, y + h, 'red'); f += d + 11
-      } else {
-        s.go(0, f - 2.4, 'slide', y); s.box(-a, b, f, f + 1.5, y + 1.15, y + 2.6, 'red')
-        for (const [x0, x1] of [[-a + 0.1, -a + 1.6], [b - 1.6, b - 0.1]]) s.box(x0, x1, f - 0.2, f + 1.7, y, y + 2.7)
-        s.go(0, f + 4, 'run', y); f += 13.5
+      const k = this.rnd()
+      if (k < 0.3) { over(); f += 11 } else if (k < 0.52) { under(); f += 12 } else if (k < 0.76) { // over one, then straight under the next
+        over(); f += 8.5; under(); f += 12
+      } else { // weave between blocks that nearly close the roof
+        const k0 = this.rnd() < 0.5 ? -1 : 1
+        f += 4
+        for (const q of [k0, -k0]) {
+          const edge = q > 0 ? b : a, open = 0.5 // the block reaches this far past the middle
+          s.box(q > 0 ? -open : -a, q > 0 ? b : open, f, f + 1.2, y, y + 2.5)
+          s.go((-q * ((q > 0 ? a : b) + open)) / 2 - q * 0.1, f - 1, 'run', y); s.go((-q * ((q > 0 ? a : b) + open)) / 2 - q * 0.1, f + 2, 'run', y); f += edge > 0 ? 11.5 : 0
+        }
+        s.go(0, f - 5, 'run', y); f += 2
       }
     }
-    if (!n) f += this.span(0, 5)
+    if (!n) f += this.span(0, 4)
+    f += MOVES[this.next].run
     s.roof(-a, b, f0, f, y)
-    return { f, y, long: f - f0 }
+    return { f, y, long: n ? 0 : f - f0 }
   }
 }
 
@@ -192,7 +299,7 @@ export class Chase extends Run {
   private low = 0
   declare world: Endless
 
-  constructor(seed: number) { super(new Endless(seed), false); this.begin() }
+  constructor(seed: number, deal?: Move[]) { super(new Endless(seed, deal), false); this.begin() }
   restart() { super.restart(); this.begin() }
   private begin() { this.dist = 0; this.i = 0; this.lead = SWARM.lead; this.over = ''; this.low = -12 }
 
@@ -203,21 +310,23 @@ export class Chase extends Run {
     if (this.over) { const t = this.time; super.step(i); this.time = t; return } // the score stands; the fall goes on
     super.step(i)
     const p = this.player, was = this.dist
-    this.dist = Math.max(this.dist, this.along(p.pos.x, p.pos.z))
-    if (this.time > SWARM.start) this.lead -= (SWARM.slow + (SWARM.fast - SWARM.slow) * Math.min(1, this.dist / ENDLESS.hard)) * DT
+    this.dist = Math.max(this.dist, this.along(p.pos.x, p.pos.y, p.pos.z))
+    // straight up is slow going for anyone: it hangs back rather than take you off a wall
+    const { route } = this.world, up = p.mode === 'climb' || p.mode === 'grab' || route.slice(Math.max(0, this.i - 3), this.i + 1).some((n) => n.act === 'kick') ? SWARM.climb : 1
+    if (this.time > SWARM.start) this.lead -= up * (SWARM.slow + (SWARM.fast - SWARM.slow) * Math.min(1, this.dist / ENDLESS.hard)) * DT
     this.lead = Math.min(this.room, this.lead + this.dist - was)
     if (p.pos.y < this.low) this.over = 'fall'
     else if (this.lead <= 0) this.over = 'swarm'
   }
 
   /** How far along the way a spot is. Looks only near where they were. */
-  private along(x: number, z: number) {
+  private along(x: number, y: number, z: number) {
     const { route, miles, start } = this.world
     let best = Infinity, at = this.dist, k = this.i
     for (let i = Math.max(0, this.i - 1); i < Math.min(route.length, this.i + 5); i++) {
       const a = i ? route[i - 1] : start, b = route[i], dx = b.x - a.x, dz = b.z - a.z, l = dx * dx + dz * dz, t = l ? Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / l)) : 1
-      const d = Math.hypot(x - a.x - dx * t, z - a.z - dz * t)
-      if (d < best - 1e-6) { best = d; k = i; at = miles[i] - Math.sqrt(l) * (1 - t) }
+      const d = Math.hypot(x - a.x - dx * t, z - a.z - dz * t) + Math.abs(y - a.y - (b.y - a.y) * t) * 0.5 // it may pass over itself
+      if (d < best - 1e-6) { best = d; k = i; at = miles[i] - (miles[i] - (i ? miles[i - 1] : 0)) * (1 - t) }
     }
     this.i = k
     this.low = Math.min(...route.slice(Math.max(0, k - 1), k + 3).map((n) => n.y), k ? Infinity : 0) - 11

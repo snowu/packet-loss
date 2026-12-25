@@ -28,11 +28,11 @@ export class Bot {
     if (node) {
       const ax = node.x - this.px, az = node.z - this.pz, l = Math.hypot(ax, az) || 1
       const left = ((node.x - p.pos.x) * ax + (node.z - p.pos.z) * az) / l
-      const settled = !this.kick && p.mode !== 'grab' && p.mode !== 'climb' && p.mode !== 'zip'
+      const settled = !this.kick && p.mode !== 'grab' && p.mode !== 'climb' && (p.mode === 'zip') === (node.act === 'let')
       const ready = node.act !== 'jump' || p.mode === 'wall' || p.grounded || p.mode === 'air'
       const roll = node.act === 'roll' && p.mode === 'air' && p.vel.y < -11 && p.pos.y - node.y < 2.2
       if (node.act === 'roll' ? roll || p.grounded : settled && ready && left < 0.12 + (node.act === 'run' ? 0 : this.early * p.speed) && (node.act !== 'slide' || p.grounded)) {
-        if (node.act === 'jump' || node.act === 'hop' || node.act === 'kick') { i.jumpHit = true; this.hold = node.act === 'hop' ? 0.1 : 0.7; if (node.act === 'kick') this.kick = 1 }
+        if (node.act === 'jump' || node.act === 'hop' || node.act === 'kick' || node.act === 'let') { i.jumpHit = true; this.hold = node.act === 'hop' ? 0.1 : 0.7; if (node.act === 'kick') this.kick = 1 }
         if (node.act === 'slide' || node.act === 'roll') { i.downHit = true; this.low = node.act === 'slide' ? 0.5 : 0.05 }
         this.px = node.x; this.pz = node.z
         this.n++

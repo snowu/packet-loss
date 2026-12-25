@@ -99,7 +99,7 @@ export class Hand {
   private e = new THREE.Euler()
 
   /** `side` 1 is the right hand. */
-  constructor(private side: number, readonly material: THREE.MeshStandardMaterial, chrome: boolean) {
+  constructor(side: number, readonly material: THREE.MeshStandardMaterial, chrome: boolean) {
     data ??= read()
     dress(material, chrome, data.joints)
     const bones = data.joints.map((o) => { const b = new THREE.Bone(); b.name = o.name; o.m.decompose(b.position, b.quaternion, b.scale); return b })
@@ -112,7 +112,7 @@ export class Hand {
       this.chain.push((f === 'thumb' ? parts.slice(0, 3) : parts.slice(1, 4)).map((bone) => ({ bone, rest: bone.quaternion.clone() })))
     }
     const mesh = new THREE.SkinnedMesh(data.g, material); mesh.add(root); mesh.bind(skeleton, new THREE.Matrix4()); mesh.frustumCulled = false
-    this.group.add(mesh); this.group.scale.x = side // the mesh is a left hand
+    this.group.add(mesh); this.group.scale.x = -side // the mesh is a left hand: palm down, its thumb is to the right
   }
 
   pose() {
@@ -122,6 +122,5 @@ export class Hand {
       else this.e.set(-a * SHARE[k] * UNEVEN[i], k === 0 ? this.spread * (2.4 - i) * 0.16 : 0, 0)
       bone.quaternion.copy(rest).multiply(this.q.setFromEuler(this.e))
     }))
-    this.group.scale.x = this.side
   }
 }

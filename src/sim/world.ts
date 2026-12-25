@@ -18,8 +18,8 @@ export interface Gate { x: number; y: number; z: number; yaw: number; w: number;
 export interface V3 { x: number; y: number; z: number }
 export interface Hit { t: number; nx: number; nz: number; solid: Solid }
 
-/** `kick`: jump at a wall, climb it, turn, and jump off to whatever is behind. */
-export type Do = 'run' | 'jump' | 'hop' | 'slide' | 'roll' | 'kick'
+/** `kick`: jump at a wall, climb it, turn, and jump off to whatever is behind. `let`: let go of a cable, with a jump. */
+export type Do = 'run' | 'jump' | 'hop' | 'slide' | 'roll' | 'kick' | 'let'
 export interface Tip { x: number; z: number; y: number; r: number; id: string; keys: string; thumbs: string }
 export interface Node { x: number; y: number; z: number; act: Do }
 
