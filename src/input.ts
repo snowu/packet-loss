@@ -1,4 +1,5 @@
 // Keyboard and mouse, touch, and gamepad, all turned into the same few numbers.
+import { steady } from './sim/guide'
 import { idle, type Input } from './sim/player'
 
 export class Controls {
@@ -142,7 +143,13 @@ export class Controls {
     const k = this.keys
     this.dx += ((k.has('ArrowLeft') ? 1 : 0) - (k.has('ArrowRight') ? 1 : 0)) * 2.6 * dt
     this.dy += ((k.has('ArrowUp') ? 1 : 0) - (k.has('ArrowDown') ? 1 : 0)) * 1.6 * dt
-    if (this.stick.id >= 0) this.dx -= Math.sign(this.stick.x) * Math.max(0, Math.abs(this.stick.x) - 0.2) * 1.5 * dt
+    if (this.stick.id >= 0) this.dx -= steady(this.stick.x) * 1.3 * dt
+  }
+
+  /** Which way the runner is being pushed, without using anything up. */
+  get steer() {
+    const k = this.keys, s = this.stick, p = this.padMove, on = (a: string, b: string) => (k.has(a) ? 1 : 0) - (k.has(b) ? 1 : 0)
+    return { x: on('KeyD', 'KeyA') + s.x + p.x, y: on('KeyW', 'KeyS') + s.y + p.y }
   }
 
   /** Read what is held, and use up what was pressed. */
@@ -150,7 +157,7 @@ export class Controls {
     const i = idle(), k = this.keys, s = this.stick, p = this.padMove
     i.x = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0) + s.x + p.x
     i.y = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0) + s.y + p.y
-    if (s.id >= 0 && s.y > 0.35) { i.x *= 0.6; i.y = 1 } // a thumb pushed forward means run
+    if (s.id >= 0 && s.y > 0.35) { i.x = steady(s.x) * 0.7; i.y = 1 } // a thumb pushed forward means run
     i.jump = k.has('Space') || this.held.jump.size > 0 || p.jump
     i.down = k.has('ShiftLeft') || k.has('ShiftRight') || k.has('KeyC') || this.held.down.size > 0 || p.down
     i.jumpHit = this.hits.jump; i.downHit = this.hits.down; i.turnHit = this.hits.turn

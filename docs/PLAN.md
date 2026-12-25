@@ -20,12 +20,12 @@ Decided by the owner: movement matters most (smooth, never clunky); Mirror's Edg
 
 ## The look
 
-Decided by the owner: not a copy of Mirror's Edge but the 2D game's cyberpunk rooftops, with neon, weather and stormy nights; proper hands, animation and modelled shapes. More detail is wanted still. It must stay free of lag on a phone: about 550,000 triangles and 210 draw calls at worst there now.
+Decided by the owner: not a copy of Mirror's Edge but the 2D game's cyberpunk rooftops, with neon, weather and stormy nights; proper hands, animation and modelled shapes. More detail is wanted still. It must stay free of lag on a phone: about 640,000 triangles and 270 draw calls at worst there now.
 
 ## Order (proposed)
 
 1. Look: neon city, storm, wet roofs, sculpted hands, clad red walls, four kinds of roof and a jointed body are in. Next: whatever looks cheapest in play.
-2. Controls: the camera, and how it looks round by itself on a phone.
+2. Controls: the view looks ahead by itself on a phone (`src/sim/guide.ts`). Next: how the look feels under the thumb, slow for aiming and fast for a flick.
 3. Modes. The owner is thinking aloud here, nothing is settled:
    - **Free run:** a whole district with no clock, and things to find.
    - **Drones:** searchlights that notice you if you are slow or in the open. Break the line of sight, or outrun them. Still no fighting.

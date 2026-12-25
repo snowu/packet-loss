@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { Sound } from './audio'
 import { Controls } from './input'
 import { Bot } from './sim/bot'
+import { Guide } from './sim/guide'
 import { DT } from './sim/config'
 import { course, spire, yard } from './sim/levels'
 import { medal, MEDALS } from './sim/medals'
@@ -23,13 +24,13 @@ const time = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStar
 // ---- what is remembered between visits ----
 const KEY = 'no-carrier' // the prototype's name; kept so times set on it still load
 interface Best { best: number; splits: number[]; ghost: number[] }
-interface Save { records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; flashes: boolean; hints: Record<string, number> }
+interface Save { records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; flashes: boolean; guide: boolean; hints: Record<string, number> }
 // Records are kept by id: when a course changes, give it a new one, so old times and ghosts retire.
 const COURSES = [
   { id: 'one', name: 'Rooftops', make: course, mood: 'storm' },
   { id: 'two', name: 'The towers', make: spire, mood: 'dusk' },
 ]
-const save: Save = { records: {}, sens: 1, fov: 76, motion: 1, volume: 0.8, invert: false, music: true, flashes: !matchMedia('(prefers-reduced-motion: reduce)').matches, hints: {} }
+const save: Save = { records: {}, sens: 1, fov: 76, motion: 1, volume: 0.8, invert: false, music: true, flashes: !matchMedia('(prefers-reduced-motion: reduce)').matches, guide: matchMedia('(pointer: coarse)').matches, hints: {} }
 try {
   const { best, splits, ghost, course: _, ...rest } = JSON.parse(localStorage.getItem(KEY) ?? '{}')
   Object.assign(save, rest)
@@ -67,7 +68,7 @@ let trail: number[] = []
 // ---- play ----
 type State = 'title' | 'play' | 'pause' | 'over'
 let state: State = 'title', place = 'one', built = 'one' // a course id, or 'yard'
-let run = new Run(course(), true), bot: Bot | null = new Bot(run.world)
+let run = new Run(course(), true), bot: Bot | null = new Bot(run.world), guide = new Guide(run.world)
 function build(mood: string) {
   const m = MOODS[mood]
   stage.load(run.world, m); gl.toneMappingExposure = m.exposure; post.strength = m.bloom
@@ -89,6 +90,7 @@ const KEYS: [string, string, string][] = [
 ]
 const settings = () => `<details><summary>Settings</summary><div>
   <label for="s-sens">Look speed<input id="s-sens" type="range" min="0.2" max="3" step="0.05" value="${save.sens}"></label>
+  <label for="s-guide">Look ahead for me<input id="s-guide" type="checkbox" ${save.guide ? 'checked' : ''}></label>
   <label for="s-fov">Field of view<input id="s-fov" type="range" min="60" max="95" step="1" value="${save.fov}"></label>
   <label for="s-motion">Camera movement<input id="s-motion" type="range" min="0" max="1" step="0.1" value="${save.motion}"></label>
   <label for="s-volume">Volume<input id="s-volume" type="range" min="0" max="1" step="0.05" value="${save.volume}"></label>
@@ -127,7 +129,7 @@ card.addEventListener('click', (e) => {
   input.lock()
 })
 card.addEventListener('input', (e) => {
-  const t = e.target as HTMLInputElement, k = t.id.slice(2) as 'sens' | 'fov' | 'motion' | 'volume' | 'music' | 'flashes' | 'invert'
+  const t = e.target as HTMLInputElement, k = t.id.slice(2) as 'sens' | 'fov' | 'motion' | 'volume' | 'music' | 'flashes' | 'guide' | 'invert'
   ;(save as unknown as Record<string, number | boolean>)[k] = t.type === 'checkbox' ? t.checked : +t.value
   applySettings(); keep()
 })
@@ -135,7 +137,7 @@ card.addEventListener('input', (e) => {
 function begin(demo: boolean) {
   const c = COURSES.find((o) => o.id === place)
   if (built !== place) { run = new Run(c ? c.make() : yard(), !!c); build(c ? c.mood : 'acid'); built = place; said.clear() } else run.restart()
-  bot = demo ? new Bot(run.world) : null
+  bot = demo ? new Bot(run.world) : null; guide = new Guide(run.world)
   trail = []; left = 0; falling = 0; fade = 1; splitT = 0
   run.player.pitch = -0.04
   input.release(); input.dx = input.dy = 0
@@ -193,6 +195,7 @@ function frame(now: number) {
   if (state === 'play') {
     // looking is applied at once, every frame, never smoothed
     p.yaw += input.dx; p.pitch = Math.max(-1.45, Math.min(1.45, p.pitch + input.dy))
+    if (save.guide && !bot && !falling && !run.done) guide.update(p, dt, input.dx, input.dy, input.steer)
   }
   input.dx = input.dy = 0
   if (live) {
