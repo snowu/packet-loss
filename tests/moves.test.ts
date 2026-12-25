@@ -155,3 +155,15 @@ test('random mashing never breaks the body or buries it in a wall', () => {
     }
   }
 }, 60000)
+
+test('Slide held in the air pulls your legs up: over things, onto things, and into a slide', () => {
+  const over = (tuck: boolean) => { const p = flat((s) => s.box(-5, 5, 16.5, 17.3, 0, 1)); let hit = 0; const seen: string[] = []
+    for (let n = 0; n < 700 && p.pos.z > -24; n++) {
+      const jump = p.pos.z < -9.6 && p.pos.z > -14; const i: Input = { ...idle(), y: 1, jump, jumpHit: jump && !hit, down: tuck && p.pos.z < -11, downHit: false }
+      if (jump) hit = 1
+      p.step(i); seen.push(...p.events.splice(0).map((e) => e.type))
+    } return { seen, p } }
+  expect(over(false).seen).toContain('vault')
+  const t = over(true)
+  expect(t.seen).not.toContain('vault'); expect(t.seen).toContain('slide'); expect(t.seen).not.toContain('bonk'); expect(t.p.pos.y).toBe(0)
+})

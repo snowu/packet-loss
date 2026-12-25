@@ -81,10 +81,10 @@ class Limb {
 }
 
 /** Where a hand goes: place, turn, curl of each finger, spread, and how fast it gets there. */
-interface Pose { at: THREE.Vector3; rot: [number, number, number]; curl: number[]; spread: number; quick: number }
+interface Pose { at: THREE.Vector3; rot: [number, number, number]; curl: number[]; spread: number; quick: number; turn?: THREE.Quaternion }
 const FIST = [1.05, 1.42, 1.45, 1.45, 1.42], LOOSE = [0.55, 0.62, 0.78, 0.9, 0.98], OPEN = [0.05, 0.1, 0.06, 0.1, 0.16], REACH = [0.15, 0.2, 0.3, 0.42, 0.52], HOOK = [0.35, 0.95, 0.98, 1, 1], GRIP = [0.95, 1.25, 1.28, 1.3, 1.3]
 const between = (a: number[], b: number[], k: number) => a.map((x, i) => mix(x, b[i], k))
-const UPPER = 0.3, FORE = 0.27, BENDS = 1.05 // how far a wrist will go
+const UPPER = 0.27, FORE = 0.235, BENDS = 0.55, PRESSED = 1.05 // how far a wrist will go: held free, and with weight on it
 
 export class Body {
   arms = new THREE.Group() // in camera space
@@ -98,6 +98,7 @@ export class Body {
   private last = new THREE.Vector2()
   private drop = 0
   private dropV = 0
+  private knees = 0
 
   constructor() {
     const stuff: Stuff = { cloth: trouser, dark, plate, shoe, rubber, light: cyan }
@@ -150,7 +151,7 @@ export class Body {
         }
         case 'air': {
           const fall = Math.min(1, Math.max(0, -p.vel.y / 14)), rise = Math.min(1, Math.max(0, p.vel.y / 7)), w = Math.sin(p.t * 8 + q * 1.2)
-          o = P(v(q * mix(0.31, 0.47, fall), mix(-0.25, -0.12, fall) + rise * (q > 0 ? 0.1 : 0.02) + w * 0.045 * fall, mix(-0.46, -0.44, fall) - rise * 0.05),
+          o = P(v(q * mix(0.29, 0.43, fall), mix(-0.27, -0.15, fall) + rise * (q > 0 ? 0.1 : 0.02) + w * 0.045 * fall, mix(-0.4, -0.38, fall) - rise * 0.04),
             [mix(0.3, 0.1, fall), q * mix(0.1, -0.45, fall), q * mix(-0.65, 0.1, fall)], between(REACH, OPEN, fall), mix(0.35, 1, fall), 12)
           break
         }
@@ -171,8 +172,11 @@ export class Body {
         }
         case 'wall': {
           const w = p.wall!
-          if (q === w.side) { // fingertips trail along it
-            o = P(world(feetPos.x - w.nx * 0.42 + p.vel.x * 0.05, feetPos.y + 1.5 + s * 0.035, feetPos.z - w.nz * 0.42 + p.vel.z * 0.05), [0.75, -q * 0.75, q * 1.1], between(OPEN, REACH, 0.4), 1, 22); tied = true
+          if (q === w.side) { // the palm brushes along it, fingers ahead and a little up
+            const fast = p.speed || 1, tx = p.vel.x / fast, tz = p.vel.z / fast, inv = cam.quaternion.clone().invert()
+            const back = v(w.nx, 0, w.nz).applyQuaternion(inv), z = v(-tx * 0.86, -0.5, -tz * 0.86).applyQuaternion(inv), x = back.clone().cross(z).normalize()
+            o = P(world(feetPos.x - w.nx * 0.4 + tx * 0.4, feetPos.y + 1.4 + s * 0.03, feetPos.z - w.nz * 0.4 + tz * 0.4), [0, 0, 0], between(OPEN, REACH, 0.5), 0.6, 22); tied = true
+            o.turn = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, back, x.clone().cross(back)))
           } else o = P(v(q * 0.36, -0.24 + sw * 0.05, -0.42 - sw * 0.09), [0.35, 0.1 * q, q * -0.8], LOOSE, 0.4)
           break
         }
@@ -189,15 +193,18 @@ export class Body {
       if (!tied) { o.at.x += this.sway.x; o.at.y += this.sway.y + this.drop }
       const k = 1 - Math.exp(-o.quick * dt)
       a.at.lerp(o.at, k)
-      a.rot.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(...o.rot, 'YXZ')), k)
+      a.rot.slerp(o.turn ?? new THREE.Quaternion().setFromEuler(new THREE.Euler(...o.rot, 'YXZ')), k)
       a.spread = mix(a.spread, o.spread, k)
       // fingers close one after another, not all at once
       a.curl.forEach((c, i) => { a.curl[i] = mix(c, o.curl[i], 1 - Math.exp(-(o.quick * 0.9 - i * 1.1) * dt)); a.hand.curl[i] = a.curl[i] })
-      const root = v(q * 0.2, -0.3, 0.06), end = a.at.clone(), mid = bend(root, end, UPPER, FORE, v(q * 0.62, -0.85, 0.28))
+      const root = v(q * 0.2, -0.3, 0.06), end = a.at.clone(), far = end.clone().sub(root), short = far.length() - (UPPER + FORE) * 0.95
+      if (short > 0) root.addScaledVector(far.normalize(), Math.min(short, 0.24)) // the shoulder goes with a long reach
+      const mid = bend(root, end, UPPER, FORE, mode === 'wall' && tied ? v(-q * 0.15, -1, 0.25) : v(q * 0.62, -0.85, 0.28))
       a.limb.set(root, mid, end)
       // a wrist only bends so far: past that the hand follows the arm
       const fore = end.clone().sub(mid).normalize(), aim = AHEAD.clone().applyQuaternion(a.rot), off = aim.angleTo(fore)
-      const turn = new THREE.Quaternion(); if (off > BENDS) turn.setFromUnitVectors(aim, fore).slerp(new THREE.Quaternion(), BENDS / off)
+      const turn = new THREE.Quaternion(); const most = tied && mode !== 'wall' ? PRESSED : BENDS
+      if (off > most) turn.setFromUnitVectors(aim, fore).slerp(new THREE.Quaternion(), most / off)
       a.limb.tip.quaternion.copy(turn).multiply(a.rot)
       a.hand.spread = a.spread; a.hand.pose()
     }
@@ -207,9 +214,12 @@ export class Body {
     this.show = mix(this.show, p.rollT > 0 ? 0 : 1, 1 - Math.exp(-20 * dt))
     this.legs.visible = this.show > 0.5
     const ground = feetPos.y - cam.position.y + 0.085, low = p.mode === 'slide'
-    const hip = low ? Math.max(ground + 0.12, -0.55) : ground + (p.crouched ? 0.5 : 0.86)
+    const hip0 = low ? Math.max(ground + 0.12, -0.55) : ground + (p.crouched ? 0.5 : 0.86)
+    // legs come up for a jump, more over an edge, and all the way when you hold them there
+    const up = p.tuck ? 1 : p.mode === 'air' && p.t < 3 ? 0.93 * Math.min(1, Math.max(0, (p.vel.y + 5) / 6)) : p.mode === 'vault' ? 0.8 : p.mode === 'grab' ? Math.min(0.85, p.t * 2.6) : 0
+    this.knees = mix(this.knees, up, 1 - Math.exp(-(up > this.knees ? 13 : 9) * dt)); const K = this.knees
     // the trunk leans into a run, and back in a slide
-    const waist = v(0, hip + 0.03, low ? 0.06 : 0.19), chest = v(0, Math.max(hip + 0.3, -0.36), low ? 0.42 : 0.3 - run * 0.02)
+    const hip = mix(hip0, Math.max(hip0, -0.52), K), waist = v(0, hip + 0.03, low ? 0.06 : 0.19), chest = v(0, Math.max(hip + 0.3, -0.36), low ? 0.42 : 0.3 - run * 0.02)
     this.trunk.position.copy(waist); this.trunk.quaternion.setFromUnitVectors(UP, chest.sub(waist).normalize()); this.trunk.visible = p.mode !== 'grab' && p.mode !== 'climb'
     this.L.forEach((leg, i) => {
       // a stride: heel down in front, over it, off the toe, then the heel flicks up and the knee drives through
@@ -228,8 +238,9 @@ export class Body {
         const fall = Math.min(1, Math.max(0, (-p.vel.y - 3) / 6))
         f = i ? v(-0.1, ground + mix(0.4, 0.14, fall), mix(0.34, -0.2, fall)) : v(0.1, ground + mix(0.34, 0.1, fall), mix(-0.42, -0.36, fall)); tilt = mix(i ? -0.9 : -0.1, 0.1, fall)
       }
+      if (!low) f.lerp(v(q * 0.13 + (p.mode === 'vault' ? 0.16 : 0), -0.8 - i * 0.05, -0.78 + i * 0.1), K); tilt = mix(tilt, 0.25, K)
       const at = this.feet[i].lerp(f, 1 - Math.exp(-(drive ? 46 : 13) * dt))
-      const root = v(q * 0.092, hip, (low ? 0.02 : 0.17) + (drive ? -z * -0.03 * run : 0)), end = at.clone(), ahead = low ? v(q * 0.12, 1, -0.3) : v(q * 0.08, 0.3, -1)
+      const root = v(q * 0.092, hip, mix(low ? 0.02 : 0.17, -0.02, K) + (drive ? -z * -0.03 * run : 0)), end = at.clone(), ahead = low ? v(q * 0.12, 1, -0.3) : v(q * 0.08, mix(0.3, 1, K), mix(-1, -0.45, K))
       const mid = bend(root, end, THIGH, SHIN, ahead)
       // the knee faces across the leg, so cloth and pad stay in front
       const along = end.clone().sub(root).normalize(), face = mid.clone().sub(root).addScaledVector(along, -mid.clone().sub(root).dot(along))
