@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { Bot } from '../src/sim/bot'
 import { DT, GUIDE } from '../src/sim/config'
 import { Guide, steady } from '../src/sim/guide'
-import { course, spire } from '../src/sim/levels'
+import { course, spire, stack } from '../src/sim/levels'
 import { wrap, type Player } from '../src/sim/player'
 import { Run } from '../src/sim/run'
 
@@ -32,8 +32,8 @@ function play(make: typeof course, way: 'route' | 'short', secs: number, hand: H
   return { run, log, rates }
 }
 
-test('both courses can be run without ever touching the look', () => {
-  for (const make of [course, spire]) {
+test('every course can be run without ever touching the look', () => {
+  for (const make of [course, spire, stack]) {
     const r = play(make, 'route', 90)
     expect(r.log, make.name).toEqual([])
     expect(r.run.done).toBe(true)

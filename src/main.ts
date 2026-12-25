@@ -8,7 +8,7 @@ import { DT, HEIST } from './sim/config'
 import { Chase } from './sim/endless'
 import { district, PACKETS } from './sim/district'
 import { Heist, TERMS } from './sim/heist'
-import { course, spire, yard } from './sim/levels'
+import { course, spire, stack, yard } from './sim/levels'
 import { medal, MEDALS } from './sim/medals'
 import { offline } from './offline'
 import type { Input } from './sim/player'
@@ -35,6 +35,7 @@ interface Save { records: Record<string, Best>; sens: number; fov: number; motio
 const COURSES = [
   { id: 'one', name: 'Rooftops', make: course, mood: 'storm' },
   { id: 'two', name: 'The towers', make: spire, mood: 'dusk' },
+  { id: 'three', name: 'The stack', make: stack, mood: 'acid' },
 ]
 const save: Save = { records: {}, sens: 1, fov: 76, motion: 1, volume: 0.8, invert: false, music: true, flashes: !matchMedia('(prefers-reduced-motion: reduce)').matches, guide: matchMedia('(pointer: coarse)').matches, hints: {}, found: [], far: 0, runs: 0, heist: 0 }
 try {
@@ -377,7 +378,10 @@ function draw(dt: number) {
       $('#clock b').textContent = run instanceof Chase ? metres(run.dist) : job ? fast(job) : time(run.time)
       const s = $('#clock span'); s.textContent = splitT > 0 ? splitText : ''; s.className = splitGood ? 'good' : 'bad'
     }
-    $('#speed b').textContent = `${Math.round(p.speed * 3.6)} km/h`
+    // coming up to a leap that needs it: how fast you have to be, and whether you are
+    const need = run.world.fasts.find((q) => Math.hypot(q.x - p.pos.x, q.z - p.pos.z) < q.r && Math.abs(q.y - p.pos.y) < 4)?.speed ?? 0, kmh = Math.round(p.speed * 3.6)
+    $('#speed b').textContent = need ? `${kmh} of ${Math.round(need * 3.6)} km/h` : `${kmh} km/h`
+    $('#speed').className = need ? (p.speed >= need ? 'enough' : 'need') : ''; $('#speed u').style.left = `${(need / 14.5) * 100}%`
     $('#speed i').style.transform = `scaleX(${Math.min(1, p.speed / 14.5).toFixed(3)})`
   }
   $('#rush').style.opacity = String(Math.max(0, Math.min(0.8, (Math.hypot(p.speed, p.vel.y * 0.6) - 9) / 9)) * save.motion)

@@ -18,8 +18,11 @@ export interface Gate { x: number; y: number; z: number; yaw: number; w: number;
 export interface V3 { x: number; y: number; z: number }
 export interface Hit { t: number; nx: number; nz: number; solid: Solid }
 
-/** `kick`: jump at a wall, climb it, turn, and jump off to whatever is behind. `let`: let go of a cable, with a jump. */
-export type Do = 'run' | 'jump' | 'hop' | 'slide' | 'roll' | 'kick' | 'let'
+/** `kick`: jump at a wall, climb it, turn, and jump off to whatever is behind. `let`: let go of a cable, with a jump.
+ * `again`: caught another wall mid-kick, so climb, turn and kick once more. `turn`: from a wall run, turn and kick straight out. */
+export type Do = 'run' | 'jump' | 'hop' | 'slide' | 'roll' | 'kick' | 'let' | 'again' | 'turn'
+/** A jump that needs speed: how much, and where to start watching for it. */
+export interface Fast extends V3 { r: number; speed: number }
 export interface Tip { x: number; z: number; y: number; r: number; id: string; keys: string; thumbs: string }
 export interface Node { x: number; y: number; z: number; act: Do }
 
@@ -43,6 +46,7 @@ export class World {
   packets: Packet[] = []
   homes: Home[] = []
   tips: Tip[] = []
+  fasts: Fast[] = []
   /** the rounds drones fly */
   patrols: V3[][] = []
   start = { x: 0, y: 0, z: 0, yaw: 0 }
@@ -92,6 +96,7 @@ export class World {
         if (w.way !== 'short') w.route.push(n)
         if (w.way !== 'main') w.short.push(n)
       },
+      fast(r: number, f: number, up: number, reach: number, speed: number) { w.fasts.push({ ...at(r, f), y: y + up, r: reach, speed }) },
       tip(r: number, f: number, up: number, reach: number, id: string, keys: string, thumbs: string) {
         w.tips.push({ ...at(r, f), y: y + up, r: reach, id, keys, thumbs })
       },

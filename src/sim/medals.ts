@@ -1,5 +1,5 @@
 /** Seconds for gold, silver and bronze. Silver suits a clean run of the plain way; gold on the towers needs shortcuts. */
-export const MEDALS: Record<string, [number, number, number]> = { one: [55, 60, 75], two: [40, 48, 65] }
+export const MEDALS: Record<string, [number, number, number]> = { one: [55, 60, 75], two: [40, 48, 65], three: [30, 36, 52] }
 const NAMES = ['Gold', 'Silver', 'Bronze']
 export function medal(course: string, time: number) {
   const i = time ? MEDALS[course].findIndex((t) => time <= t) : -1

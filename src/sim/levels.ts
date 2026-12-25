@@ -235,6 +235,61 @@ export function spire(): World {
   return w
 }
 
+/** The stack: straight up, by turning and kicking, with two leaps that only speed will carry. A checkpoint before each. */
+export function stack(): World {
+  const w = new World()
+  w.start = { x: 0, y: 0, z: 5, yaw: 0 }
+
+  // --- speed made on the flat: two clean vaults, then slide under the bar and leap out of it ---
+  const a = w.section(0, 0, 0, 0)
+  a.roof(-7, 7, -9, 45.6, 0)
+  a.gate(0, -5, 0, 14, -16, 'Start')
+  a.box(-7, 7, 22, 22.8, 0, 1, 'red'); a.box(-7, 7, 31, 31.8, 0, 1, 'red')
+  a.box(-7, 7, 42.4, 43.8, 1.15, 2.6, 'red'); for (const k of [-7, 6.6]) a.box(k, k + 0.4, 42.4, 43.8, 0, 2.6)
+  a.fast(0, 34, 0, 13, 11.7)
+  a.tip(0, 6, 0, 9, 'chain', 'Build speed: <kbd>Space</kbd> as you reach each hurdle, slide, then jump out of the slide', 'Build speed: <b>Jump</b> as you reach each hurdle, <b>Slide</b>, then <b>Jump</b> out of it')
+  a.go(0, 19.7, 'hop'); a.go(0, 28.7, 'hop'); a.go(0, 41, 'slide'); a.go(0, 45.5, 'jump')
+
+  // --- the chimney: up one face, turn, kick to the other, and again ---
+  const b = w.section(0, -3.5, -59.5, 0)
+  b.roof(-7, 7, 0, 26, 0); b.box(-3, 3, -0.06, 0.1, -2.6, -0.1, 'red')
+  b.go(0, 3); b.gate(0, 7, 0, 14, -14, 'The gap')
+  b.roof(-7, 7, 26, 50, 10.6)
+  b.box(-1.6, 1.6, 25.92, 26.1, 0, 10.4, 'red')
+  b.box(-2.4, 2.4, 20.8, 21.6, 3.2, 10, 'wall'); b.box(-1.6, 1.6, 21.5, 21.68, 3.3, 9.8, 'red')
+  for (const k of [-2.4, 2]) b.box(k, k + 0.4, 20.8, 21.6, 0, 3.2, 'duct')
+  b.tip(0, 14, 0, 9, 'chimney', 'Run up the wall, <kbd>Q</kbd>, <kbd>Space</kbd>, and hold <kbd>Space</kbd> to climb the next. Then again', 'Run up the wall, <b>Turn</b>, <b>Jump</b> and hold it to climb the next. Then again')
+  b.go(0, 16); b.go(0, 24.4, 'kick'); b.go(0, 22, 'again', 5); b.go(0, 29, 'run', 10.6)
+
+  // --- the turn-kick: along the wall, then straight off it to the left ---
+  const c = w.section(0, 7.1, -109.5, 0)
+  b.gate(0, 32, 10.6, 14, -4, 'The chimney')
+  c.box(2.6, 3.4, -2, 22, -9, 8, 'red')
+  c.tip(0, -10, 0, 9, 'turnkick', 'Run along the wall, then <kbd>Q</kbd> and <kbd>Space</kbd> to kick straight across', 'Run along the wall, then <b>Turn</b> and <b>Jump</b> to kick straight across')
+  c.go(1.2, -8); c.go(1.5, -1, 'jump'); c.go(2.5, 4, 'run', 1); c.go(2.2, 14.6, 'turn', 1); c.go(-6, 16, 'run', 1)
+  c.roof(-34, -3.4, 12, 21, 1); c.box(-3.5, -3.34, 13, 20, -1.6, 0.9, 'red')
+
+  // --- speed off the glass ---
+  const d = w.section(-20, 8.1, -125.7, 90)
+  d.gate(0, 0, 0, 10, -18, 'The turn-kick')
+  d.box(-4.7, 4.7, 14.4, 31, -12, -3, 'slope', -6); d.roof(-4.7, 4.7, 31, 34, -6)
+  d.fast(0, 27, -4, 11, 13)
+  d.go(0, 0); d.go(0, 13); d.go(0, 33.4, 'jump', -6)
+  d.roof(-6, 6, 48, 72, -7.5); d.box(-3, 3, 47.94, 48.1, -10.1, -7.6, 'red')
+
+  // --- all of it: along one wall, turn, kick, up the other, turn, and kick to the roof ---
+  const g = w.section(-20 - 72, 0.6, -125.7, 90)
+  d.go(0, 52, 'run', -7.5); d.gate(0, 54, -7.5, 12, -18, 'The glass')
+  g.box(-3.4, -2.6, -2, 20, -9, 8, 'red')
+  g.roof(2.6, 20, 0, 22, 6.4); g.box(2.52, 2.7, 0, 20, -8, 6.2, 'red')
+  g.go(1.2, -8); g.go(1.5, -1, 'jump'); g.go(2.5, 4, 'run', 1); g.go(2.2, 10.5, 'turn', 1); g.go(-5, 13, 'again', 3); g.go(6, 13, 'run', 6.4)
+  g.tip(0, -9, 0, 8, 'both', 'Wall run, <kbd>Q</kbd>, <kbd>Space</kbd>, climb, <kbd>Q</kbd>, <kbd>Space</kbd>', 'Wall run, <b>Turn</b>, <b>Jump</b>, climb, <b>Turn</b>, <b>Jump</b>')
+  const h = w.section(g.at(14, 11).x, 7, g.at(14, 11).z, 0)
+  h.go(0, 0); h.gate(0, 0, 0, 8, -8, 'The top', true)
+  dress(w, 23, 8, 2.6)
+  return w
+}
+
 /** One big roof with every move on it, to play about on; `hunted` puts a drone over it. */
 export function yard(hunted = false): World {
   const w = new World()
