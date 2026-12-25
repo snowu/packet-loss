@@ -33,10 +33,13 @@ kbd { font: inherit; font-weight: 750; background: #fff; color: var(--ink); padd
 
 #card { position: fixed; inset: 0; display: flex; align-items: stretch; pointer-events: none }
 #card:empty { display: none }
-#card > section { pointer-events: auto; background: var(--red); color: #fff; width: min(440px, 100%); padding: clamp(20px, 5vh, 52px) clamp(22px, 4vw, 48px); display: flex; flex-direction: column; justify-content: center; gap: clamp(10px, 2.4vh, 22px); overflow-y: auto; max-height: 100% }
+#card > section { pointer-events: auto; background: var(--red); color: #fff; width: min(440px, 100%); padding: clamp(20px, 5vh, 52px) clamp(22px, 4vw, 48px); display: flex; flex-direction: column; gap: clamp(10px, 2.4vh, 22px); overflow-y: auto; max-height: 100% }
+#card > section > :first-child { margin-top: auto } #card > section > :last-child { margin-bottom: auto }
 h1 { font-size: clamp(44px, 9.5vh, 82px); line-height: .88; font-stretch: 125%; font-weight: 850; letter-spacing: -.02em }
 h2 { font-size: clamp(30px, 7vh, 52px); line-height: .95; font-stretch: 120%; font-weight: 820; letter-spacing: -.015em; font-variant-numeric: tabular-nums }
 #card p { max-width: 38ch }
+.medal { align-self: flex-start; padding: 4px 14px; font-weight: 800; font-size: 20px; color: var(--ink) }
+.gold { background: #ffc928 } .silver { background: #dfe6ec } .bronze { background: #d99a63 }
 .go { display: grid; gap: 8px }
 .go button { appearance: none; border: 0; min-height: 52px; padding: 10px 18px; font: 720 18px/1.2 'Archivo Variable', sans-serif; text-align: left; background: rgb(0 0 0 / .2); color: #fff; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 12px }
 .go button:first-child { background: #fff; color: var(--ink) }
@@ -51,4 +54,4 @@ input { accent-color: #fff; width: 100% } input[type=checkbox] { width: 24px; he
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 15px } td { padding: 3px 0 } td + td { text-align: right }
 #rotate { display: none; position: fixed; inset: 0; background: var(--red); color: #fff; font-size: 30px; font-weight: 800; place-items: center; text-align: center; padding: 30px }
 @media (orientation: portrait) and (pointer: coarse) { .playing #rotate { display: grid } }
-@media (max-height: 460px) { #card > section { justify-content: flex-start; padding-block: 16px } h1 { font-size: 40px } .go button { min-height: 44px; padding-block: 6px } }
+@media (max-height: 460px) { #card > section { padding-block: 16px } h1 { font-size: 40px } .go button { min-height: 44px; padding-block: 6px } }

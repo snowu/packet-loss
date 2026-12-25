@@ -1,6 +1,6 @@
 // The runner. Pure rules: no three.js, no DOM, one fixed step at a time.
 import { AIR, BODY, CLIMB, DT, GRAB, LAND, PAD, RUN, SLIDE, VAULT, WALL, ZIP } from './config'
-import type { Hit, Solid, V3, World, Zip } from './world'
+import type { Hit, Pad, Solid, V3, World, Zip } from './world'
 
 export type Mode = 'ground' | 'air' | 'slide' | 'vault' | 'grab' | 'climb' | 'wall' | 'zip'
 export interface Input {
@@ -142,7 +142,9 @@ export class Player {
 
   private ground(i: Input) {
     const w = this.wish(i), v = this.vel
-    if (this.jumpBuf > 0 && this.rollT < LAND.roll * 0.45 && this.stand()) {
+    // pressed a moment before a spring pad: wait for it
+    if (this.jumpBuf > 0 && !this.onPad() && this.onPad(AIR.buffer)) this.jumpBuf = AIR.buffer
+    else if (this.jumpBuf > 0 && this.rollT < LAND.roll * 0.45 && this.stand()) {
       if (this.tryVault(w, true)) return
       return this.jump(AIR.jump, i)
     }
@@ -193,9 +195,14 @@ export class Player {
     this.air(i)
   }
 
-  private onPad() {
+  /** The spring pad underfoot, or the one we will be on within `soon` seconds. */
+  private onPad(soon = 0): Pad | undefined {
+    if (soon) for (let t = soon / 4; t <= soon; t += soon / 4) { const p = this.padAt(this.pos.x + this.vel.x * t, this.pos.z + this.vel.z * t); if (p) return p }
+    return soon ? undefined : this.padAt(this.pos.x, this.pos.z)
+  }
+  private padAt(x: number, z: number) {
     return this.world.pads.find((p) => {
-      const dx = this.pos.x - p.x, dz = this.pos.z - p.z, c = Math.cos(p.yaw), s = Math.sin(p.yaw)
+      const dx = x - p.x, dz = z - p.z, c = Math.cos(p.yaw), s = Math.sin(p.yaw)
       return Math.abs(this.pos.y - p.y) < 0.6 && Math.abs(dx * c - dz * s) < p.w / 2 + 0.3 && Math.abs(dx * s + dz * c) < p.d / 2 + 0.3
     })
   }
@@ -434,6 +441,9 @@ export class Player {
       const k = 1 / Math.hypot(1, ahead), dx = (-uz * side + ux * ahead) * k, dz = (ux * side + uz * ahead) * k
       const h = this.world.cast(p.x, p.z, dx, dz, (BODY.radius + WALL.reach) * (ahead ? 1.3 : 1), p.y + 0.35, p.y + 1.3)[0]
       if (!h) continue
+      // posts and corners are not walls: there must be a stride or two of it
+      const b = h.solid, along = Math.abs(h.nz * b.c - h.nx * -b.s) * b.hx + Math.abs(-h.nx * b.c + h.nz * b.s) * b.hz
+      if (along < 1) continue
       const d = -(dx * h.nx + dz * h.nz) * h.t
       // it must already be beside us, or we would lose it again at once
       if (ahead && !this.world.cast(p.x, p.z, -h.nx, -h.nz, BODY.radius + WALL.reach + 0.1, p.y + 0.35, p.y + 1.3).some((o) => o.solid === h.solid)) continue

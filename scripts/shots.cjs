@@ -1,4 +1,4 @@
-// Pictures along the course, run by the bot. node scripts/shots.cjs <out dir> [seconds...]
+// Pictures along the course, run by the bot. [COURSE=two] [SHORT=1] node scripts/shots.cjs <out dir> [seconds...]
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path')
 const out = process.argv[2] || 'shots', at = process.argv.slice(3).map(Number)
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' }
@@ -9,7 +9,7 @@ srv.listen(0, async () => {
   p.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning' && !/GPU stall|swiftshader/i.test(m.text())) console.log(m.text().slice(0, 1200)) }); p.on('pageerror', (e) => console.log('ERR', e.stack))
   await p.goto(`http://localhost:${srv.address().port}/`)
   await p.waitForTimeout(2500); await p.screenshot({ path: `${out}/title.png` })
-  await p.evaluate(() => { nc.begin(false); nc.useBot(); nc.stop(); document.querySelector('#card').innerHTML = ''; document.querySelector('#fade').style.display = 'none' })
+  await p.evaluate(([c, s]) => { nc.place(c); nc.begin(false); nc.useBot(s); nc.stop(); document.querySelector('#card').innerHTML = ''; document.querySelector('#fade').style.display = 'none' }, [process.env.COURSE || 'one', !!process.env.SHORT])
   let t = 0
   for (const s of at) {
     await p.evaluate((n) => nc.step(n), Math.round((s - t) * 120)); t = s

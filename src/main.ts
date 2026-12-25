@@ -4,7 +4,8 @@ import { Sound } from './audio'
 import { Controls } from './input'
 import { Bot } from './sim/bot'
 import { DT } from './sim/config'
-import { course, yard } from './sim/levels'
+import { course, spire, yard } from './sim/levels'
+import { medal, MEDALS } from './sim/medals'
 import { offline } from './offline'
 import type { Input } from './sim/player'
 import { Run } from './sim/run'
@@ -16,11 +17,21 @@ const time = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStar
 
 // ---- what is remembered between visits ----
 const KEY = 'no-carrier' // the prototype's name; kept so times set on it still load
-interface Save { best: number; splits: number[]; ghost: number[]; course: string; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; hints: Record<string, number> }
-const COURSE = 'one' // change this when the course changes, so old times and ghosts retire
-const save: Save = { best: 0, splits: [], ghost: [], course: COURSE, sens: 1, fov: 76, motion: 1, volume: 0.8, invert: false, music: true, hints: {} }
-try { Object.assign(save, JSON.parse(localStorage.getItem(KEY) ?? '{}')) } catch { /* private window */ }
-if (save.course !== COURSE) { save.best = 0; save.splits = []; save.ghost = []; save.course = COURSE }
+interface Best { best: number; splits: number[]; ghost: number[] }
+interface Save { records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; hints: Record<string, number> }
+// Records are kept by id: when a course changes, give it a new one, so old times and ghosts retire.
+const COURSES = [
+  { id: 'one', name: 'Rooftops', make: course },
+  { id: 'two', name: 'The towers', make: spire },
+]
+const save: Save = { records: {}, sens: 1, fov: 76, motion: 1, volume: 0.8, invert: false, music: true, hints: {} }
+try {
+  const { best, splits, ghost, course: _, ...rest } = JSON.parse(localStorage.getItem(KEY) ?? '{}')
+  Object.assign(save, rest)
+  if (best && !save.records.one) save.records.one = { best, splits, ghost } // from when there was only one course
+} catch { /* private window */ }
+const none: Best = { best: 0, splits: [], ghost: [] }
+const record = () => save.records[place] ?? none
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)) } catch { /* private window */ } }
 
 // ---- the stage ----
@@ -55,7 +66,7 @@ let trail: number[] = []
 
 // ---- play ----
 type State = 'title' | 'play' | 'pause' | 'over'
-let state: State = 'title', place: 'course' | 'yard' = 'course'
+let state: State = 'title', place = 'one', built = 'one' // a course id, or 'yard'
 let run = new Run(course(), true), bot: Bot | null = new Bot(run.world)
 stage.load(run.world)
 const input = new Controls(canvas, $('#touch'))
@@ -78,6 +89,11 @@ const settings = () => `<details><summary>Settings</summary><div>
   <label for="s-invert">Invert look<input id="s-invert" type="checkbox" ${save.invert ? 'checked' : ''}></label></div></details>`
 const controls = () => `<dl>${KEYS.filter((k) => !touch || k[2]).map((k) => `<dt>${touch ? k[2] : k[1]}</dt><dd>${k[0]}</dd>`).join('')}</dl>`
 
+const entry = (c: { id: string; name: string }) => {
+  const b = save.records[c.id]?.best ?? 0, m = medal(c.id, b).name
+  return `<button type="button" data-go="${c.id}">${c.name} <small>${b ? `${time(b)}${m ? `, ${m.toLowerCase()}` : ''}` : `Gold ${time(MEDALS[c.id][0])}`}</small></button>`
+}
+
 function show(s: State) {
   state = s
   input.playing = s === 'play'
@@ -88,7 +104,7 @@ function show(s: State) {
   if (s !== 'play') { input.unlock(); hint.classList.remove('on') }
   if (s === 'play') card.innerHTML = ''
   if (s === 'title') card.innerHTML = `<section><h1>Packet Loss</h1><p>You carry what the network can’t. Run the roofs, follow the red, and don’t slow down.</p>
-    <div class="go"><button type="button" data-go="course">Run <small>${save.best ? `Best ${time(save.best)}` : 'One minute, if you’re good'}</small></button><button type="button" data-go="yard">Practice yard <small>No clock</small></button></div>${controls()}${settings()}</section>`
+    <div class="go">${COURSES.map(entry).join('')}<button type="button" data-go="yard">Practice yard <small>No clock</small></button></div>${controls()}${settings()}</section>`
   if (s === 'pause') card.innerHTML = `<section><h2>Paused</h2><div class="go"><button type="button" data-go="on">Carry on</button><button type="button" data-go="again">Restart</button><button type="button" data-go="title">Menu</button></div>${controls()}${settings()}</section>`
 }
 
@@ -96,8 +112,8 @@ card.addEventListener('click', (e) => {
   const go = (e.target as HTMLElement).closest<HTMLElement>('[data-go]')?.dataset.go
   if (!go) return
   sound.start()
-  if (go === 'title') { place = 'course'; begin(true); return }
-  if (go === 'course' || go === 'yard') { place = go; begin(false) }
+  if (go === 'title') { if (place === 'yard') place = 'one'; begin(true); return }
+  if (go === 'yard' || COURSES.some((c) => c.id === go)) { place = go; begin(false) }
   if (go === 'again') begin(false)
   if (go === 'on') show('play')
   input.lock()
@@ -109,8 +125,8 @@ card.addEventListener('input', (e) => {
 })
 
 function begin(demo: boolean) {
-  const yardNow = !run.timed
-  if ((place === 'yard') !== yardNow) { run = new Run(place === 'yard' ? yard() : course(), place === 'course'); stage.load(run.world) } else run.restart()
+  const c = COURSES.find((o) => o.id === place)
+  if (built !== place) { run = new Run(c ? c.make() : yard(), !!c); stage.load(run.world); built = place; said.clear() } else run.restart()
   bot = demo ? new Bot(run.world) : null
   trail = []; left = 0; falling = 0; fade = 1; splitT = 0
   run.player.pitch = -0.04
@@ -123,16 +139,17 @@ input.onBack = () => { if (!run.done) { run.respawn(); fade = 0.8; falling = 0 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') show('pause'); sound.pause(document.hidden) })
 
 function finish() {
-  const t = run.time, old = save.best, best = !old || t < old
+  const t = run.time, was = record(), old = was.best, best = !old || t < old
   const rows = run.splits.map((s, i) => {
-    const d = save.splits[i] ? s - save.splits[i] : 0
+    const d = was.splits[i] ? s - was.splits[i] : 0
     return `<tr><td>${run.world.gates[i + 1].name}</td><td>${time(s)}</td><td>${d ? (d > 0 ? '+' : '−') + Math.abs(d).toFixed(2) : ''}</td></tr>`
   }).join('')
-  if (best) { save.best = t; save.splits = [...run.splits]; save.ghost = trail.map((n) => Math.round(n * 100) / 100); keep() }
+  if (best) { save.records[place] = { best: t, splits: [...run.splits], ghost: trail.map((n) => Math.round(n * 100) / 100) }; keep() }
+  const won = medal(place, t), other = COURSES.find((c) => c.id !== place)!
   sound.gate(true)
   show('over')
-  card.innerHTML = `<section><h2>${time(t)}</h2><p>${best ? (old ? `New best, by ${(old - t).toFixed(2)} seconds.` : 'Your first time across. Now chase it.') : `${(t - old).toFixed(2)} seconds off your best.`} Top speed ${Math.round(run.tops * 3.6)} km/h, ${run.falls === 0 ? 'no falls' : run.falls === 1 ? 'one fall' : `${run.falls} falls`}.</p>
-    <table>${rows}</table><div class="go"><button type="button" data-go="again">Run it again</button><button type="button" data-go="yard">Practice yard</button><button type="button" data-go="title">Menu</button></div></section>`
+  card.innerHTML = `<section><h2>${time(t)}</h2>${won.name ? `<p class="medal ${won.name.toLowerCase()}">${won.name}</p>` : ''}<p>${best ? (old ? `New best, by ${(old - t).toFixed(2)} seconds.` : 'Your first time across. Now chase it.') : `${(t - old).toFixed(2)} seconds off your best.`} Top speed ${Math.round(run.tops * 3.6)} km/h, ${run.falls === 0 ? 'no falls' : run.falls === 1 ? 'one fall' : `${run.falls} falls`}.${won.next ? ` ${won.next.name} is ${time(won.next.time)}.` : ''}</p>
+    <table>${rows}</table><div class="go"><button type="button" data-go="again">Run it again</button>${entry(other)}<button type="button" data-go="title">Menu</button></div></section>`
 }
 
 // ---- a word of help the first few times each thing comes up ----
@@ -145,11 +162,13 @@ const HINTS: [number, string, string, string][] = [
   [118, 'zip', 'Jump at a red cable to ride it', 'Jump at a red cable to ride it'],
 ]
 function hints() {
-  if (run.timed && run.gate < 2) {
+  const at = run.player.pos
+  for (const t of run.world.tips) if (!said.has(t.id) && (save.hints[t.id] ?? 0) < 3 && Math.hypot(at.x - t.x, at.z - t.z) < t.r && Math.abs(at.y - t.y) < 3) say(t.id, touch ? t.thumbs : t.keys)
+  if (place === 'one' && run.gate < 2) {
     const d = run.gate === 1 && run.player.pos.y > 1 ? 118 : -run.player.pos.z
     for (const [at, id, key, thumb] of HINTS) if (d > at && d < at + 9 && (save.hints[id] ?? 0) < 3 && !said.has(id)) say(id, touch ? thumb : key)
   }
-  if (run.player.mode === 'air' && run.player.vel.y < -7 && run.gate >= 3 && (save.hints.roll ?? 0) < 3 && !said.has('roll')) say('roll', touch ? 'Big drop: <b>Slide</b> just before you land to roll' : 'Big drop: <kbd>Shift</kbd> just before you land to roll')
+  if (run.player.mode === 'air' && run.player.vel.y < -7 && run.player.vel.y < (place === 'one' ? -7 : -13) && (place !== 'one' || run.gate >= 3) && (save.hints.roll ?? 0) < 3 && !said.has('roll')) say('roll', touch ? 'Big drop: <b>Slide</b> just before you land to roll' : 'Big drop: <kbd>Shift</kbd> just before you land to roll')
 }
 const said = new Set<string>()
 function say(id: string, html: string) { said.add(id); save.hints[id] = (save.hints[id] ?? 0) + 1; keep(); hint.innerHTML = html; hint.classList.add('on'); hintT = 2.6 }
@@ -187,7 +206,7 @@ function frame(now: number) {
       }
       if (run.passed !== null && !bot) {
         if (run.done) { finish(); break }
-        const old = save.splits[run.passed - 1], t = run.splits[run.passed - 1]
+        const old = record().splits[run.passed - 1], t = run.splits[run.passed - 1]
         splitGood = !old || t <= old; splitText = old ? (t > old ? '+' : '−') + Math.abs(t - old).toFixed(2) : time(t); splitT = 2.2
         sound.gate(false)
       }
@@ -210,7 +229,7 @@ function draw(dt: number) {
     body.update(p, dt, cam, feet, eye.phase)
   }
   stage.update(clock, cam.position)
-  const g = save.ghost, at = run.time / GHOST, n = Math.floor(at)
+  const g = record().ghost, at = run.time / GHOST, n = Math.floor(at)
   ghost.visible = state === 'play' && run.timed && run.going && (n + 2) * 3 <= g.length
   if (ghost.visible) {
     const f = at - n, a = n * 3
@@ -251,4 +270,4 @@ run.player.pitch = -0.04
 requestAnimationFrame(frame)
 
 // for the screenshot script
-Object.assign(window, { nc: { get run() { return run }, begin, save, place: (p: 'course' | 'yard') => { place = p }, useBot() { bot = new Bot(run.world) }, draw, cam, step(n: number) { for (let i = 0; i < n; i++) { if (bot) run.step(bot.step(run.player)); eye.update(run.player, DT, cam, feet.copy(run.player.pos as THREE.Vector3), save); body.update(run.player, DT, cam, feet, eye.phase); run.player.events.length = 0 } }, stop() { state = 'pause' } } })
+Object.assign(window, { nc: { get run() { return run }, begin, save, place: (p: string) => { place = p }, useBot(short = false) { bot = new Bot(run.world, run.world[short ? 'short' : 'route']) }, draw, cam, step(n: number) { for (let i = 0; i < n; i++) { if (bot) run.step(bot.step(run.player)); eye.update(run.player, DT, cam, feet.copy(run.player.pos as THREE.Vector3), save); body.update(run.player, DT, cam, feet, eye.phase); run.player.events.length = 0 } }, stop() { state = 'pause' } } })

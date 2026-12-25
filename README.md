@@ -4,7 +4,7 @@
 
 First-person rooftop parkour that owes a great deal to Mirror's Edge. No fighting: just momentum, and a clean line across the city.
 
-**Status:** being rebuilt from the 2D runner, which is parked in [`legacy/`](legacy/). So far there is one timed course that uses every move, checkpoint splits, the ghost of your best run, and a practice yard with no clock. [docs/PLAN.md](docs/PLAN.md) says what comes next.
+**Status:** being rebuilt from the 2D runner, which is parked in [`legacy/`](legacy/). So far there are two timed courses with medals, checkpoint splits and the ghost of your best run, and a practice yard with no clock. The second course, the towers, climbs 25 metres and dives back down, with a shortcut on every leg; gold needs them. [docs/PLAN.md](docs/PLAN.md) says what comes next.
 
 ## Play
 
@@ -36,7 +36,7 @@ npm run dev
 
 - `src/sim/` is the game: no three.js and no DOM, stepped 120 times a second. `config.ts` holds every number worth tuning, and `levels.ts` lays out the roofs.
 - `src/view/` draws it. `src/audio.ts` makes every sound; there are no audio files.
-- `npm test` has a bot run the whole course by the player's own rules, checks each move, mashes random buttons to look for ways to get stuck, and checks that the camera never jolts.
+- `npm test` has a bot run every way through every course by the player's own rules, again with hurried timing, checks that each shortcut saves time, checks each move, mashes random buttons to look for ways to get stuck, and checks that the camera never jolts.
 - `npm run single` packs the game into one file, `dist/packet-loss.html`.
 - After `npm run build`, `node scripts/shots.cjs <folder> 2 8 13.5` takes pictures at those seconds of the bot's run (needs Playwright).
-- When the course changes, change `COURSE` in `src/main.ts` so old times and ghosts retire.
+- When a course changes, give it a new id in `COURSES` (`src/main.ts`) and `src/sim/medals.ts`, so old times and ghosts retire.
