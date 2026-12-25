@@ -1,169 +1,36 @@
 <!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <meta name="theme-color" content="#05040d" />
-    <meta name="description" content="A cyberpunk rooftop runner. Vault, slide, roll, wall-run and zip across the city: beat the clock in time trials or chain combos in endless." />
-    <title>Packet Loss</title>
-    <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="icon" type="image/png" href="/icon-192.png" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Packet Loss" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
-  </head>
-  <body class="pixel">
-    <div id="app"></div>
-
-    <div id="hud" class="hud is-hidden">
-      <div class="hud-tl">
-        <div class="chip dist"><span id="score">0</span><small id="score-unit">PTS</small></div>
-        <div class="sub"><span id="sub-a">BEST 0</span><span class="dot"></span><span id="sub-b"></span></div>
-        <div id="lives" class="lives"></div>
-        <div id="chrome-row" class="chrome-row"></div>
-      </div>
-      <div class="hud-tc" id="trial-hud">
-        <div class="timer" id="timer">0:00.00</div>
-        <div class="progress"><i id="progress-fill"></i><span id="progress-ticks"></span></div>
-        <div class="delta" id="delta"></div>
-        <div class="trace-wrap" id="trace-wrap">
-          <div class="trace-label"><span>TRACE</span><b id="trace-val">0%</b></div>
-          <div class="trace"><i id="trace-fill"></i></div>
-          <div class="contract" id="contract"></div>
-        </div>
-      </div>
-      <div class="hud-tr">
-        <button id="btn-focus" class="icon-btn touch-only" aria-label="Focus">◎</button>
-        <button class="icon-btn fs-toggle" aria-label="Fullscreen"><svg class="fs-enter" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 1h5v2H3v3H1zM10 1h5v5h-2V3h-3zM1 10h2v3h3v2H1zM13 10h2v5h-5v-2h3z"/></svg><svg class="fs-exit" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1h2v5H1V4h3zM10 1h2v3h3v2h-5zM1 10h5v5H4v-3H1zM10 10h5v2h-3v3h-2z"/></svg></button>
-        <button id="btn-mute" class="icon-btn" aria-label="Mute">♪</button>
-        <button id="btn-pause" class="icon-btn" aria-label="Pause">❚❚</button>
-      </div>
-      <div class="hud-bl">
-        <div class="meter-label"><span>SPEED</span><b id="speed-val">0</b></div>
-        <div class="speed" id="speed-segs"></div>
-        <div class="meter-label focus-label"><span>FOCUS</span><b id="focus-key" class="key-only">E</b></div>
-        <div class="focus"><i id="focus-fill"></i></div>
-      </div>
-      <div id="combo" class="combo">
-        <div class="combo-moves" id="combo-moves"></div>
-        <div class="combo-points"><span id="combo-pts">0</span><b id="combo-mult">×1</b></div>
-        <div class="combo-bar"><i id="combo-fill"></i></div>
-      </div>
-      <div id="countdown" class="countdown"></div>
-      <div id="banner" class="banner"></div>
-      <div id="hint" class="hint"></div>
-      <div id="toasts" class="toasts"></div>
-      <div id="touch-zones" class="touch-zones">
-        <div class="zone left"><b>SLIDE · ROLL</b><span>tap the left side</span></div>
-        <div class="zone right"><b>JUMP</b><span>hold for height</span></div>
-      </div>
-    </div>
-
-    <div id="title" class="screen">
-      <div class="card">
-        <div class="kicker"><i></i>DATA COURIER · ROOFTOP RUN</div>
-        <h1>PACKET<br /><em>LOSS</em></h1>
-        <ul id="menu" class="menu"></ul>
-        <div class="city-pick"><span>RUNNER</span><button id="runner-prev" aria-label="Previous runner">‹</button><em id="runner-name">COURIER</em><button id="runner-next" aria-label="Next runner">›</button></div>
-        <div class="unlock-note perk" id="runner-perk"></div>
-        <div class="unlock-note" id="unlock-note"></div>
-        <div class="city-pick" id="threat-pick"><span>THREAT</span><button id="threat-prev" aria-label="Lower threat">‹</button><em id="threat-name">0</em><button id="threat-next" aria-label="Higher threat">›</button></div>
-        <div class="city-pick" id="fixer-pick"><span>REP</span><em id="rep-total">0</em><button id="btn-fixer" class="wide" aria-label="Open the fixer">FIXER ›</button></div>
-        <div class="city-pick"><span>CITY</span><button id="city-prev" aria-label="Previous city palette">‹</button><em id="city-name">DRIFT</em><button id="city-next" aria-label="Next city palette">›</button></div>
-        <div class="menu-help key-only"><kbd>↑</kbd><kbd>↓</kbd> choose · <kbd>←</kbd><kbd>→</kbd> city · <kbd>Q</kbd><kbd>E</kbd> runner · <kbd>T</kbd> threat · <kbd>F</kbd> fixer · <kbd>SPACE</kbd> run · <kbd>R</kbd> restart</div>
-        <dl class="controls key-only">
-          <dt><kbd>SPACE</kbd></dt><dd>Jump — hold for height, into walls to climb</dd>
-          <dt><kbd>S</kbd></dt><dd>Slide — right on touchdown to chain it, before a big drop to roll</dd>
-          <dt><kbd>E</kbd></dt><dd>Focus — slow time when charged</dd>
-        </dl>
-        <dl class="controls touch-only">
-          <dt>RIGHT</dt><dd>Jump — hold for height</dd>
-          <dt>LEFT</dt><dd>Slide — right on touchdown to chain it, before a big drop to roll</dd>
-        </dl>
-      </div>
-      <div class="corner">
-        <button class="icon-btn fs-toggle" aria-label="Fullscreen"><svg class="fs-enter" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 1h5v2H3v3H1zM10 1h5v5h-2V3h-3zM1 10h2v3h3v2H1zM13 10h2v5h-5v-2h3z"/></svg><svg class="fs-exit" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1h2v5H1V4h3zM10 1h2v3h3v2h-5zM1 10h5v5H4v-3H1zM10 10h5v2h-3v3h-2z"/></svg></button>
-      </div>
-      <div class="rotate touch-only">Turn your phone sideways for a wider view</div>
-      <div class="ios-tip">Play fullscreen: tap <b>Share</b> → <b>Add to Home Screen</b></div>
-    </div>
-
-    <div id="over" class="screen is-hidden">
-      <div class="card">
-        <div class="kicker"><i></i><span id="over-kicker">RUN OVER</span></div>
-        <h1 id="over-title">OUT OF <em>LIVES</em></h1>
-        <div class="result"><span id="over-main">0</span><small id="over-unit">PTS</small></div>
-        <div id="over-best" class="best-line"></div>
-        <div id="over-medals" class="medals"></div>
-        <div class="stats" id="over-stats"></div>
-        <ol id="over-splits" class="splits"></ol>
-        <div class="actions">
-          <button id="btn-retry" class="action primary">RETRY <kbd class="key-only">SPACE</kbd></button>
-          <button id="btn-menu" class="action">MENU <kbd class="key-only">ESC</kbd></button>
-        </div>
-      </div>
-    </div>
-
-    <div id="fixer" class="screen shop is-hidden">
-      <div class="card wide">
-        <div class="kicker"><i></i><span>BETWEEN HEISTS</span></div>
-        <h1>THE <em>FIXER</em></h1>
-        <div class="shop-status"><span id="fixer-rep">REP 0</span></div>
-        <div class="shop-tip">Every heist pays rep, win or lose. What you buy here turns up in the heists after.</div>
-        <ul id="fixer-list" class="fixer-list"></ul>
-        <div class="actions"><button id="btn-fixer-close" class="action">BACK <kbd class="key-only">ESC</kbd></button></div>
-      </div>
-    </div>
-
-    <div id="shop" class="screen shop is-hidden">
-      <div class="card wide">
-        <div class="kicker"><i></i><span id="shop-kicker">UPLINK</span></div>
-        <h1>STREET <em>DOC</em></h1>
-        <div class="shop-status"><span id="shop-creds">¢ 0</span><span id="shop-integrity" class="lives"></span></div>
-        <div class="shop-payout" id="shop-payout"></div>
-        <div class="shop-tip" id="shop-tip"></div>
-        <ul id="shop-offer" class="offer"></ul>
-        <div class="actions shop-actions">
-          <button id="btn-repair" class="action">REPAIR</button>
-          <button id="btn-reroll" class="action">REROLL</button>
-          <button id="btn-deal" class="action deal"></button>
-        </div>
-        <div class="shop-routes">
-          <span>WAY ON</span>
-          <button id="btn-route-a" class="route"></button>
-          <button id="btn-route-b" class="route"></button>
-        </div>
-        <div class="shop-owned" id="shop-owned"></div>
-        <div class="menu-help key-only"><kbd>↑</kbd><kbd>↓</kbd> choose · <kbd>SPACE</kbd> install · buy · take a way on</div>
-      </div>
-    </div>
-
-    <div id="paused" class="screen is-hidden">
-      <div class="card small">
-        <div class="kicker"><i></i>PAUSED</div>
-        <h1>TAKE A <em>BREATH</em></h1>
-        <div class="actions">
-          <button id="btn-resume" class="action primary">RESUME <kbd class="key-only">ESC</kbd></button>
-          <button id="btn-restart" class="action">RESTART <kbd class="key-only">R</kbd></button>
-          <button id="btn-quit" class="action">MENU <kbd class="key-only">ENTER</kbd></button>
-        </div>
-      </div>
-    </div>
-
-    <aside id="app-release" class="app-release" hidden aria-label="App version">
-      <span id="app-version"></span><button id="check-updates" type="button">CHECK UPDATES</button>
-      <span id="update-status" role="status" aria-live="polite"></span>
-    </aside>
-    <aside id="app-update" class="app-update" hidden aria-label="App update">
-      <div><strong>NEW VERSION AVAILABLE</strong><p id="update-message" role="status" aria-live="polite"></p></div>
-      <button id="update-now" type="button">UPDATE NOW</button>
-    </aside>
-
-    <script type="module" src="/src/main.js"></script>
-  </body>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>Packet Loss</title>
+  <meta name="claude:search" content="Packet Loss is a first-person rooftop parkour game. Sprint, vault, slide, wall-run, climb and ride cables across a bright white city against the clock, racing the ghost of your best run, or practise in the yard. Free running in the spirit of Mirror's Edge, with mouse and keyboard, gamepad or touch.">
+  <meta name="theme-color" content="#d3e6f5">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 fill=%27%23e8231b%27/%3E%3Cpath fill=%27%23fff%27 d=%27M7 26V6h11a7 7 0 0 1 0 14h-5v6zM13 11v4h4a2 2 0 0 0 0-4z%27/%3E%3C/svg%3E">
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <div id="rush" aria-hidden="true"></div>
+  <div id="fade" aria-hidden="true"></div>
+  <div id="hud" hidden>
+    <div id="dot"></div>
+    <div id="clock"><b></b><span></span></div>
+    <div id="speed"><i></i><b></b></div>
+    <div id="hint" role="status"></div>
+  </div>
+  <div id="touch" hidden>
+    <div class="stick"><i></i></div>
+    <button type="button" data-act="pause" aria-label="Pause">II</button>
+    <button type="button" data-act="turn">Turn</button>
+    <button type="button" data-act="down">Slide</button>
+    <button type="button" data-act="jump">Jump</button>
+  </div>
+  <main id="card"></main>
+  <div id="rotate">Turn your phone sideways</div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
 </html>
