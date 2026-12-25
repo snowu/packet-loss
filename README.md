@@ -21,6 +21,8 @@ npm run dev
 | Turn round | Q, E or right click | X, Y | Turn |
 | Last checkpoint, restart, pause | F, R, Esc | Back, –, Start | Pause menu |
 
+On a phone, move your thumb slowly to aim and flick it to turn fast. The view also turns by itself towards where the way goes next. Look round yourself and it lets go, then comes back gently. "Look ahead for me" in Settings switches it on or off, on any device.
+
 ## The moves
 
 - **Run.** You reach 6 m/s almost at once and 10 m/s over about three seconds. Clean moves take you past that, and it bleeds away slowly.
@@ -36,7 +38,7 @@ npm run dev
 
 - `src/sim/` is the game: no three.js and no DOM, stepped 120 times a second. `config.ts` holds every number worth tuning, and `levels.ts` lays out the roofs.
 - `src/view/` draws it. `mood.ts` sets each place's colours and weather, `surface.ts` is the one material the city is made of, `kit.ts` holds the modelled parts, `hand.ts`, `leg.ts` and `body.ts` the runner. `src/audio.ts` makes every sound; there are no audio files.
-- `npm test` has a bot run every way through every course by the player's own rules, again with hurried timing, checks that each shortcut saves time, checks each move, mashes random buttons to look for ways to get stuck, and checks that the camera never jolts.
+- `npm test` has a bot run every way through every course by the player's own rules, again with hurried timing, checks that each shortcut saves time, checks each move, mashes random buttons to look for ways to get stuck, checks that the camera never jolts, and runs both courses with nobody touching the look.
 - `npm run single` packs the game into one file, `dist/packet-loss.html`.
 - After `npm run build`, `node scripts/shots.cjs <folder> 2 8 13.5` takes pictures at those seconds of the bot's run (needs Playwright).
 - When a course changes, give it a new id in `COURSES` (`src/main.ts`) and `src/sim/medals.ts`, so old times and ghosts retire.

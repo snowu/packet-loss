@@ -67,6 +67,7 @@ export class Player {
   constructor(public world: World) {}
 
   get speed() { return Math.hypot(this.vel.x, this.vel.z) }
+  get spinning() { return this.turning !== 0 }
   get grounded() { return this.mode === 'ground' || this.mode === 'slide' }
 
   spawn(x: number, y: number, z: number, yaw: number, speed = 0) {

@@ -67,3 +67,25 @@ export const LAND = { hard: 16, window: 0.34, roll: 0.55, stun: 0.5, keep: 0.35 
 export const ZIP = { catch: 1.15, hand: 2.15, min: 8, top: 17, accel: 9, up: 5.6 }
 
 export const PAD = { up: 11.6, boost: 0.8 }
+
+/** The view turning by itself (see guide.ts). */
+export const GUIDE = {
+  min: 3.2, ahead: 0.55, // how far along the way it looks: metres, plus seconds of running
+  corner: 0.45, // how much less of that it sees round a right angle
+  pull: 4.6, turn: 3.4, // how keenly it turns, and the fastest it may
+  nod: 2.6, up: 0.45, down: -0.5, // the same for looking up and down
+  lane: 0.8, // this far to the side of the line is as good as on it
+  lean: 0.24, // how much it faces a wall you are about to run along
+  near: 5, far: 9, // further off than this, you are going your own way
+  touch: 0.02, // look this much yourself, in radians, and it lets go
+  rest: 0.6, back: 0.7, // then waits, at most this long, and takes this long to come back
+}
+
+/** Looking with a thumb (see swipe.ts). Speeds are in screen pixels a second, of which there are some 160 to the inch. */
+export const SWIPE = {
+  fine: 0.0036, slow: 90, // radians a pixel when aiming
+  far: 0.0125, quick: 1300, // and when flicking round
+  smooth: 0.03,
+  nod: 0.8, arc: 0.35, // up and down counts for less, least of all in a sideways swipe
+  button: 12, // a thumb pressing a button may wobble this far
+}
