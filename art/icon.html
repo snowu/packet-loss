@@ -1,0 +1,92 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Packet Loss icon</title><style>body{margin:0;background:#000}</style><canvas id="c" width="1024" height="1024"></canvas>
+<!-- The app icon: one shader. `node scripts/icon.cjs` renders it into public/. -->
+<script id="f" type="x">#version 300 es
+precision highp float; out vec4 o; const vec2 R = vec2(1024.);
+const float YAW = -.5;
+float smin(float a, float b, float k){ float h = max(k - abs(a - b), 0.) / k; return min(a, b) - h * h * k * .25; }
+float cone(vec3 p, vec3 a, vec3 b, float r1, float r2){ // a limb: thick at a, thin at b
+  vec3 ba = b - a, pa = p - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.); return length(pa - ba * h) - mix(r1, r2, h); }
+float box(vec3 p, vec3 b, float r){ vec3 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.) - r; }
+mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+vec2 mn(vec2 a, vec2 b){ return a.x < b.x ? a : b; }
+vec3 toBody(vec3 p){ p.xz = rot(-YAW) * p.xz; return p; }
+vec2 runner(vec3 p){
+  vec2 r = vec2(9., 0.);
+  float top = cone(p, vec3(.03, 1.06, 0.), vec3(.21, 1.42, 0.), .125, .165); // torso
+  top = smin(top, cone(p, vec3(.21, 1.47, -.15), vec3(.21, 1.47, .15), .085, .085), .1);
+  top = smin(top, cone(p, vec3(.2, 1.46, .2), vec3(-.1, 1.27, .29), .078, .062), .05);
+  r = mn(r, vec2(top, 2.));
+  float arm = cone(p, vec3(-.1, 1.27, .29), vec3(.05, 1.03, .34), .058, .042); r = mn(r, vec2(arm, 2.));
+  r = mn(r, vec2(smin(box(p - vec3(.09, .985, .34), vec3(.06, .058, .052), .045), cone(p, vec3(.1, 1.0, .3), vec3(.15, 1.0, .285), .024, .02), .02), 1.));
+  float ch = min(cone(p, vec3(.24, 1.46, -.2), vec3(.45, 1.2, -.27), .076, .056), cone(p, vec3(.45, 1.2, -.27), vec3(.69, 1.36, -.2), .06, .046));
+  r = mn(r, vec2(ch, 9.)); float fist = box(p - vec3(.765, 1.45, -.17), vec3(.075, .082, .066), .05); // an open chrome hand, reaching
+  for (float i = 0.; i < 4.; i++) fist = smin(fist, cone(p, vec3(.77, 1.49 - i * .028, -.17 + (i - 1.5) * .034), vec3(.87 - i * .008, 1.585 - i * .038, -.17 + (i - 1.5) * .05), .031, .025), .014);
+  fist = smin(fist, cone(p, vec3(.74, 1.44, -.12), vec3(.79, 1.5, -.035), .032, .026), .025); r = mn(r, vec2(fist, 9.));
+  // legs: one reaching, one driving off behind
+  float leg = smin(cone(p, vec3(.05, 1., .09), vec3(.47, .9, .12), .125, .088), cone(p, vec3(.47, .9, .12), vec3(.78, .56, .1), .088, .06), .05);
+  leg = smin(leg, smin(cone(p, vec3(.02, 1., -.09), vec3(-.2, .6, -.1), .125, .088), cone(p, vec3(-.2, .6, -.1), vec3(-.62, .68, -.1), .088, .058), .05), .08);
+  r = mn(r, vec2(leg, 3.));
+  float shoe = smin(cone(p, vec3(.80, .52, .1), vec3(.86, .47, .1), .075, .07), cone(p, vec3(.86, .47, .1), vec3(1.02, .52, .1), .07, .055), .05);
+  shoe = min(shoe, smin(cone(p, vec3(-.65, .68, -.1), vec3(-.71, .65, -.1), .075, .07), cone(p, vec3(-.71, .65, -.1), vec3(-.73, .48, -.1), .07, .055), .05));
+  r = mn(r, vec2(shoe, 4.));
+  // head, forward of the shoulders
+  vec3 h = p - vec3(.35, 1.76, 0.); h.xy = rot(.12) * h.xy;
+  float face = smin(length(h * vec3(1., .88, 1.08)) - .135, cone(p, vec3(.24, 1.52, 0.), vec3(.32, 1.68, 0.), .062, .058), .04); r = mn(r, vec2(face, 1.));
+  float hair = max(length((h - vec3(-.018, .03, 0.)) * vec3(1., .95, 1.02)) - .158, -(h.y - .03 + h.x * .55 * step(0., h.x) - h.x * .2) ); hair = max(hair, h.x * .9 - h.y * .5 - .075);
+  hair = smin(hair, cone(h, vec3(-.14, .06, 0.), vec3(-.34, .1, .0), .06, .02), .05); r = mn(r, vec2(hair, 6.));
+  float vis = max(abs(length(h.xz * vec2(1., 1.08)) - .146) - .014, abs(h.y - .012) - .04); vis = max(vis, -h.x + .0); r = mn(r, vec2(vis - .004, 5.));
+  // the packet
+  vec3 b = p - vec3(-.12, 1.39, 0.); b.xy = rot(.46) * b.xy; r = mn(r, vec2(box(b, vec3(.14, .225, .19), .04), 7.));
+  return r;
+}
+vec2 map(vec3 p){
+  vec2 r = vec2(9., 0.); vec3 q = toBody(p); float d = length(q - vec3(.1, 1.1, 0.)) - 1.15; r = d > .25 ? vec2(d, 0.) : runner(q);
+  vec3 g = toBody(p); // the roof she has just left
+  r = mn(r, vec2(box(g - vec3(-1.93, -1.75, -.25), vec3(1.72, 1.9, 1.05), .02), 8.));
+  return r;
+}
+vec3 nrm(vec3 p){ vec2 e = vec2(.0012, 0.); return normalize(vec3(map(p + e.xyy).x - map(p - e.xyy).x, map(p + e.yxy).x - map(p - e.yxy).x, map(p + e.yyx).x - map(p - e.yyx).x)); }
+float hash(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
+vec3 sky(vec2 u){ // u: -1 to 1
+  vec3 c = mix(vec3(.95, .12, .42), vec3(.30, .05, .46), smoothstep(-.75, .1, u.y)); c = mix(c, vec3(.05, .03, .17), smoothstep(-.05, .95, u.y));
+  vec2 m = u - vec2(.1, .2); float d = length(m); // a low neon sun behind her
+  vec3 sun = mix(vec3(1., .22, .50), vec3(1., .72, .36), smoothstep(-.5, .5, m.y));
+  c += vec3(.9, .15, .45) * .5 * exp(-max(d - .56, 0.) * 4.5); c = mix(c, sun, smoothstep(.565, .557, d));
+  for (int k = 0; k < 2; k++) { float n = k == 0 ? 7. : 4.6, i = floor(u.x * n + float(k) * .37 + 9.), f = fract(u.x * n + float(k) * .37), h = (k == 0 ? -.34 : -.62) + .5 * hash(vec2(i, float(k) + 3.));
+    if (k == 0 && abs(i - 9.5) < 1.) h -= .12;
+    if (u.y < h && f > .05 && f < .95) { vec3 w = k == 0 ? vec3(.33, .06, .42) : vec3(.10, .05, .25); vec2 g = vec2(f * 5., u.y * (k == 0 ? 22. : 17.)); vec2 id = floor(g), q = fract(g);
+      float on = step(.62, hash(id + i * 7. + float(k) * 31.)) * step(.2, q.x) * step(q.x, .8) * step(.25, q.y) * step(q.y, .75) * step(.0, h - u.y - .04) * step(1., g.x) * step(g.x, 4.);
+      float t = hash(id * 1.7 + i); c = mix(w, t < .5 ? vec3(1., .8, .35) : t < .8 ? vec3(.2, .9, 1.) : vec3(1., .3, .7), on * (k == 0 ? .55 : .95)); } }
+  return c; }
+vec3 shade(vec2 px){
+  vec2 u = (px * 2. - R) / R.y; vec3 bg = sky(u);
+  vec3 ro = vec3(.12, .72, 6.4), at = vec3(.1, 1.0, 0.), w = normalize(at - ro), x = normalize(cross(w, vec3(0, 1, 0))), y = cross(x, w), rd = normalize(u.x * x + u.y * y + 5.05 * w);
+  float t = 3.; vec2 h; bool hit = false; for (int i = 0; i < 170; i++) { h = map(ro + rd * t); if (h.x < .0008) { hit = true; break; } t += h.x * .8; if (t > 14.) break; }
+  if (!hit) return bg;
+  vec3 p = ro + rd * t, n = nrm(p), q = toBody(p), nb = toBody(n), a = vec3(.1), g = vec3(0.); float rough = .5, metal = 0.; int m = int(h.y + .5);
+  if (m == 1) a = vec3(.93, .60, .42);
+  if (m == 2) { a = vec3(.09, .08, .17); if (abs(length(q - vec3(-.1, 1.27, .29)) - .13) < .012) g = vec3(.05, .8, 1.); }
+  if (m == 3) { a = vec3(.93, .91, .98); }
+  if (m == 4) { a = vec3(1., .10, .06); g = vec3(.35, .02, .01); if (nb.y < -.62) a = vec3(1.); }
+  if (m == 5) { a = vec3(0.); g = vec3(.12, .95, 1.) * 1.25; }
+  if (m == 6) a = vec3(.16, .07, .13);
+  if (m == 7) { vec3 b = q - vec3(-.12, 1.39, 0.); b.xy = rot(.46) * b.xy; a = vec3(1., .10, .07); g = vec3(.42, .02, .01); if (abs(b.y) < .026) { a = vec3(1.); g = vec3(.75); } }
+  if (m == 9) { a = vec3(.72, .76, .9); metal = 1.; if (min(abs(length(q - vec3(.45, 1.2, -.27)) - .075), abs(length(q - vec3(.69, 1.36, -.2)) - .03)) < .011) g = vec3(.05, .9, 1.); }
+  if (m == 8) { bool top = n.y > .5, front = nb.z > .5; float edge = -.21, ty = .15;
+    a = top ? vec3(.10, .08, .26) : front ? vec3(.10, .05, .24) : vec3(.95, .08, .06);
+    if (!top && !front) { g = vec3(.55, .02, .02); if (fract((q.y - ty) * 3.2) > .86) g = vec3(1., .42, .3); }
+    if (front) { vec2 v = vec2(q.x * 3.6, (q.y - ty) * 3.); vec2 id = floor(v), f = fract(v); if (ty - q.y > .3 && f.x > .2 && f.x < .8 && f.y > .25 && f.y < .8 && hash(id + 3.) > .35) g = hash(id) > .5 ? vec3(1., .78, .32) : vec3(.15, .85, 1.); }
+    if (ty - q.y < .05 && !(top && abs(q.x - edge) > .05 && q.z < .75)) { a = vec3(0.); g = vec3(.12, .92, 1.) * 1.1; } }
+  vec3 L1 = normalize(vec3(-.45, .75, .75)), L2 = normalize(vec3(.75, .25, -.45)), L3 = normalize(vec3(-.8, .1, -.4)); float fr = pow(1. - max(dot(n, -rd), 0.), 2.6);
+  float ao = 1.; if (m != 8) { ao = 0.; for (float i = 1.; i < 5.; i++) ao += (i * .05 - map(p + n * i * .05).x) / i; ao = clamp(1. - ao * 2.6, .25, 1.); }
+  vec3 c = a * ao * (vec3(.34, .27, .55) + vec3(1., .95, 1.) * .95 * max(dot(n, L1), 0.) + vec3(1., .3, .55) * .35 * max(-n.y, 0.));
+  if (metal > .5) { vec3 r = reflect(rd, n); c = a * mix(vec3(.12, .08, .3), mix(vec3(1., .35, .6), vec3(.8, .95, 1.), smoothstep(-.1, .7, r.y)), smoothstep(-.35, .15, r.y)); c += pow(max(dot(r, L1), 0.), 30.); }
+  if (m != 8) { c += (vec3(1., .5, .4) * max(dot(n, L2), 0.) * 1.3 + vec3(.15, .85, 1.) * max(dot(n, L3), 0.) * 1.3) * (.15 + fr) * (m == 3 ? .6 : 1.); }
+  return c + g; }
+void main(){ vec3 c = vec3(0.); for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) { vec3 s = shade(gl_FragCoord.xy + (vec2(i, j) - .5) * .5); c += min(s, vec3(1.)); } o = vec4(pow(c / 4., vec3(.92)), 1.); }
+</script><script>
+const g = c.getContext('webgl2', { preserveDrawingBuffer: true }), p = g.createProgram(), s = (t, x) => { const o = g.createShader(t); g.shaderSource(o, x); g.compileShader(o); if (!g.getShaderParameter(o, g.COMPILE_STATUS)) console.error(g.getShaderInfoLog(o)); g.attachShader(p, o) }
+s(g.VERTEX_SHADER, '#version 300 es\nvoid main(){ gl_Position = vec4(vec2(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1.), 0., 1.); }'); s(g.FRAGMENT_SHADER, f.textContent); g.linkProgram(p); g.useProgram(p)
+g.enable(g.SCISSOR_TEST); for (let y = 0; y < 1024; y += 64) { g.scissor(0, y, 1024, 64); g.drawArrays(g.TRIANGLES, 0, 3); g.finish() }
+window.done = true
+</script>
