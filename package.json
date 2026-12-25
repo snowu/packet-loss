@@ -1,30 +1,25 @@
 {
   "name": "packet-loss",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "An endless side-scrolling rooftop runner with Mirror's Edge style movement, built with Three.js",
+  "type": "module",
+  "description": "First-person rooftop parkour",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "bench": "node bench/bench.js",
-    "bench:check": "node bench/bench.js --check",
-    "bench:long": "node bench/longrun.js",
-    "bench:runs": "node bench/multirun.js",
-    "bench:look": "node bench/pixeldiff.js",
-    "test:render": "node bench/verify.js"
+    "single": "npm run build && node scripts/single-file.mjs"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
   "dependencies": {
-    "lil-gui": "^0.21.0"
+    "@fontsource-variable/archivo": "^5.3.1",
+    "three": "^0.185.1"
   },
   "devDependencies": {
-    "playwright": "^1.56.1",
-    "vite": "^8.1.0",
-    "vitest": "^4.1.9"
-  },
-  "type": "module"
+    "@types/three": "^0.185.4",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.6",
+    "vitest": "^4.1.12"
+  }
 }

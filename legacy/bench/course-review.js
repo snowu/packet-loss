@@ -34,8 +34,8 @@ try {
     const deadline = Date.now() + 30000
     while (!(await page.evaluate(() => !!window.__game))) { if (Date.now() > deadline) throw new Error(`startup failed: ${errors.join('; ')}`); await pause(20) }
     await page.evaluate(async ({ district, rain }) => {
-      const { pinPalette } = await import('/packet-loss/src/pixel/palette.js')
-      const { Bot } = await import('/packet-loss/src/sim/bot.js')
+      const { pinPalette } = await import('/packet-loss/legacy/src/pixel/palette.js')
+      const { Bot } = await import('/packet-loss/legacy/src/sim/bot.js')
       pinPalette(district)
       const G = window.__game
       window.__seed(7); G.start(1); G.g.bot = new Bot(G.g.level)

@@ -1,0 +1,162 @@
+import { World } from './world'
+
+/** Plant, vents and skylights on every roof, clear of the route and of anything already there. */
+function dress(w: World, seed: number, tries: number, keep: number) {
+  let n = seed
+  const rnd = () => ((n = (n * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff)
+  const line = [w.start, ...w.route]
+  const off = (x: number, z: number) => {
+    let d = Infinity
+    for (let i = 1; i < line.length; i++) {
+      const a = line[i - 1], b = line[i], dx = b.x - a.x, dz = b.z - a.z
+      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)))
+      d = Math.min(d, Math.hypot(x - a.x - dx * t, z - a.z - dz * t))
+    }
+    return d
+  }
+  for (const s of w.solids.filter((o) => o.look === 'tower')) {
+    const top = s.y + s.h
+    for (let i = 0; i < tries; i++) {
+      const lx = (rnd() * 2 - 1) * (s.hx - 1.4), lz = (rnd() * 2 - 1) * (s.hz - 1.4), kind = rnd()
+      const x = s.x + lx * s.c + lz * s.s, z = s.z - lx * s.s + lz * s.c
+      const [a, b, h] = kind < 0.35 ? [1.3, 1.3, 1.1] : kind < 0.6 ? [0.7, 0.7, 1.9] : kind < 0.85 ? [2.2, 1.4, 0.7] : [1.8, 2.4, 2.3]
+      const r = Math.hypot(a, b) / 2
+      if (off(x, z) < keep + r || !w.clear(x, z, top + 0.05, top + 3, r + 0.7)) continue
+      w.add(x, top, z, a, b, h, s.yaw, kind > 0.6 && kind < 0.85 ? 'glass' : 'prop')
+    }
+  }
+}
+
+/** The run: roof to roof across the district. Gates are checkpoints; the last one is the finish. */
+export function course(): World {
+  const w = new World()
+  w.start = { x: 0, y: 0, z: 4, yaw: 0 }
+
+  // --- north, over the first roofs ---
+  const a = w.section(0, 0, 0, 0)
+  a.gate(0, -4, 0, 14, -14, 'Start')
+  a.roof(-7, 7, -9, 34, 0)
+  a.box(-7, 7, 13.7, 14.4, 0, 1, 'red')
+  a.box(-4, 5, 24, 25.8, 0, 1.15, 'red')
+  a.box(-6.9, -4.6, 22.5, 27, 0, 2.6)
+  a.box(4.4, 6.6, 3, 6.5, 0, 2.2)
+  a.go(0, 11.6, 'hop'); a.go(0, 21.9, 'hop'); a.go(0, 33.2, 'jump')
+  a.roof(-8, 6, 39.5, 66, -0.6)
+  a.box(-8, 6, 51, 52.6, 0.55, 2, 'red')
+  a.box(-7.8, -6.4, 50.8, 52.8, -0.6, 2.1); a.box(4.6, 5.9, 50.8, 52.8, -0.6, 2.1)
+  a.box(-7, -4, 58, 62, -0.6, 1.8)
+  a.go(0, 41); a.go(0, 48.6, 'slide'); a.go(0.3, 58); a.go(1, 64.9, 'jump')
+  a.box(2.6, 3.4, 64, 82, -7, 6.5, 'red')
+  a.go(2.4, 71); a.go(2, 79.3, 'jump', 0)
+  a.gate(0, 84, -1, 13, -14, 'Billboard')
+  a.roof(-6, 7, 81, 103, -1)
+  a.pad(0, 97.8, -1, 4)
+  a.box(-5.6, -3.4, 90, 94, -1, 1.4); a.box(4, 6.5, 92, 97, -1, 1.1)
+  a.go(0, 88); a.go(0, 97.4, 'jump'); a.go(0, 106, 'run', 2.6)
+  a.roof(-7, 7, 103, 122, 2.6)
+  a.box(-6.5, -2.5, 116, 121, 2.6, 6.2)
+
+  // --- east, down the cable ---
+  const e = a.at(7, 113), b = w.section(e.x, 2.6, e.z, -90)
+  b.box(2.2, 2.5, -6.2, -5.9, 0, 3.6, 'duct'); b.box(-2.5, -2.2, -6.2, -5.9, 0, 3.6, 'duct'); b.box(-2.5, 2.5, -6.2, -5.9, 3.3, 3.6, 'duct')
+  b.zip(0, -6, 3.3, 0, 51, -5.6)
+  b.go(0, -7, 'run', 0); b.go(0, -2.4, 'jump'); b.go(0, 50, 'run', -9); 
+  b.roof(-6, 6, 44, 72, -9)
+  b.box(0.75, 1, 50.9, 51.2, -9, -5.5, 'duct'); b.box(-1, -0.75, 50.9, 51.2, -9, -5.5, 'duct'); b.box(-1, 1, 50.9, 51.2, -5.7, -5.45, 'duct')
+  b.gate(0, 54, -9, 12, -24, 'Cable')
+  b.box(-6, 6, 64.5, 65.4, -9, -8, 'red')
+  b.box(3.4, 5.6, 55, 59, -9, -6.6)
+  b.go(0, 62.4, 'hop'); b.go(-0.8, 71.2, 'jump')
+  b.box(-3.2, -2.4, 71.5, 86, -20, -2, 'red'); b.box(2.4, 3.2, 83, 98, -20, -2, 'red')
+  b.go(-2.1, 77); b.go(-2, 83.2, 'jump'); b.go(2.1, 90.5); b.go(1.8, 95.6, 'jump')
+  b.roof(-6, 6, 97, 112, -9)
+  b.gate(0, 100, -9, 12, -32, 'Two walls')
+  b.go(0, 104); b.go(0, 111.2, 'jump'); b.go(0, 117.5, 'roll', -17)
+  b.roof(-7, 9, 115, 156, -17)
+  b.box(-7, 9, 130, 131.4, -15.85, -14.2, 'red')
+  b.box(-6.9, -5, 129.8, 131.6, -17, -14.1); b.box(7, 8.9, 129.8, 131.6, -17, -14.1)
+  b.go(0, 127.6, 'slide'); b.go(0, 141)
+
+  // --- north again, down the glass ---
+  const n = b.at(0, 147), c = w.section(n.x, -14.4, n.z, 0)
+  c.gate(0, 4, 0, 12, -28, 'Drop')
+  c.go(0, 5.8, 'jump'); c.go(0, 11, 'slide')
+  c.roof(-5, 5, 9.5, 12, 0)
+  c.box(-5, 5, 12, 38, -46, -5, 'slope', -10)
+  c.go(0, 37, 'jump', -10)
+  c.roof(-6, 6, 46.5, 70, -13)
+  c.gate(0, 52, -13, 12, -28, 'Glass')
+  c.roof(-6, 6, 70, 92, -8.6)
+  c.box(-1.4, 1.4, 69.94, 70.1, -13, -8.7, 'red')
+  c.go(0, 58); c.go(0, 68.6, 'jump', -13); c.go(0, 73, 'run', -8.6)
+  c.gate(0, 74, -8.6, 12, -24, 'Climb')
+  c.box(-6, 6, 79.5, 80.2, -8.6, -7.6, 'red'); c.box(-6, 6, 86, 87.5, -8.6, -7.5, 'red')
+  c.go(0, 77.2, 'hop'); c.go(0, 83.8, 'hop'); c.go(0, 91.2, 'jump')
+  c.roof(-5, 5, 97, 112, -9.4)
+  c.pad(0, 108.5, -9.4, 4)
+  c.go(0, 100); c.go(0, 108, 'jump'); c.go(0, 122, 'roll', -13)
+  c.roof(-9, 9, 121.5, 156, -13.5)
+  c.gate(0, 126, -13.5, 18, -30, 'Long drop')
+  c.go(0, 132)
+
+  // --- west, climbing back into the light ---
+  const m = c.at(0, 141), d = w.section(m.x, -27.9, m.z, 90)
+  d.box(8, 13, -8, 0, 0, 2.4)
+  d.go(0, 1); d.go(0, 8.3, 'jump')
+  d.roof(-5, 5, 14, 34, 0.6)
+  d.box(-5, 5, 20, 20.7, 0.6, 1.6, 'red')
+  d.pad(0, 30.5, 0.6, 4)
+  d.go(0, 17.7, 'hop'); d.go(0, 30, 'jump'); d.go(0, 42, 'run', 5.6)
+  d.roof(-6, 6, 36.5, 60, 5.6)
+  d.gate(0, 40, 5.6, 12, -10, 'High roof')
+  d.box(-6, 6, 48, 49.6, 6.75, 8.2, 'red')
+  d.box(-5.9, -4.2, 47.8, 49.8, 5.6, 8.3); d.box(4.2, 5.9, 47.8, 49.8, 5.6, 8.3)
+  d.go(0, 45.6, 'slide'); d.go(0.6, 59, 'jump')
+  d.box(2.4, 3.2, 59.5, 73, -8, 13, 'red'); d.box(-3.2, -2.4, 70, 85.5, -8, 13, 'red'); d.box(2.4, 3.2, 82.5, 97, -8, 13, 'red')
+  d.go(2.1, 65); d.go(2, 70.4, 'jump'); d.go(-2.1, 77); d.go(-2, 82.8, 'jump'); d.go(2.1, 89.5); d.go(1.8, 94.6, 'jump')
+  d.roof(-6, 6, 96, 122, 4.8)
+  d.gate(0, 100, 4.8, 12, -12, 'Three walls')
+  d.box(-6, 6, 107, 108.6, 4.8, 5.9, 'red')
+  d.box(-2.5, -2.2, 115.8, 116.1, 4.8, 8.4, 'duct'); d.box(2.2, 2.5, 115.8, 116.1, 4.8, 8.4, 'duct'); d.box(-2.5, 2.5, 115.8, 116.1, 8.1, 8.4, 'duct')
+  d.zip(0, 116, 8.1, 0, 184, -1.2)
+  d.go(0, 104.8, 'hop'); d.go(0, 118.8, 'jump'); d.go(0, 186, 'run', -4.5)
+  d.roof(-11, 11, 176, 214, -4.6)
+  d.box(-2.5, -2.2, 184, 184.3, -4.6, -1, 'duct'); d.box(2.2, 2.5, 184, 184.3, -4.6, -1, 'duct'); d.box(-2.5, 2.5, 184, 184.3, -1.3, -1, 'duct')
+  d.gate(0, 199, -4.6, 22, -20, 'Finish')
+  d.go(0, 208)
+  dress(w, 7, 9, 2.6)
+  return w
+}
+
+/** One big roof with every move on it, to play about on. */
+export function yard(): World {
+  const w = new World()
+  w.start = { x: 0, y: 0, z: 26, yaw: 0 }
+  const a = w.section(0, 0, 0, 0)
+  a.gate(0, -26, 0, 4, -16, 'Yard')
+  a.roof(-34, 34, -34, 40, 0)
+  // hurdles
+  for (let i = 0; i < 5; i++) a.box(-3, 3, -16 + i * 8, -15.3 + i * 8, 0, [0.8, 1, 1.15, 1, 1.3][i], 'red')
+  // ducts to slide under
+  for (let i = 0; i < 3; i++) {
+    const f = -14 + i * 10
+    a.box(6, 12, f, f + 1.6, 1.15, 2.6, 'red'); a.box(5.6, 6, f, f + 1.6, 0, 2.6); a.box(12, 12.4, f, f + 1.6, 0, 2.6)
+  }
+  // a street of walls to run along
+  a.box(-14, -13.4, -18, -4, 0, 6, 'red'); a.box(-8.8, -8.2, -8, 8, 0, 6, 'red'); a.box(-14, -13.4, 4, 20, 0, 6, 'red'); a.box(-8.8, -8.2, 16, 28, 0, 6, 'red')
+  // the shaft: up the wall, turn, jump back onto the ledge behind
+  a.box(-31, -23, 22, 24, 0, 11, 'wall'); a.box(-31, -23, 11, 17, 0, 5.2, 'wall'); a.box(-28.4, -25.6, 21.9, 22, 0, 8, 'red')
+  // steps up to the cable
+  a.box(18, 24, 14, 22, 0, 1.2); a.box(18, 24, 20, 28, 0, 3); a.box(18, 24, 26, 36, 0, 5.4, 'wall')
+  a.zip(21, 28.5, 8.6, 21, -20, 3.4)
+  a.box(20.8, 21.2, 34, 34.4, 5.4, 9.5, 'duct'); a.box(20.8, 21.2, -21, -20.6, 0, 3.6, 'duct')
+  // glass slope
+  a.box(26, 33, 4, 26, 0, 4, 'slope', 8); a.box(26, 33, 26, 34, 0, 8, 'wall')
+  a.box(24, 26, 28, 34, 0, 6.8, 'wall')
+  // springboard to a high ledge
+  a.pad(-20, 0, 0, 4); a.box(-24, -16, 5, 12, 0, 4.4, 'wall')
+  a.pad(0, 30, 0, 4)
+  // the neighbours
+  a.roof(-10, 10, 46, 60, 0.5); a.roof(-32, -14, 46, 62, 3.5); a.roof(40, 54, -20, 10, -1); a.roof(-56, -40, -20, 14, -4)
+  return w
+}

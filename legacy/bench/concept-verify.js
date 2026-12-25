@@ -22,8 +22,8 @@ try {
     await pause(20)
   }
   const result = await page.evaluate(async () => {
-    const { Bot } = await import('/packet-loss/src/sim/bot.js')
-    const { pinPalette } = await import('/packet-loss/src/pixel/palette.js')
+    const { Bot } = await import('/packet-loss/legacy/src/sim/bot.js')
+    const { pinPalette } = await import('/packet-loss/legacy/src/pixel/palette.js')
     const G = window.__game, v = G.view
     const states = ['run', 'air', 'slide', 'roll', 'vault', 'mantle', 'climb', 'wallslide', 'wallrun', 'zip', 'stumble', 'blocked', 'dead']
     const poses = new Set()

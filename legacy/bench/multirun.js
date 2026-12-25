@@ -93,7 +93,7 @@ try {
   for (let run = 0; run < RUNS; run++) {
     rows.push(await page.evaluate(async ({ track, frames, menu, run, args_quality }) => {
       const G = window.__game, v = G.view
-      const { Bot } = await import('/packet-loss/src/sim/bot.js')
+      const { Bot } = await import('/packet-loss/legacy/src/sim/bot.js')
       if (menu && run) { document.getElementById('btn-quit').click(); for (let i = 0; i < 120; i++) window.__tick() }
       window.__seed(7)
       if (run && !menu) G.newRun(); else G.start(track)

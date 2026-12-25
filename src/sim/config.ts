@@ -1,0 +1,69 @@
+// Every number worth tuning. Metres, seconds, radians.
+export const DT = 1 / 120
+
+export const BODY = {
+  radius: 0.34,
+  height: 1.8,
+  low: 0.9, // sliding or crouched
+  eye: 1.64,
+  eyeLow: 0.72,
+  step: 0.45, // ledges this low are simply walked up, on the ground or landing
+}
+
+export const RUN = {
+  top: 10, // sprint, reached after a couple of seconds
+  easy: 6.2, // reached almost at once
+  side: 6, // strafing and backing up
+  punch: 30, // acceleration up to `easy`
+  build: 0.95, // how fast the rest of the speed builds
+  brake: 26,
+  turn: 9.5, // how fast momentum swings round to where you steer
+  scrub: 0.9, // speed lost while it swings
+  max: 14.5, // nothing takes you past this
+  spill: 0.55, // how fast speed above `top` bleeds away
+}
+
+export const AIR = {
+  jump: 7.7,
+  up: 19, // gravity while rising with jump held
+  cut: 36, // gravity while rising with jump released
+  down: 25,
+  terminal: 40,
+  steer: 15,
+  floor: 7, // steering alone can bring you to this speed
+  coyote: 0.13,
+  buffer: 0.16,
+}
+
+export const VAULT = {
+  max: 1.4, // anything lower than this is vaulted
+  lead: 0.17, // seconds of running ahead that it starts from
+  timed: 0.27, // pressing jump inside this lead is a clean vault
+  cleanBoost: 0.9,
+  lazyKeep: 0.86,
+}
+
+export const GRAB = { reach: 2.35, near: 0.32, keep: 0.8, min: 5 }
+
+export const CLIMB = { speed: 6.6, gravity: 11, hang: 0.55, off: 7.6, up: 7.3 }
+
+export const WALL = {
+  reach: 0.5,
+  minSpeed: 4.2,
+  speed: 9.6,
+  lift: 2.9,
+  gravity: 4.7,
+  time: 1.55,
+  off: 5.6,
+  up: 7.1,
+  lock: 0.35,
+  coyote: 0.16,
+}
+
+export const SLIDE = { min: 0.42, boost: 1.7, again: 0.9, drag: 2.3, steer: 1.9, slope: 17, jump: 7.3 }
+
+export const LAND = { hard: 16, window: 0.34, roll: 0.55, stun: 0.5, keep: 0.35 }
+
+export const ZIP = { catch: 1.15, hand: 2.15, min: 8, top: 17, accel: 9, up: 5.6 }
+
+export const PAD = { up: 11.6, boost: 0.8 }

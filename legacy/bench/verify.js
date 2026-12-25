@@ -19,8 +19,8 @@ try {
   assert.equal(await page.locator('.frame-meter').isVisible(), true)
 
   const focus = await page.evaluate(async () => {
-    const { FocusFilter } = await import('/packet-loss/src/pixel/focus.js')
-    const { PixelView } = await import('/packet-loss/src/pixel/view.js')
+    const { FocusFilter } = await import('/packet-loss/legacy/src/pixel/focus.js')
+    const { PixelView } = await import('/packet-loss/legacy/src/pixel/view.js')
     const cv = document.createElement('canvas')
     cv.width = 16; cv.height = 16
     const ctx = cv.getContext('2d')
@@ -60,10 +60,10 @@ try {
   assert.ok(focus.resized && focus.lost)
 
   const workerPaths = await page.evaluate(async () => {
-    const { paletteAt } = await import('/packet-loss/src/pixel/palette.js')
+    const { paletteAt } = await import('/packet-loss/legacy/src/pixel/palette.js')
     const run = async () => {
       const source = `
-        await import('${location.origin}/packet-loss/src/pixel/bakeWorker.js');
+        await import('${location.origin}/packet-loss/legacy/src/pixel/bakeWorker.js');
         self.postMessage({ ready: true });`
       const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))
       const worker = new Worker(url, { type: 'module' })
@@ -87,9 +87,9 @@ try {
   assert.ok(workerPaths, 'repeated worker jobs detached or changed cached pixels')
 
   const towers = await page.evaluate(async () => {
-    const { pinPalette, paletteAt } = await import('/packet-loss/src/pixel/palette.js')
-    const { bakeTower } = await import('/packet-loss/src/pixel/city.js')
-    const { toCanvas } = await import('/packet-loss/src/pixel/pixels.js')
+    const { pinPalette, paletteAt } = await import('/packet-loss/legacy/src/pixel/palette.js')
+    const { bakeTower } = await import('/packet-loss/legacy/src/pixel/city.js')
+    const { toCanvas } = await import('/packet-loss/legacy/src/pixel/pixels.js')
     const v = window.__game.view
     pinPalette(0)
     // Cached skyline sprites must keep their original pixels after scrolling
@@ -131,7 +131,7 @@ try {
   })
   assert.ok(towers, 'cached skyline sprites differ from the original tower pixels')
   await page.evaluate(async () => {
-    const { Bot } = await import('/packet-loss/src/sim/bot.js')
+    const { Bot } = await import('/packet-loss/legacy/src/sim/bot.js')
     const G = window.__game
     G.start(0); G.g.bot = new Bot(G.g.level)
     Object.assign(G.view.weather, { ready: true, rain: 1, wet: 1, target: 1, clock: 1e9 })

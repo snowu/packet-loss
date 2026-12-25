@@ -36,7 +36,7 @@ async function capture(browser, root, sc) {
     while (!(await page.evaluate(() => !!window.__game))) await pause(20)
     const shots = await page.evaluate(async (sc) => {
       const G = window.__game, v = G.view
-      const { Bot } = await import('/packet-loss/src/sim/bot.js')
+      const { Bot } = await import('/packet-loss/legacy/src/sim/bot.js')
       const go = () => {
         window.__seed(7)
         G.start(sc.mode)

@@ -23,9 +23,9 @@ try {
   while (!(await page.evaluate(() => !!window.__game))) await pause(20)
   const report = await page.evaluate(async () => {
     const G = window.__game, v = G.view
-    const { Audio } = await import('/packet-loss/src/audio.js')
-    const { Bot } = await import('/packet-loss/src/sim/bot.js')
-    const { runFrame, runPose } = await import('/packet-loss/src/pixel/runGait.js')
+    const { Audio } = await import('/packet-loss/legacy/src/audio.js')
+    const { Bot } = await import('/packet-loss/legacy/src/sim/bot.js')
+    const { runFrame, runPose } = await import('/packet-loss/legacy/src/pixel/runGait.js')
     const sounds = [], rendered = [], states = new Set()
     let pending = null, focusSteps = 0
     Audio.prototype.step = function (kind) {
@@ -87,11 +87,11 @@ try {
     await video.goto(`${base}?seed=12345&quality=0`)
     await video.waitForFunction(() => !!window.__game)
     await video.evaluate(async () => {
-      const { Audio } = await import('/packet-loss/src/audio.js')
+      const { Audio } = await import('/packet-loss/legacy/src/audio.js')
       const start = Audio.prototype.start
       Audio.prototype.start = function () { start.call(this); window.__audioCapture = this }
       window.__game.start(1)
-      const { Bot } = await import('/packet-loss/src/sim/bot.js')
+      const { Bot } = await import('/packet-loss/legacy/src/sim/bot.js')
       window.__game.g.bot = new Bot(window.__game.g.level)
     })
     await video.waitForFunction(() => window.__game.g.mode === 'run')

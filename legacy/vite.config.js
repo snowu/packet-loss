@@ -30,7 +30,7 @@ export function serviceWorker(releaseId, files, art = artFiles()) {
 }
 
 export default defineConfig({
-  base: '/packet-loss/',
+  base: '/packet-loss/legacy/',
   define: { __APP_RELEASE__: JSON.stringify(release) },
   plugins: [{
     name: 'release-info',

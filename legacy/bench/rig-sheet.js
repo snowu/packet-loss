@@ -53,13 +53,13 @@ try {
   await page.exposeFunction('__frame', (name, w, h, fps, b64) => { Object.assign(films[name], { w, h, fps }); films[name].frames.push(new Uint8Array(Buffer.from(b64, 'base64'))) })
   await page.goto(`${server.resolvedUrls.local[0]}lab.html`)
   const png = await page.evaluate(async () => {
-    const { loadConceptArt, conceptArt } = await import('/packet-loss/src/pixel/conceptArt.js')
+    const { loadConceptArt, conceptArt } = await import('/packet-loss/legacy/src/pixel/conceptArt.js')
     if (!(await loadConceptArt())) throw new Error('Runner artwork did not load')
-    const { RunnerRig, SKINS, defineSkin } = await import('/packet-loss/src/pixel/rig/index.js')
-    const { BONES } = await import('/packet-loss/src/pixel/rig/skeleton.js')
-    const { FRAME, GIRTH } = await import('/packet-loss/src/pixel/runnerModel.js')
-    const { RUN_STRIDE } = await import('/packet-loss/src/pixel/runGait.js')
-    const { PHYS } = await import('/packet-loss/src/sim/config.js')
+    const { RunnerRig, SKINS, defineSkin } = await import('/packet-loss/legacy/src/pixel/rig/index.js')
+    const { BONES } = await import('/packet-loss/legacy/src/pixel/rig/skeleton.js')
+    const { FRAME, GIRTH } = await import('/packet-loss/legacy/src/pixel/runnerModel.js')
+    const { RUN_STRIDE } = await import('/packet-loss/legacy/src/pixel/runGait.js')
+    const { PHYS } = await import('/packet-loss/legacy/src/sim/config.js')
     const canvas = (w, h) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; return cv }
     const INK = '#efe7da', DIM = '#a99bb8', ACCENT = '#ff5a4a', BG = '#17111f', ROOF = '#4a3a55'
 

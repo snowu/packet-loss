@@ -111,7 +111,7 @@ async function runRealtime(browser, base, tag) {
   const go = (track) => page.evaluate(async (track) => {
     const G = window.__game
     window.__seed(7)
-    const { Bot } = await import('/packet-loss/src/sim/bot.js')
+    const { Bot } = await import('/packet-loss/legacy/src/sim/bot.js')
     G.start(track)
     G.g.bot = new Bot(G.g.level)
   }, track)
@@ -163,7 +163,7 @@ async function runOnce(browser, base, tag) {
   const first = await page.evaluate(async (track) => {
     const G = window.__game
     window.__seed(7)
-    const { Bot } = await import('/packet-loss/src/sim/bot.js')
+    const { Bot } = await import('/packet-loss/legacy/src/sim/bot.js')
     G.start(track)
     G.g.bot = new Bot(G.g.level)
     Object.assign(G.view.weather, { ready: true, rain: 0, target: 0, wet: 0, clock: 1e9 })
@@ -180,7 +180,7 @@ async function runOnce(browser, base, tag) {
   const hasGhost = await page.evaluate(async ({ track, sections }) => {
     const G = window.__game
     window.__seed(7)
-    const { Bot } = await import('/packet-loss/src/sim/bot.js')
+    const { Bot } = await import('/packet-loss/legacy/src/sim/bot.js')
     G.start(track)
     G.g.bot = new Bot(G.g.level)
     // weather runs as it does in play: it starts dry (or wet) and turns mid-run

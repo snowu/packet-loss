@@ -36,8 +36,8 @@ try {
     }
     if (!ready) throw new Error(`${name}: game startup failed: ${errors.join('; ') || 'timeout'}`)
     await page.evaluate(async ({ district, rain, frames }) => {
-      const { pinPalette } = await import('/packet-loss/src/pixel/palette.js')
-      const { Bot } = await import('/packet-loss/src/sim/bot.js')
+      const { pinPalette } = await import('/packet-loss/legacy/src/pixel/palette.js')
+      const { Bot } = await import('/packet-loss/legacy/src/sim/bot.js')
       pinPalette(district)
       const G = window.__game
       window.__seed(7); G.start(0)

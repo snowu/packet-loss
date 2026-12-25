@@ -1,13 +1,9 @@
 {
   "name": "Packet Loss",
   "short_name": "Packet Loss",
-  "description": "A cyberpunk rooftop runner: vault, slide, roll, wall-run and zip across a pixel-art city.",
-  "start_url": "./",
-  "scope": "./",
-  "display": "fullscreen",
-  "orientation": "landscape",
-  "background_color": "#05040d",
-  "theme_color": "#05040d",
+  "description": "First-person rooftop parkour against the clock.",
+  "start_url": "./", "scope": "./", "display": "fullscreen", "orientation": "landscape",
+  "background_color": "#d3e6f5", "theme_color": "#d3e6f5",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },

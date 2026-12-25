@@ -128,7 +128,7 @@ async function runScenario(browser, base, sc, pace, tag = '') {
     const G = window.__game
     window.__seed(7)
     if (sc.mode !== null) {
-      const { Bot } = await import('/packet-loss/src/sim/bot.js')
+      const { Bot } = await import('/packet-loss/legacy/src/sim/bot.js')
       G.start(sc.mode)
       G.g.bot = new Bot(G.g.level)
     }
