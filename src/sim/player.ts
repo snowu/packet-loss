@@ -10,6 +10,8 @@ export interface Input {
   down: boolean
   jumpHit: boolean // pressed since the last step
   downHit: boolean
+  /** pull the legs up in the air, and nothing else; `down` does it too */
+  tuck?: boolean
   turnHit: boolean
 }
 export const idle = (): Input => ({ x: 0, y: 0, jump: false, down: false, jumpHit: false, downHit: false, turnHit: false })
@@ -295,7 +297,7 @@ export class Player {
   private air(i: Input) {
     const w = this.wish(i), v = this.vel, p = this.pos
     this.airT += DT
-    this.tuck = i.down
+    this.tuck = i.down || !!i.tuck
     if (this.jumpBuf > 0) {
       if (this.coyote > 0) return this.jump(AIR.jump, i)
       if (this.wallCoyote > 0 && this.wall) return this.wallJump()
