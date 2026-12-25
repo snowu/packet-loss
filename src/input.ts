@@ -1,6 +1,8 @@
 // Keyboard and mouse, touch, and gamepad, all turned into the same few numbers.
+import { SWIPE } from './sim/config'
 import { steady } from './sim/guide'
 import { idle, type Input } from './sim/player'
+import { Swipe } from './sim/swipe'
 
 export class Controls {
   dx = 0; dy = 0 // look, in radians, since last taken
@@ -14,7 +16,7 @@ export class Controls {
   private keys = new Set<string>()
   private hits = { jump: false, down: false, turn: false }
   private stick = { id: -1, x0: 0, y0: 0, x: 0, y: 0 }
-  private look = new Map<number, { x: number; y: number }>()
+  private look = new Map<number, Swipe>()
   private held = { jump: new Set<number>(), down: new Set<number>() }
   private pad: boolean[] = []
   private padMove = { x: 0, y: 0, jump: false, down: false }
@@ -97,7 +99,7 @@ export class Controls {
       if (!act && e.clientX < innerWidth * 0.45 && this.stick.id < 0) {
         this.stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 }
         this.knob()
-      } else this.look.set(e.pointerId, { x: e.clientX, y: e.clientY }) // buttons look round too
+      } else this.look.set(e.pointerId, new Swipe(e.clientX, e.clientY, e.timeStamp / 1000, act ? SWIPE.button : 0)) // buttons look round too
     })
     z.addEventListener('pointermove', (e) => {
       if (e.pointerId === this.stick.id) {
@@ -109,8 +111,8 @@ export class Controls {
       }
       const o = this.look.get(e.pointerId)
       if (!o) return
-      this.turn(e.clientX - o.x, e.clientY - o.y, 0.0062)
-      o.x = e.clientX; o.y = e.clientY
+      const by = o.to(e.clientX, e.clientY, e.timeStamp / 1000)
+      this.turn(by.x, by.y, 1)
     })
     const up = (e: PointerEvent) => {
       this.held.jump.delete(e.pointerId); this.held.down.delete(e.pointerId); this.look.delete(e.pointerId)

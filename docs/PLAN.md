@@ -25,7 +25,7 @@ Decided by the owner: not a copy of Mirror's Edge but the 2D game's cyberpunk ro
 ## Order (proposed)
 
 1. Look: neon city, storm, wet roofs, sculpted hands, clad red walls, four kinds of roof and a jointed body are in. Next: whatever looks cheapest in play.
-2. Controls: the view looks ahead by itself on a phone (`src/sim/guide.ts`). Next: how the look feels under the thumb, slow for aiming and fast for a flick.
+2. Controls: on a phone the view looks ahead by itself (`src/sim/guide.ts`), and the look is slow for aiming and fast for a flick (`src/sim/swipe.ts`). Next: tune both by how they feel in the hand.
 3. Modes. The owner is thinking aloud here, nothing is settled:
    - **Free run:** a whole district with no clock, and things to find.
    - **Drones:** searchlights that notice you if you are slow or in the open. Break the line of sight, or outrun them. Still no fighting.

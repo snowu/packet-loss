@@ -21,7 +21,7 @@ npm run dev
 | Turn round | Q, E or right click | X, Y | Turn |
 | Last checkpoint, restart, pause | F, R, Esc | Back, –, Start | Pause menu |
 
-On a phone the view turns by itself towards where the way goes next. Look round yourself and it lets go, then comes back gently. "Look ahead for me" in Settings switches it on or off, on any device.
+On a phone, move your thumb slowly to aim and flick it to turn fast. The view also turns by itself towards where the way goes next. Look round yourself and it lets go, then comes back gently. "Look ahead for me" in Settings switches it on or off, on any device.
 
 ## The moves
 

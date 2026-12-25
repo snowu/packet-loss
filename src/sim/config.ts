@@ -80,3 +80,12 @@ export const GUIDE = {
   touch: 0.02, // look this much yourself, in radians, and it lets go
   rest: 0.6, back: 0.7, // then waits, at most this long, and takes this long to come back
 }
+
+/** Looking with a thumb (see swipe.ts). Speeds are in screen pixels a second, of which there are some 160 to the inch. */
+export const SWIPE = {
+  fine: 0.0036, slow: 90, // radians a pixel when aiming
+  far: 0.0125, quick: 1300, // and when flicking round
+  smooth: 0.03,
+  nod: 0.8, arc: 0.35, // up and down counts for less, least of all in a sideways swipe
+  button: 12, // a thumb pressing a button may wobble this far
+}
