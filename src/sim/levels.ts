@@ -120,10 +120,22 @@ export function course(): World {
   d.box(-2.5, -2.2, 115.8, 116.1, 4.8, 8.4, 'duct'); d.box(2.2, 2.5, 115.8, 116.1, 4.8, 8.4, 'duct'); d.box(-2.5, 2.5, 115.8, 116.1, 8.1, 8.4, 'duct')
   d.zip(0, 116, 8.1, 0, 184, -1.2)
   d.go(0, 104.8, 'hop', 4.8); d.go(0, 118.8, 'jump', 4.8); d.go(0, 186, 'run', -4.5)
-  d.roof(-11, 11, 176, 214, -4.6)
+  d.roof(-11, 11, 176, 213.6, -4.6)
   d.box(-2.5, -2.2, 184, 184.3, -4.6, -1, 'duct'); d.box(2.2, 2.5, 184, 184.3, -4.6, -1, 'duct'); d.box(-2.5, 2.5, 184, 184.3, -1.3, -1, 'duct')
-  d.gate(0, 199, -4.6, 22, -20, 'Finish')
-  d.go(0, 208, 'run', -4.6)
+  d.gate(0, 192, -4.6, 22, -20, 'Second cable')
+  // round the side of the last tower, then across the street to the roof beside it
+  d.box(2.6, 16, 212, 225, -16, 4, 'red')
+  d.tip(0, 200, -4.6, 9, 'corner', 'Run along the wall and look round the corner as you reach it to run on. <kbd>Space</kbd> to kick off', 'Run along the wall and look round the corner as you reach it to run on. <b>Jump</b> to kick off')
+  d.go(0, 198, 'run', -4.6); d.go(1.4, 205, 'run', -4.6); d.go(1.5, 213, 'jump', -4.6); d.go(2.5, 218, 'run', -3.6); d.go(2.4, 224.4, 'run', -3.6); d.go(4.6, 225.4, 'run', -3.6); d.go(9, 225.4, 'jump', -3.6)
+  d.roof(6, 26, 228.4, 256, -5.4)
+  d.go(15, 238, 'run', -5.4)
+  d.gate(15, 240, -5.4, 20, -20, 'Corner')
+  d.box(17.6, 18.4, 253, 274, -16, 3, 'red')
+  d.tip(15, 244, -5.4, 9, 'turnkick', 'Run along the wall, then <kbd>Q</kbd> and <kbd>Space</kbd> to kick straight across', 'Run along the wall, then <b>Turn</b> and <b>Jump</b> to kick straight across')
+  d.go(16.2, 247, 'run', -5.4); d.go(16.5, 255, 'jump', -5.4); d.go(17.5, 260, 'run', -4.4); d.go(17.2, 269, 'turn', -4.4); d.go(9, 270.4, 'run', -4.8)
+  d.roof(-14, 11.6, 266, 278, -4.8); d.box(11.5, 11.66, 267, 277, -7.3, -4.9, 'red')
+  d.gate(2, 272, -4.8, 14, -20, 'Finish', true)
+  d.go(0, 272, 'run', -4.8); d.go(-6, 272, 'run', -4.8)
   dress(w, 7, 9, 2.6)
   return w
 }
@@ -229,8 +241,19 @@ export function spire(): World {
   w.way = 'short'
   y4.go(0, 19, 'run', -1.5); g.go(-4.4, -6); g.go(-5, -3.6, 'jump'); g.go(-1, 74, 'run', -11.8)
   w.way = 'both'
-  g.gate(1, 84, -11.8, 18, -26, 'Finish')
-  g.go(1, 94, 'run', -11.8)
+  g.gate(1, 80, -11.8, 18, -26, 'Low roof')
+  g.box(3.6, 4.4, 96, 109, -23, -2, 'red'); g.box(-5, 4.4, 109, 118, -23, -2, 'red')
+  g.tip(1, 86, -11.8, 8, 'corner', 'Run along the wall and look round the corner as you reach it to run on. <kbd>Space</kbd> to kick off', 'Run along the wall and look round the corner as you reach it to run on. <b>Jump</b> to kick off')
+  g.go(2, 88, 'run', -11.8); g.go(2.5, 97, 'jump', -11.8); g.go(3.5, 102, 'run', -10.8); g.go(2.6, 107.8, 'run', -10.8); g.go(-4.6, 108.5, 'run', -10.8); g.go(-5.5, 110.4, 'run', -10.8); g.go(-5.4, 116.4, 'jump', -10.8)
+  g.roof(-15, 1, 118.5, 148, -12.4)
+  g.go(-6.5, 125, 'run', -12.4); g.gate(-6.5, 126, -12.4, 16, -28, 'Corners')
+  g.roof(-14, 1, 148, 170, -1.8)
+  g.box(-8.1, -4.9, 147.92, 148.1, -12.4, -2, 'red'); g.box(-8.9, -4.1, 142.8, 143.6, -9.2, -2.4, 'wall'); g.box(-8.1, -4.9, 143.5, 143.68, -9.1, -2.6, 'red')
+  for (const k of [-8.9, -4.5]) g.box(k, k + 0.4, 142.8, 143.6, -12.4, -9.2, 'duct')
+  g.tip(-6.5, 134, -12.4, 9, 'chimney', 'Run up the wall, <kbd>Q</kbd>, <kbd>Space</kbd>, and hold <kbd>Space</kbd> to climb the next. Then again', 'Run up the wall, <b>Turn</b>, <b>Jump</b> and hold it to climb the next. Then again')
+  g.go(-6.5, 137, 'run', -12.4); g.go(-6.5, 146.4, 'kick', -12.4); g.go(-6.5, 144, 'again', -7); g.go(-6.5, 151, 'run', -1.8)
+  g.gate(-6.5, 158, -1.8, 15, -20, 'Finish')
+  g.go(-6.5, 166, 'run', -1.8)
   dress(w, 23, 9, 2.6)
   return w
 }
@@ -285,7 +308,13 @@ export function stack(): World {
   g.go(1.2, -8); g.go(1.5, -1, 'jump'); g.go(2.5, 4, 'run', 1); g.go(2.2, 10.5, 'turn', 1); g.go(-5, 13, 'again', 3); g.go(6, 13, 'run', 6.4)
   g.tip(0, -9, 0, 8, 'both', 'Wall run, <kbd>Q</kbd>, <kbd>Space</kbd>, climb, <kbd>Q</kbd>, <kbd>Space</kbd>', 'Wall run, <b>Turn</b>, <b>Jump</b>, climb, <b>Turn</b>, <b>Jump</b>')
   const h = w.section(g.at(14, 11).x, 7, g.at(14, 11).z, 0)
-  h.go(0, 0); h.gate(0, 0, 0, 8, -8, 'The top', true)
+  h.go(0, 0); h.gate(0, 0, 0, 8, -14, 'The top', true)
+  // out round one corner and in round the next, without coming down
+  h.box(2.6, 11, 4, 15, -14, 9, 'red'); h.box(11, 11.8, 4, 26, -14, 9, 'red')
+  h.tip(0, 0, 0, 5, 'corner', 'Run along the wall and look round each corner as you reach it to run on. <kbd>Space</kbd> to kick off', 'Run along the wall and look round each corner as you reach it to run on. <b>Jump</b> to kick off')
+  h.go(1.5, 5.3, 'jump'); h.go(2.5, 9, 'run', 1); h.go(2.4, 14.4, 'run', 1); h.go(9.8, 15.6, 'run', 1); h.go(10.6, 23, 'jump', 1)
+  h.roof(-5, 10.2, 26, 54, -1.4)
+  h.go(4, 33, 'run', -1.4); h.gate(3, 40, -1.4, 14, -16, 'Two corners'); h.go(3, 48, 'run', -1.4)
   dress(w, 23, 8, 2.6)
   return w
 }

@@ -31,7 +31,6 @@ const time = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStar
 const KEY = 'no-carrier' // the prototype's name; kept so times set on it still load
 interface Best { best: number; splits: number[]; ghost: number[] }
 interface Save { records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; flashes: boolean; guide: boolean; hints: Record<string, number>; found: number[]; far: number; runs: number; heist: number }
-// Records are kept by id: when a course changes, give it a new one, so old times and ghosts retire.
 const COURSES = [
   { id: 'one', name: 'Rooftops', make: course, mood: 'storm' },
   { id: 'two', name: 'The towers', make: spire, mood: 'dusk' },
@@ -39,12 +38,14 @@ const COURSES = [
 ]
 const save: Save = { records: {}, sens: 1, fov: 76, motion: 1, volume: 0.8, invert: false, music: true, flashes: !matchMedia('(prefers-reduced-motion: reduce)').matches, guide: matchMedia('(pointer: coarse)').matches, hints: {}, found: [], far: 0, runs: 0, heist: 0 }
 try {
-  const { best, splits, ghost, course: _, ...rest } = JSON.parse(localStorage.getItem(KEY) ?? '{}')
+  const { best: _b, splits: _s, ghost: _g, course: _, ...rest } = JSON.parse(localStorage.getItem(KEY) ?? '{}')
   Object.assign(save, rest)
-  if (best && !save.records.one) save.records.one = { best, splits, ghost } // from when there was only one course
+
 } catch { /* private window */ }
 const none: Best = { best: 0, splits: [], ghost: [] }
-const record = () => save.records[place] ?? none
+/** Where a course's times are kept. The number goes up when the courses change, so old times and ghosts retire. */
+const slot = (id: string) => `${id}-2`
+const record = () => save.records[slot(place)] ?? none
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)) } catch { /* private window */ } }
 
 // ---- the stage ----
@@ -119,7 +120,7 @@ const controls = () => `<dl>${KEYS.filter((k) => !touch || k[2]).map((k) => `<dt
 const creds = (n: number) => `¢${n.toLocaleString('en')}`
 const metres = (n: number) => `${Math.floor(n).toLocaleString('en')} m`
 const entry = (c: { id: string; name: string }) => {
-  const b = save.records[c.id]?.best ?? 0, m = medal(c.id, b).name
+  const b = save.records[slot(c.id)]?.best ?? 0, m = medal(c.id, b).name
   return `<button type="button" data-go="${c.id}">${c.name} <small>${b ? `${time(b)}${m ? `, ${m.toLowerCase()}` : ''}` : `Gold ${time(MEDALS[c.id][0])}`}</small></button>`
 }
 
@@ -244,7 +245,7 @@ function finish() {
     const d = was.splits[i] ? s - was.splits[i] : 0
     return `<tr><td>${run.world.gates[i + 1].name}</td><td>${time(s)}</td><td>${d ? (d > 0 ? '+' : '−') + Math.abs(d).toFixed(2) : ''}</td></tr>`
   }).join('')
-  if (best) { save.records[place] = { best: t, splits: [...run.splits], ghost: trail.map((n) => Math.round(n * 100) / 100) }; keep() }
+  if (best) { save.records[slot(place)] = { best: t, splits: [...run.splits], ghost: trail.map((n) => Math.round(n * 100) / 100) }; keep() }
   const won = medal(place, t), other = COURSES.find((c) => c.id !== place)!
   sound.gate(true)
   show('over')

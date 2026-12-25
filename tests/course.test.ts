@@ -25,9 +25,9 @@ test('every way through every course can be run clean', () => {
   }
 })
 
-test('every shortcut is one', () => {
+test('every shortcut is one (the last two legs have none)', () => {
   const plain = go(spire, 'route'), short = go(spire, 'short')
-  plain.legs.forEach((t, i) => expect(t - short.legs[i], plain.run.world.gates[i + 1].name).toBeGreaterThan(0.9))
+  plain.legs.slice(0, 5).forEach((t, i) => expect(t - short.legs[i], plain.run.world.gates[i + 1].name).toBeGreaterThan(0.9))
 })
 
 test('medals are earned, and can be', () => {
