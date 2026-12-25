@@ -1,6 +1,6 @@
 // The heist: jobs across the district. Choose a package, carry it to the ring that lights up, and keep moving:
 // it calls out where you are every few seconds, and the drones come to look.
-import { DT, HEIST as H, PACKET } from './config'
+import { DT, HEIST as H, NIGHTS, PACKET } from './config'
 import { district } from './district'
 import { Drone } from './drone'
 import { kit, type Owned } from './kit'
@@ -24,12 +24,15 @@ export class Heist extends Run {
   /** for this step only */
   paid: Paid | null = null
   pinged = false
+  /** which night it is: a place in NIGHTS */
+  tier = 0
+  get night() { return NIGHTS[this.tier] ?? NIGHTS[0] } // asked for once before there is anything set
   private next = 0
   private rnd: () => number
 
-  constructor(rnd: () => number = Math.random, owned: Owned = {}) { super(district(true), false); this.rnd = rnd; this.wear(owned) }
+  constructor(rnd: () => number = Math.random, owned: Owned = {}, tier = 0) { super(district(true), false); this.rnd = rnd; this.wear(owned, tier) }
   /** Put on what you own, and start the night over. */
-  wear(owned: Owned) { this.player.kit = kit(owned); this.seen = this.player.kit.seen; this.restart() }
+  wear(owned: Owned, tier = this.tier) { this.tier = tier; this.player.kit = kit(owned); this.seen = this.player.kit.seen; this.restart() }
   /** How many more times they can catch you before it is over. */
   get chances() { return this.player.kit.strikes - this.strikes }
   restart() { super.restart(); if (this.offers) this.begin() } // the first call comes before there is anything to set
@@ -39,7 +42,7 @@ export class Heist extends Run {
   }
 
   /** How many drones are up: more as the night goes on. */
-  protected get eyes() { return Math.min(this.world.patrols.length, H.drones + Math.floor((this.jobs ?? 0) / 2)) }
+  protected get eyes() { return Math.min(this.world.patrols.length, this.night.most, this.night.drones + Math.floor((this.jobs ?? 0) / 2)) }
 
   /** Two to choose from: one that is simply there, and one that takes some doing and pays for it. */
   private deal() {
@@ -49,7 +52,7 @@ export class Heist extends Run {
       let near = all.filter((k) => k.d > H.near && k.d < H.far)
       if (!near.length) near = all.sort((a, b) => Math.abs(a.d - H.far) - Math.abs(b.d - H.far)).slice(0, 2)
       const n = near[Math.floor(this.rnd() * near.length)].n
-      return { n, hard, pay: Math.round(((hard ? H.hard : H.pay) * (1 + H.rise * this.jobs)) / 10) * 10 }
+      return { n, hard, pay: Math.round(((hard ? H.hard : H.pay) * (1 + H.rise * this.jobs) * this.night.pay) / 10) * 10 }
     }
     this.offers = [pick(false), pick(true)]
   }
@@ -72,8 +75,8 @@ export class Heist extends Run {
   /** The package calls out, and whichever drones are nearest and idle come to where it was. */
   private ping() {
     const p = this.player.pos, away = (d: { pos: { x: number; z: number } }) => Math.hypot(d.pos.x - p.x, d.pos.z - p.z)
-    this.pinged = true; this.next = Math.max(H.pingLeast, H.ping - H.pingRise * this.jobs) + this.player.kit.ping
-    this.drones.filter((d) => d.mind === 'patrol').sort((a, b) => away(a) - away(b)).slice(0, this.jobs >= 3 ? 2 : 1).forEach((d) => d.call(p))
+    this.pinged = true; this.next = Math.max(H.pingLeast, H.ping - H.pingRise * this.jobs) - this.night.call + this.player.kit.ping
+    this.drones.filter((d) => d.mind === 'patrol').sort((a, b) => away(a) - away(b)).slice(0, this.night.send + (this.jobs >= 3 ? 1 : 0)).forEach((d) => d.call(p))
   }
 
   protected carry() {
@@ -83,7 +86,7 @@ export class Heist extends Run {
       for (const o of this.offers) {
         const k = w.packets[o.n], up = k.y - p.pos.y
         if (Math.hypot(k.x - p.pos.x, k.z - p.pos.z) >= PACKET.reach || up <= -1.6 || up >= PACKET.up) continue
-        const far = w.homes.map((h, n) => ({ n, d: Math.hypot(h.x - k.x, h.z - k.z) })).sort((a, b) => a.d - b.d).filter((h) => h.d > H.trip)
+        const far = w.homes.map((h, n) => ({ n, d: Math.hypot(h.x - k.x, h.z - k.z) })).sort((a, b) => a.d - b.d).filter((h, i, all) => h.d > this.night.trip || i === all.length - 1)
         const h = far[Math.floor(this.rnd() * Math.min(2, far.length))], par = H.grace + h.d / H.pace
         const terms = (['unseen', 'clean', 'shake', ...(this.trace < 0.3 ? ['quiet'] : [])] as Terms[]), t = terms[Math.floor(this.rnd() * terms.length)]
         this.cargo = { ...o, home: h.n, par, left: par, terms: t, kept: t !== 'shake', falls: 0 }
@@ -98,7 +101,7 @@ export class Heist extends Run {
     this.paid = { base, fast, bonus, total: base + fast + bonus }
     this.cash += this.paid.total; this.jobs++; if (c.kept) this.kept++
     this.gave = 1; this.home = c.home; this.cargo = null
-    if (this.jobs >= H.length) { this.over = 'done'; return }
+    if (this.jobs >= this.night.length) { this.over = 'done'; return }
     this.deal()
     // word gets round: one more joins, from the far side of town
     while (this.drones.length < this.eyes) this.drones.push(this.fresh(this.drones.length))
@@ -107,7 +110,7 @@ export class Heist extends Run {
   /** Starting its round wherever that is farthest from you, so none appears overhead. */
   protected fresh(i: number) {
     const p = this.player.pos, r = this.world.patrols[i], far = r.map((o) => Math.hypot(o.x - p.x, o.z - p.z)), k = far.indexOf(Math.max(...far))
-    const d = new Drone(this.world, [...r.slice(k), ...r.slice(0, k)]); d.patience = this.player.kit.shake; return d
+    const d = new Drone(this.world, [...r.slice(k), ...r.slice(0, k)]); d.patience = this.player.kit.shake * this.night.look; return d
   }
 
   protected hunt() {

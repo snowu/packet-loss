@@ -4,7 +4,7 @@ import { Sound } from './audio'
 import { Controls } from './input'
 import { Bot } from './sim/bot'
 import { Guide } from './sim/guide'
-import { DT, HEIST } from './sim/config'
+import { DT, NIGHTS } from './sim/config'
 import { Chase } from './sim/endless'
 import { district, PACKETS } from './sim/district'
 import { Heist, TERMS } from './sim/heist'
@@ -31,18 +31,19 @@ const time = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStar
 // ---- what is remembered between visits ----
 const KEY = 'no-carrier' // the prototype's name; kept so times set on it still load
 interface Best { best: number; splits: number[]; ghost: number[] }
-interface Save { records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; flashes: boolean; guide: boolean; hints: Record<string, number>; found: number[]; far: number; runs: number; heist: number; pay: number; kit: Owned }
+interface Save { records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; flashes: boolean; guide: boolean; hints: Record<string, number>; found: number[]; far: number; runs: number; heist: number; pay: number; kit: Owned; cleared: number; nights: number[] }
 const COURSES = [
   { id: 'one', name: 'Rooftops', make: course, mood: 'storm' },
   { id: 'two', name: 'The towers', make: spire, mood: 'dusk' },
   { id: 'three', name: 'The stack', make: stack, mood: 'acid' },
 ]
-const save: Save = { records: {}, sens: 1, fov: 76, motion: 1, volume: 0.8, invert: false, music: true, flashes: !matchMedia('(prefers-reduced-motion: reduce)').matches, guide: matchMedia('(pointer: coarse)').matches, hints: {}, found: [], far: 0, runs: 0, heist: 0, pay: -1, kit: {} }
+const save: Save = { records: {}, sens: 1, fov: 76, motion: 1, volume: 0.8, invert: false, music: true, flashes: !matchMedia('(prefers-reduced-motion: reduce)').matches, guide: matchMedia('(pointer: coarse)').matches, hints: {}, found: [], far: 0, runs: 0, heist: 0, pay: -1, kit: {}, cleared: -1, nights: [] }
 try {
   const { best: _b, splits: _s, ghost: _g, course: _, ...rest } = JSON.parse(localStorage.getItem(KEY) ?? '{}')
   Object.assign(save, rest)
 } catch { /* private window */ }
 if (save.pay < 0) save.pay = save.heist // pay from before there was anything to buy: the best night's
+if (save.cleared < 0) { save.cleared = save.heist >= 1400 ? 1 : 0; if (save.heist) save.nights = [save.heist] } // likewise: pay like that means a night seen through
 const none: Best = { best: 0, splits: [], ghost: [] }
 /** Where a course's times are kept. The number goes up when the courses change, so old times and ghosts retire. */
 const slot = (id: string) => `${id}-2`
@@ -127,7 +128,14 @@ const entry = (c: { id: string; name: string }) => {
 
 /** The way into the shop, and what there is to spend. */
 const till = () => `<button type="button" data-go="shop">Upgrades <small>${UPGRADES.every((u) => !next(save.kit, u)) ? 'All yours' : `${creds(save.pay)} to spend`}</small></button>`
-let back = '' // the card the shop was opened from
+const back: string[] = [] // the cards the shop and the list of nights were opened from
+let tier = 0 // the night to play
+const openTo = () => Math.min(save.cleared, NIGHTS.length - 1)
+function nights() {
+  card.innerHTML = `<section><h2>Which night?</h2><p>Finish a night to open the next. The harder it is, the better it pays.</p>
+    <div class="go">${NIGHTS.map((n, i) => { const open = i <= openTo(); return `<button type="button" ${open ? `data-night="${i}"` : 'aria-disabled="true"'}><span>${n.name}<small>${n.length} deliveries, up to ${n.most} drones${n.pay === 2 ? ', pays double' : n.pay > 1 ? `, pays ${Math.round((n.pay - 1) * 100)}% more` : ''}</small></span><small>${open ? save.nights[i] ? `Best ${creds(save.nights[i])}` : 'New' : 'Locked'}</small></button>` }).join('')}
+    ${till()}<button type="button" data-go="back">Back</button></div></section>`
+}
 function shop(focus = '') {
   card.innerHTML = `<section><h2>Upgrades</h2><p>You have <b>${creds(save.pay)}</b>. You wear what you buy on every heist, but not on the timed courses, Endless or Free run.</p>
     <div class="shop">${UPGRADES.map((u) => {
@@ -164,11 +172,14 @@ card.addEventListener('click', (e) => {
     save.pay = b.money; save.kit = b.owned; keep(); sound.start(); sound.paid(); shop(item)
     card.firstElementChild!.scrollTop = y; return
   }
-  const go = (e.target as HTMLElement).closest<HTMLElement>('[data-go]')?.dataset.go
+  const pick = (e.target as HTMLElement).closest<HTMLElement>('[data-night]')?.dataset.night
+  const go = pick ? 'heist' : (e.target as HTMLElement).closest<HTMLElement>('[data-go]')?.dataset.go
   if (!go) return
   sound.start()
-  if (go === 'shop') { back = card.innerHTML; shop(); return }
-  if (go === 'back') { if (state === 'title') show('title'); else { card.innerHTML = back; const s = card.querySelector('[data-go=shop] small'); if (s) s.textContent = `${creds(save.pay)} to spend` } return }
+  if (go === 'shop') { back.push(card.innerHTML); shop(); return }
+  if (go === 'heist' && !pick && openTo() > 0) { back.push(card.innerHTML); nights(); return }
+  tier = pick ? +pick : go === 'heist' ? 0 : tier
+  if (go === 'back') { card.innerHTML = back.pop() ?? ''; const s = card.querySelector('[data-go=shop] small'); if (s) s.textContent = `${creds(save.pay)} to spend`; if (!card.innerHTML) show('title'); return }
   if (go === 'title') { if (!COURSES.some((c) => c.id === place)) place = 'one'; begin(true); return }
   if (go === 'yard' || go === 'hunt' || go === 'free' || go === 'far' || go === 'heist' || COURSES.some((c) => c.id === go)) {
     if (go === 'free' && save.found.length >= PACKETS) { save.found = []; keep(); if (built === 'free') built = '' } // all home: hide them again
@@ -186,10 +197,11 @@ card.addEventListener('input', (e) => {
 })
 
 function begin(demo: boolean) {
+  back.length = 0
   const c = COURSES.find((o) => o.id === place)
   if (place === 'far') { // never the same twice, and a different night each time
     run = new Chase((Math.random() * 0x7fffffff) | 0); build(['storm', 'dusk', 'dark', 'acid'][save.runs++ % 4]); built = place; said.clear(); beaten = false; keep()
-  } else if (built !== place) { run = place === 'heist' ? new Heist(Math.random, save.kit) : place === 'free' ? new Run(district(), false, new Set(save.found)) : new Run(c ? c.make() : yard(place === 'hunt'), !!c); build(c ? c.mood : place === 'free' ? 'dark' : place === 'heist' ? 'storm' : 'acid'); built = place; said.clear() } else if (run instanceof Heist) run.wear(save.kit); else run.restart()
+  } else if (built !== place) { run = place === 'heist' ? new Heist(Math.random, save.kit, tier) : place === 'free' ? new Run(district(), false, new Set(save.found)) : new Run(c ? c.make() : yard(place === 'hunt'), !!c); build(c ? c.mood : place === 'free' ? 'dark' : place === 'heist' ? 'storm' : 'acid'); built = place; said.clear() } else if (run instanceof Heist) run.wear(save.kit, tier); else run.restart()
   if (place === 'heist') said.clear()
   bot = demo ? new Bot(run.world) : null; guide = new Guide(run.world)
   trail = []; left = 0; falling = 0; fade = 1; splitT = 0
@@ -221,12 +233,15 @@ function ended(r: Chase) {
 }
 
 function robbed(r: Heist) {
-  const old = save.heist, best = r.cash > old
-  if (best) { save.heist = r.cash; keep(); sound.gate(true) }
+  const old = save.nights[r.tier] ?? 0, best = r.cash > old, opened = r.over === 'done' && r.tier === save.cleared
+  if (best) { save.nights[r.tier] = r.cash; save.heist = Math.max(save.heist, r.cash); sound.gate(true) }
+  if (opened) save.cleared++
+  if (best || opened) keep()
+  const on = r.over === 'done' ? NIGHTS[r.tier + 1] : undefined
   show('over')
-  card.innerHTML = `<section><h2>${creds(r.cash)}</h2><p>${r.over === 'done' ? 'All six delivered. You’re clear.' : `They caught you ${r.strikes === 2 ? 'twice' : 'three times'}. You keep what you were paid.`} ${best ? (old ? `New best, by ${creds(r.cash - old)}.` : 'Your first night’s pay. Now beat it.') : `Your best is ${creds(old)}.`}</p>
-    <table><tr><td>Delivered</td><td>${r.jobs} of ${HEIST.length}</td></tr><tr><td>Contracts kept</td><td>${r.kept}</td></tr><tr><td>Drones lost</td><td>${r.escapes}</td></tr><tr><td>Falls</td><td>${r.falls - r.strikes}</td></tr><tr><td>Out for</td><td>${time(r.time)}</td></tr></table>
-    <div class="go"><button type="button" data-go="again">Another night</button>${till()}<button type="button" data-go="title">Menu</button></div></section>`
+  card.innerHTML = `<section><h2>${creds(r.cash)}</h2><p>${r.over === 'done' ? `${r.night.name}: all ${r.jobs} delivered. ${opened ? on ? `${on.name} is open.` : 'That was the last of them. Nobody does that.' : 'You’re clear.'}` : `They caught you ${r.strikes === 2 ? 'twice' : 'three times'}. You keep what you were paid.`} ${best ? (old ? `New best, by ${creds(r.cash - old)}.` : r.tier ? 'Your first try at this one.' : 'Your first night’s pay. Now beat it.') : `Your best is ${creds(old)}.`}</p>
+    <table><tr><td>Delivered</td><td>${r.jobs} of ${r.night.length}</td></tr><tr><td>Contracts kept</td><td>${r.kept}</td></tr><tr><td>Drones lost</td><td>${r.escapes}</td></tr><tr><td>Falls</td><td>${r.falls - r.strikes}</td></tr><tr><td>Out for</td><td>${time(r.time)}</td></tr></table>
+    <div class="go">${on ? `<button type="button" data-night="${r.tier + 1}">${on.name} <small>${on.pay === 2 ? 'Pays double' : `Pays ${Math.round((on.pay - 1) * 100)}% more`}</small></button>` : ''}<button type="button" data-go="again">${r.over === 'done' ? 'Same again' : 'Try again'}</button>${till()}<button type="button" data-go="title">Menu</button></div></section>`
 }
 
 /** What the heist says as it goes. True once it is over. */
@@ -258,7 +273,7 @@ function goals(r: Heist) {
   })
   if (state !== 'play') return
   $('#clock').hidden = !c
-  const t = `<b>${creds(r.cash)}</b> · job ${Math.min(HEIST.length, r.jobs + 1)} of ${HEIST.length}${r.strikes ? r.chances > 1 ? ` · ${r.chances} chances left` : ' · last chance' : ''}${c ? `<small class="${c.kept ? 'kept' : c.terms === 'shake' ? '' : 'lost'}">${TERMS[c.terms]}</small>` : ''}`
+  const t = `<b>${creds(r.cash)}</b> · job ${Math.min(r.night.length, r.jobs + 1)} of ${r.night.length}${r.strikes ? r.chances > 1 ? ` · ${r.chances} chances left` : ' · last chance' : ''}${c ? `<small class="${c.kept ? 'kept' : c.terms === 'shake' ? '' : 'lost'}">${TERMS[c.terms]}</small>` : ''}`
   if (t !== bagged) { bagged = t; $('#bag').innerHTML = t }
 }
 

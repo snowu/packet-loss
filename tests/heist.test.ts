@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { Bot } from '../src/sim/bot'
-import { DT, HEIST } from '../src/sim/config'
+import { DRONE, DT, HEIST, NIGHTS, RUN } from '../src/sim/config'
 import { Heist } from '../src/sim/heist'
 import { UPGRADES, type Owned } from '../src/sim/kit'
 import { idle } from '../src/sim/player'
@@ -68,8 +68,8 @@ class Courier {
   }
 }
 
-function night(seed: number, hard: boolean, blind = false, owned: Owned = {}) {
-  const run = new Heist(dice(seed), owned), c = new Courier(run, hard), log = { jobs: [] as number[], left: [] as number[], falls: 0, spots: 0, lost: 0, caught: 0, pings: 0, time: 0, cash: 0, over: '', bad: '' }
+function night(seed: number, hard: boolean, blind = false, owned: Owned = {}, tier = 0) {
+  const run = new Heist(dice(seed), owned, tier), c = new Courier(run, hard), log = { jobs: [] as number[], left: [] as number[], falls: 0, spots: 0, lost: 0, caught: 0, pings: 0, time: 0, cash: 0, over: '', bad: '' }
   let since = 0, par = 0, left = 0
   for (; log.time < 900 && !run.over; log.time += DT) {
     if (blind) { run.trace = 0; for (const d of run.drones) d.dazzle() }
@@ -112,7 +112,7 @@ test('pay: speed and the contract add to it, falls take from it, being caught lo
   const cash = run.cash
   go(w.packets[plain().n]); run.caught = true; run.respawn(); expect([run.cargo, run.cash, run.strikes, run.over]).toEqual([null, cash, 1, ''])
   run.caught = true; run.respawn(); expect(run.over).toBe('caught')
-  run.restart(); expect([run.cash, run.strikes, run.over, run.drones.length]).toEqual([0, 0, '', HEIST.drones])
+  run.restart(); expect([run.cash, run.strikes, run.over, run.drones.length]).toEqual([0, 0, '', NIGHTS[0].drones])
 })
 
 test('more drones come as the night goes on, never close by', () => {
@@ -129,4 +129,25 @@ test('with every upgrade the same runners get away far more often, and no way ac
   const nights = [false, true].flatMap((h) => seeds.slice(0, 5).map((s) => night(s, h, false, all)))
   expect(nights.filter((n) => n.over === 'caught').length).toBeLessThan(3)
   for (const n of nights) if (n.falls > 2 || !n.over) throw new Error(JSON.stringify(n))
+}, 60000)
+
+test('each night asks more than the last and pays more, and a sprint always outruns the drones', () => {
+  const runs = NIGHTS.map((_, i) => { // the same dice, delivered by hand
+    const run = new Heist(dice(11), {}, i), w = run.world, p = run.player, trips: number[] = [], start = run.drones.length
+    while (!run.over) {
+      const k = w.packets[run.offers[0].n]; p.spawn(k.x, k.y, k.z, 0); run.step(idle())
+      const h = w.homes[run.cargo!.home]; trips.push(Math.hypot(h.x - k.x, h.z - k.z)); run.cargo!.left = 0; run.cargo!.kept = false
+      p.spawn(h.x, h.y, h.z, 0); run.step(idle())
+    }
+    return { start, most: run.drones.length, jobs: run.jobs, cash: run.cash, short: Math.min(...trips) }
+  })
+  expect(runs.map((r) => r.start)).toEqual([2, 3, 4, 5]); expect(runs.map((r) => r.most)).toEqual([4, 5, 6, 6]); expect(runs.map((r) => r.jobs)).toEqual([6, 6, 7, 8])
+  runs.forEach((r, i) => { expect(r.short).toBeGreaterThan(NIGHTS[i].trip); if (i) expect(r.cash).toBeGreaterThan(runs[i - 1].cash * 1.15) })
+  expect(DRONE.speed).toBeLessThan(RUN.top * 0.8)
+})
+
+test('the last night, with every upgrade, is no walkover and no wall', () => {
+  const all = Object.fromEntries(UPGRADES.map((u) => [u.id, u.levels.length])) as Owned
+  const ended = [false, true].flatMap((h) => seeds.slice(0, 5).map((s) => night(s, h, false, all, 3))).filter((n) => n.over === 'caught').length
+  expect(ended).toBeGreaterThan(0); expect(ended).toBeLessThan(9)
 }, 60000)

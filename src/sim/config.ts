@@ -111,14 +111,23 @@ export const PACKET = { reach: 1.5, up: 2.6 }
 
 /** The heist (see heist.ts). Money is in creds. */
 export const HEIST = {
-  length: 6, strikes: 2, // jobs in a night, and how often they can catch you before it is over
+  strikes: 2, // how often they can catch you before it is over
   pay: 100, hard: 180, rise: 0.25, // for the plain package, for the awkward one, and how much more each job
   fast: 0.5, terms: 0.5, dent: 0.2, // shares of the pay: for speed, for the contract, and lost with each fall
-  near: 22, far: 62, trip: 45, // how far off packages turn up, and the shortest delivery
+  near: 22, far: 62, // how far off packages turn up
   grace: 8, pace: 4.4, // time for the fast pay
   first: 1.2, ping: 8, pingRise: 0.7, pingLeast: 4.5, // seconds between calls, shorter each job
-  drones: 2, floor: 0.04,
+  floor: 0.04,
 }
+/** The nights, each opened by finishing the one before. The drones never get any faster: a sprint must always outrun them. */
+export interface Night { name: string; length: number; drones: number; most: number; trip: number; call: number; send: number; look: number; pay: number }
+export const NIGHTS: Night[] = [
+  // jobs, drones at first and at most, shortest delivery, seconds off between calls, how many answer one, how long they look for you, and the pay
+  { name: 'Quiet night', length: 6, drones: 2, most: 4, trip: 45, call: 0, send: 1, look: 1, pay: 1 },
+  { name: 'Busy night', length: 6, drones: 3, most: 5, trip: 58, call: 0.8, send: 1, look: 1.15, pay: 1.3 },
+  { name: 'Manhunt', length: 7, drones: 4, most: 6, trip: 68, call: 1.4, send: 2, look: 1.3, pay: 1.6 },
+  { name: 'Lockdown', length: 8, drones: 5, most: 6, trip: 76, call: 2, send: 2, look: 1.5, pay: 2 },
+]
 
 /** The endless course (see endless.ts). Distances are metres along the way. */
 export const ENDLESS = {

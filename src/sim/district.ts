@@ -27,7 +27,7 @@ const LEAPS: [string, string, number, ('pad' | 'down')?][] = [
   ['a5', 'b5', 114], ['b5', 'c5', 122], ['d5', 'c5', 116], ['e5', 'd5', 120, 'pad'], ['d5', 'e5', 112, 'down'],
 ]
 
-/** `late`: the heist's, with two more rounds for the drones that join as it goes on. */
+/** `late`: the heist's, with three more rounds for the drones that join as it goes on. */
 export function district(late = false): World & { roofs: Record<string, Roof> } {
   const w = Object.assign(new World(), { roofs: ROOFS })
   w.start = { x: 0, y: 0, z: -1, yaw: 0 }
@@ -170,7 +170,7 @@ export function district(late = false): World & { roofs: Record<string, Roof> } 
   home(0, 3.5, 0, 0); home(-7.4, 58, 7, 180); home(-55, 119.5, 3.6, 180); home(53, 114, 2.8, 180)
 
   // --- three rounds, each over its own part of town ---
-  for (const round of [['a3', 'b3', 'b2', 'b1', 'a1', 'a2'], ['d3', 'e3', 'e2', 'd1', 'd2', 'c2'], ['c5', 'd5', 'e4', 'd4', 'b4', 'a4', 'b5'], ...(late ? [['b1', 'c2', 'c3', 'd3', 'd1'], ['a5', 'b4', 'c5', 'e5', 'd4']] : [])]) {
+  for (const round of [['a3', 'b3', 'b2', 'b1', 'a1', 'a2'], ['d3', 'e3', 'e2', 'd1', 'd2', 'c2'], ['c5', 'd5', 'e4', 'd4', 'b4', 'a4', 'b5'], ...(late ? [['b1', 'c2', 'c3', 'd3', 'd1'], ['a5', 'b4', 'c5', 'e5', 'd4'], ['e3', 'd4', 'c3', 'b3', 'a3', 'b2', 'd2']] : [])]) {
     w.patrols.push(round.map((n) => { const o = ROOFS[n]; return { x: (o.r0 + o.r1) / 2, y: o.y + 6.4, z: -(o.f0 + o.f1) / 2 } }))
   }
   dress(w, 41, 8, 2.4)
