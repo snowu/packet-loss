@@ -58,10 +58,11 @@ h2 { font-size: clamp(30px, 7vh, 52px); line-height: .95; font-stretch: 120%; fo
 .go { display: grid; gap: 8px }
 .go button { appearance: none; border: 0; min-height: 52px; padding: 10px 18px; font: 720 18px/1.2 'Archivo Variable', sans-serif; text-align: left; background: rgb(150 140 255 / .16); color: #fff; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 12px }
 .go .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
-.go .pair button { background: rgb(150 140 255 / .16) !important; color: #fff !important }
+.go .pair button:not(:hover) { background: rgb(150 140 255 / .16); color: #fff }
 .go button:first-child { background: var(--line); color: var(--ink) }
-.go button:hover, .go .pair button:hover { background: #fff !important; color: var(--ink) !important }
+.go button:not([aria-disabled]):hover { background: #fff !important; color: var(--ink) !important }
 .go small { font-weight: 550; font-size: 14px; text-align: right }
+.go span small { display: block; text-align: left } .go [aria-disabled] { cursor: default; opacity: .5 }
 .shop { display: grid; gap: 6px }
 .shop button { appearance: none; border: 0; min-height: 56px; padding: 8px 16px; font: inherit; line-height: 1.3; text-align: left; background: rgb(150 140 255 / .16); color: #fff; cursor: pointer; display: grid; grid-template-columns: 1fr auto; gap: 1px 12px }
 .shop b { font-weight: 720; font-size: 17px; display: flex; align-items: center; gap: 10px } .shop span { font-weight: 720; color: var(--line); font-variant-numeric: tabular-nums } .shop small { font-size: 14px } .shop small + small { color: #ffc928 } .shop button > :nth-child(even) { justify-self: end; text-align: right; white-space: nowrap }
