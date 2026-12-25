@@ -9,6 +9,6 @@ const css = read('.css').replace(/@font-face\{[^}]*\}/g, (r) => {
 const js = read('.js').replaceAll('</script', '<\\/script')
 let html = readFileSync('dist/index.html', 'utf8').replace(/<link rel="stylesheet"[^>]*>/, () => `<style>${css}</style>`).replace(/<script type="module"[^>]*><\/script>/, '')
 html = html.replace('</body>', () => `<script type="module">${js}</script>\n</body>`)
-html = html.replace(/<link rel="(manifest|apple-touch-icon|icon)"[^>]*>\s*/g, '')
+html = html.replace(/<link rel="(manifest|apple-touch-icon)"[^>]*>\s*/g, '')
 writeFileSync('dist/packet-loss.html', html)
 console.log(Math.round(html.length / 1024) + ' KB')
