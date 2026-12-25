@@ -94,6 +94,7 @@ export class DroneView {
   }
 
   add(to: THREE.Object3D) { to.add(this.group, this.beam, this.flare) }
+  show(on: boolean) { this.group.visible = this.beam.visible = this.flare.visible = on }
   remove() { for (const o of [this.group, this.beam, this.flare]) o.removeFromParent(); for (const o of this.owned) o.dispose(); for (const b of U.uBeam.value) b.w = 0 }
 
   /** `k`: how far between the last step and this one. */

@@ -22,6 +22,10 @@ html, body { height: 100%; overflow: hidden; background: #0b0a1e; color: #f1efff
 #trace > i > i { position: absolute; inset: 0; background: #ffc928; transform-origin: 0 50%; transform: scaleX(0) }
 #bag { position: absolute; left: 24px; top: 18px; padding: 7px 14px; background: rgb(12 10 34 / .72); font-size: 15px; font-weight: 650; white-space: nowrap }
 #bag b { color: var(--line); font-weight: 800 } .touching #bag { top: 50px; padding: 4px 10px }
+#bag small { display: block; font-size: 13px; font-weight: 550 } #bag .kept { color: #6dffb0 } #bag .lost { color: #b9b4d8; text-decoration: line-through }
+#goals div { position: absolute; left: 0; top: 0; padding: 2px 9px; background: rgb(12 10 34 / .78); border-bottom: 3px solid var(--line); font-size: 14px; font-weight: 700; white-space: nowrap; text-align: center }
+.heist.touching #hint { top: 104px }
+#goals .drop { border-color: var(--red) }
 #where { position: absolute; left: 50%; top: 50%; width: 0; height: 0 }
 #where i { position: absolute; left: -11px; top: calc(-1 * clamp(66px, 19vh, 150px)); border: 11px solid transparent; border-top: 0; border-bottom: 15px solid #ffc928; filter: drop-shadow(0 0 2px #0b0a1e) }
 #hint { position: absolute; left: 50%; bottom: 17%; transform: translateX(-50%); max-width: min(90vw, 560px); padding: 10px 18px; background: var(--ink); color: #fff; font-size: 18px; text-align: center; opacity: 0; transition: opacity .2s }
@@ -67,6 +71,6 @@ table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nu
 @media (orientation: portrait) and (pointer: coarse) { .playing #rotate { display: grid } }
 @media (max-height: 460px) { #card > section { padding-block: 16px } h1 { font-size: 40px } .go button { min-height: 44px; padding-block: 6px } }
 
-.far #clock { top: calc(max(16px, env(safe-area-inset-top)) + 44px); }
+.far #clock, .heist #clock { top: calc(max(16px, env(safe-area-inset-top)) + 44px); }
 .loading #fade::after { content: 'Loading'; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-weight: 650; font-size: 18px; opacity: 0; animation: wait .2s .35s forwards }
 @keyframes wait { to { opacity: .8 } }

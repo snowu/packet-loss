@@ -26,6 +26,8 @@ export class Drone {
   private seen = 0 // how long it has had them in the light
   private unseen = 0
   private blind = D.blind
+  private tip: V3 | null = null // where it has been told to look
+  private tipT = 0
   private known: V3 = { x: 0, y: 0, z: 0 }
   private going: V3 = { x: 0, y: 0, z: 0 }
 
@@ -68,6 +70,14 @@ export class Drone {
       // the light swings to and fro ahead, leaning a little towards the noise
       const nx = p.pos.x - this.pos.x, nz = p.pos.z - this.pos.z, nl = Math.max(D.lean, Math.hypot(nx, nz))
       look = { x: this.pos.x + fx * D.ahead - fz * side + (nx / nl) * D.lean, y: 0, z: this.pos.z + fz * D.ahead + fx * side + (nz / nl) * D.lean }; turn = D.idle
+      if (this.tip) { // go straight there, and look about
+        this.tipT -= DT
+        const t = this.tip, gone = Math.hypot(t.x - this.pos.x, t.z - this.pos.z), a = this.t * 2.2, r = gone < 9 ? 5 : 2.5
+        to = { x: t.x, y: t.y + D.above, z: t.z }; top = D.speed
+        if (gone < 16) { look = { x: t.x + Math.cos(a) * r, y: t.y, z: t.z + Math.sin(a) * r }; turn = D.turn }
+        if (gone < 4) this.tipT = Math.min(this.tipT, D.look)
+        if (this.tipT <= 0) this.tip = null
+      }
       const f = this.world.floor(look.x, look.z, this.pos.y, 0.1); look.y = f && f.y > this.pos.y - 14 ? f.y : this.pos.y - 7
       if (this.seen > D.notice) this.be('alert', 'spot')
     } else {
@@ -88,10 +98,13 @@ export class Drone {
     this.reach = this.world.sight(this.pos, far) * D.range
   }
 
+  /** Told where to look. It still has to find them for itself. */
+  call(at: V3) { this.tip = { x: at.x, y: at.y, z: at.z }; this.tipT = 12 }
+
   /** Someone has just come back to their feet: give them a moment. */
   dazzle() { this.blind = D.blind }
 
-  private be(m: Mind, say?: 'spot' | 'chase') { this.mind = m; this.t = 0; if (say) this.events.push(say) }
+  private be(m: Mind, say?: 'spot' | 'chase') { this.mind = m; this.t = 0; this.tip = null; if (say) this.events.push(say) }
 
   private quit() {
     this.be('patrol'); this.events.push('lost'); this.blind = D.blind; this.seen = 0
