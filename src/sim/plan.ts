@@ -2,8 +2,8 @@
 import { World } from './world'
 
 /** `roof` is a building, known by its top. `glass` slopes. `cable` runs from where it starts. `check` is a checkpoint; the last is the finish. */
-export type Kind = 'roof' | 'block' | 'frame' | 'red' | 'glass' | 'cable' | 'pad' | 'check'
-export const KINDS: Kind[] = ['roof', 'block', 'frame', 'red', 'glass', 'cable', 'pad', 'check']
+export type Kind = 'roof' | 'block' | 'frame' | 'red' | 'glass' | 'cable' | 'pad' | 'check' | 'fence'
+export const KINDS: Kind[] = ['roof', 'block', 'frame', 'red', 'glass', 'cable', 'pad', 'check', 'fence']
 /** x and z: the middle (for a cable, where it starts). y: the underside (for a roof, the top; for glass, the top of its middle).
  * A checkpoint is a line to cross going its way, w wide; with l at 1 it is a round patch to land on, from any side.
  * turn: degrees to the left of north. w across, l along, h high (for glass and a cable, how far it falls going forward). */
@@ -29,7 +29,7 @@ export function compile(plan: Plan, from?: Spot) {
     owner.push(i)
     if (p.k === 'roof') { const y = Math.min(-DEEP, p.y - DEEP); w.add(p.x, y, p.z, p.w, p.l, p.y - y, yaw, 'tower') }
     else if (p.k === 'glass') w.add(p.x, p.y - THICK, p.z, p.w, p.l, THICK, yaw, 'slope', p.h) // local z points backwards, so a fall going forward is a rise
-    else w.add(p.x, p.y, p.z, p.w, p.l, p.h, yaw, p.k === 'red' ? 'red' : p.k === 'frame' ? 'duct' : 'prop')
+    else w.add(p.x, p.y, p.z, p.w, p.l, p.h, yaw, p.k === 'red' || p.k === 'fence' ? p.k : p.k === 'frame' ? 'duct' : 'prop')
   })
   const s = from ?? plan.start, low = Math.min(s.y, ...plan.pieces.map((p) => p.k === 'glass' || p.k === 'cable' ? p.y - Math.abs(p.h) : p.y)) - 8
   w.start = { x: s.x, y: s.y, z: s.z, yaw: rad(s.turn) }
@@ -46,7 +46,7 @@ export function plan(w: World, id: string, name: string): Plan {
     const at = { x: s.x, z: s.z, turn: deg(s.yaw), w: s.hx * 2, l: s.hz * 2 }
     if (s.look === 'tower' || s.look === 'roof') pieces.push({ k: 'roof', ...at, y: s.y + s.h, h: 0 })
     else if (s.slope) pieces.push({ k: 'glass', ...at, y: s.y + s.h, h: s.slope * s.hz * 2 })
-    else pieces.push({ k: s.look === 'red' ? 'red' : s.look === 'duct' ? 'frame' : 'block', ...at, y: s.y, h: s.h })
+    else pieces.push({ k: s.look === 'red' || s.look === 'fence' ? s.look : s.look === 'duct' ? 'frame' : 'block', ...at, y: s.y, h: s.h })
   }
   for (const z of w.zips) { const l = Math.hypot(z.b.x - z.a.x, z.b.z - z.a.z); pieces.push({ k: 'cable', x: z.a.x, y: z.a.y, z: z.a.z, turn: deg(Math.atan2(z.a.x - z.b.x, z.a.z - z.b.z)), w: 0, l, h: z.a.y - z.b.y }) }
   for (const p of w.pads) pieces.push({ k: 'pad', x: p.x, y: p.y, z: p.z, turn: deg(p.yaw), w: p.w, l: p.d, h: 0 })

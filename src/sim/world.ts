@@ -1,5 +1,5 @@
 // The solid world: boxes that may be turned about the vertical, and may have a sloping top.
-export type Look = 'tower' | 'roof' | 'prop' | 'duct' | 'wall' | 'red' | 'slope' | 'glass'
+export type Look = 'tower' | 'roof' | 'prop' | 'duct' | 'wall' | 'red' | 'slope' | 'glass' | 'fence'
 
 export interface Solid {
   id: number
@@ -80,6 +80,13 @@ export class World {
       /** a building, its roof at y1 */
       roof(r0: number, r1: number, f0: number, f1: number, y1: number, look: Look = 'tower') {
         return this.box(r0, r1, f0, f1, -60 - y, y1, look)
+      },
+      /** a security fence across a roof, with a gate in it to run through, its middle at `mid` */
+      fence(r0: number, r1: number, f: number, up: number, mid = 0, wide = 3.2) {
+        const a = mid - wide / 2, b = mid + wide / 2
+        this.box(r0, a - 0.1, f - 0.06, f + 0.06, up, up + 2.7, 'fence'); this.box(b + 0.1, r1, f - 0.06, f + 0.06, up, up + 2.7, 'fence')
+        for (const r of [a, b]) this.box(r - 0.12, r + 0.12, f - 0.12, f + 0.12, up, up + 2.9, 'red')
+        this.box(a - 0.12, b + 0.12, f - 0.12, f + 0.12, up + 2.9, up + 3.15, 'red')
       },
       zip(r0: number, f0: number, y0: number, r1: number, f1: number, y1: number) {
         const a = at(r0, f0), b = at(r1, f1)

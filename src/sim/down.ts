@@ -25,7 +25,7 @@ export function down(): World {
   a.go(2.4, 75, 'run', -1); a.go(2, 84.3, 'jump', -1)
   a.roof(-7, 7, 85, 114, -1.6)
   a.gate(0, 90, -1.6, 14, -14, 'The wall')
-  a.go(0, 94, 'run', -1.6)
+  a.fence(-7, 7, 97, -1.6); a.go(0, 97, 'run', -1.6)
 
   // --- east, down the cable ---
   const e = a.at(7, 105), b = w.section(e.x, -1.6, e.z, -90)
@@ -50,8 +50,10 @@ export function down(): World {
   b.go(0, 129.4, 'jump', -20.5)
   b.roof(-8, 8, 138, 170, -23)
   b.gate(0, 148, -23, 16, -42, 'The glass')
-  b.go(0, 156, 'run', -23); b.go(0, 169.3, 'jump', -23); b.go(0, 182, 'roll', -33)
+  b.box(-8, 8, 156, 157.4, -21.85, -20.4, 'red'); for (const k of [-8, 6.6]) b.box(k, k + 1.4, 155.8, 157.6, -23, -20.3)
+  b.go(0, 153.4, 'slide', -23); b.go(0, 169.3, 'jump', -23); b.go(0, 182, 'roll', -33)
   b.roof(-10, 10, 175, 226, -33)
+  b.box(-10, 10, 194, 195.4, -33, -32, 'red'); b.go(0, 191.5, 'hop', -33)
   b.gate(0, 205, -33, 20, -48, 'The way down'); b.go(0, 219, 'run', -33)
   dress(w, 13, 8, 2.8)
   return w

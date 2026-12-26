@@ -4,7 +4,7 @@ import type { Piece, Plan } from '../sim/plan'
 import type { Solid, World } from '../sim/world'
 import { RED } from './scene'
 
-const COLOR: Partial<Record<Solid['look'], number>> = { tower: 0x5c62a0, prop: 0x8b86bd, duct: 0x413e6c, wall: 0x6c5f96, red: RED, slope: 0x3f9ab8, glass: 0x3f9ab8 }
+const COLOR: Partial<Record<Solid['look'], number>> = { tower: 0x5c62a0, prop: 0x8b86bd, duct: 0x413e6c, fence: 0x77739f, wall: 0x6c5f96, red: RED, slope: 0x3f9ab8, glass: 0x3f9ab8 }
 const UP = new THREE.Vector3(0, 1, 0)
 
 /** Painted with a ruler: a faint line every metre, a stronger one every five. */

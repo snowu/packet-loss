@@ -15,6 +15,7 @@ export const ITEMS: Item[] = [
   { name: 'Spring pad', note: 'Throws you up', k: 'pad', w: 3, l: 2, h: 0 },
   { name: 'Block', note: 'Anything else', k: 'block', w: 3, l: 3, h: 2 },
   { name: 'Post', note: 'Thin frame', k: 'frame', w: 0.3, l: 0.3, h: 4 },
+  { name: 'Fence', note: 'Leave a gap in it', k: 'fence', w: 5, l: 0.12, h: 2.7 },
   { name: 'Checkpoint', note: 'Goes before the finish', k: 'check', w: 10, l: 0, h: 0 },
 ]
 
@@ -31,7 +32,7 @@ export function sizes(p: Piece): [Size, string][] {
 }
 export function title(p: Piece) {
   if (p.k === 'red') return p.h < 1.6 && p.h > 0.55 ? 'Red block' : p.h <= 0.55 ? 'Beam' : 'Red wall'
-  return { roof: 'Roof', block: 'Block', frame: 'Post', glass: 'Glass', cable: 'Cable', pad: 'Spring pad', check: p.l ? 'Checkpoint, any side' : 'Checkpoint' }[p.k]
+  return { roof: 'Roof', block: 'Block', frame: 'Post', fence: 'Fence', glass: 'Glass', cable: 'Cable', pad: 'Spring pad', check: p.l ? 'Checkpoint, any side' : 'Checkpoint' }[p.k]
 }
 /** How high its top is. */
 export const topOf = (p: Piece) => p.k === 'roof' || p.k === 'cable' || p.k === 'glass' || p.k === 'check' ? p.y : p.y + p.h
