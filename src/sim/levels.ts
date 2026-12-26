@@ -3,6 +3,7 @@ import { World } from './world'
 /** Plant, vents and skylights on every roof, clear of the route and of anything already there. */
 export function dress(w: World, seed: number, tries: number, keep: number) {
   let n = seed
+  w.laid = Math.min(w.laid, w.solids.length)
   const rnd = () => ((n = (n * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff)
   const off = (x: number, z: number) => {
     let d = Infinity

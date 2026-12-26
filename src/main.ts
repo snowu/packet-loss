@@ -12,8 +12,11 @@ import { buy, has, next, UPGRADES, type Owned } from './sim/kit'
 import { course, spire, stack, yard } from './sim/levels'
 import { needle } from './sim/needle'
 import { medal, MEDALS } from './sim/medals'
+import { Editor } from './edit/editor'
+import { Shelf } from './edit/shelf'
 import { offline } from './offline'
 import type { Input } from './sim/player'
+import { compile, plan, read, type Spot } from './sim/plan'
 import { Run } from './sim/run'
 import { Body } from './view/body'
 import { DroneView } from './view/drone'
@@ -22,6 +25,7 @@ import { environment } from './view/environment'
 import { Figure } from './view/figure'
 import { MOODS } from './view/mood'
 import { PacketView } from './view/packets'
+import { Plain } from './view/plain'
 import { Post } from './view/post'
 import { Scene } from './view/scene'
 import { Swarm } from './view/swarm'
@@ -48,7 +52,7 @@ if (save.pay < 0) save.pay = save.heist // pay from before there was anything to
 if (save.cleared < 0) { save.cleared = save.heist >= 1400 ? 1 : 0; if (save.heist) save.nights = [save.heist] } // likewise: pay like that means a night seen through
 const none: Best = { best: 0, splits: [], ghost: [] }
 /** Where a course's times are kept. The number goes up when the courses change, so old times and ghosts retire. */
-const slot = (id: string) => `${id}-2`
+const slot = (id: string) => (id === 'mine' ? `mine-${mine}` : `${id}-2`)
 const record = () => save.records[slot(place)] ?? none
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)) } catch { /* private window */ } }
 
@@ -78,14 +82,18 @@ const GHOST = 0.1 // seconds between points
 let trail: number[] = []
 
 // ---- play ----
-type State = 'title' | 'play' | 'pause' | 'over'
-let state: State = 'title', place = 'one', built = 'one' // a course id, 'yard', 'hunt', 'free', 'heist' or 'far'
+type State = 'title' | 'play' | 'pause' | 'over' | 'edit'
+let state: State = 'title', place = 'one', built = 'one' // a course id, 'yard', 'hunt', 'free', 'heist', 'far' or 'mine'
 let run = new Run(course(), true), bot: Bot | null = new Bot(run.world), guide = new Guide(run.world)
 const hunters: DroneView[] = []
 let packets: PacketView | null = null, swarm: Swarm | null = null
+const shelf = new Shelf(), plain = new Plain()
+stage.scene.add(plain.group)
+let mine = '', trying = false // your own course being run, and whether it is only being tried from the editor
 function build(mood: string) {
   const m = MOODS[mood]
-  stage.load(run.world, m); gl.toneMappingExposure = m.exposure; post.strength = m.bloom
+  if (mood !== 'void') plain.clear()
+  stage.load(run.world, m, mood === 'void'); gl.toneMappingExposure = m.exposure; post.strength = m.bloom
   const env = environment(gl, m)
   body.light(env); sound.rain = m.rain
   hunters.splice(0).forEach((h) => h.remove())
@@ -105,6 +113,7 @@ let left = 0, fade = 0, falling = 0, splitText = '', splitGood = true, splitT = 
 const applySettings = () => { input.sens = save.sens; input.invert = save.invert; sound.setVolume(save.volume); sound.score = save.music; stage.weather.flashes = save.flashes }
 applySettings()
 
+const editor = new Editor(cam, canvas, stage.scene, plain)
 const card = $('#card'), hud = $('#hud'), hint = $('#hint')
 const KEYS: [string, string, string][] = [
   ['Move', 'W A S D', 'Left thumb'], ['Look', 'Mouse', 'Right thumb'], ['Jump, vault, climb', 'Space', 'Jump'],
@@ -152,6 +161,7 @@ function show(s: State) {
   input.playing = s === 'play'
   document.body.classList.toggle('playing', s === 'play')
   document.body.classList.toggle('touching', touch)
+  if (s !== 'edit') editor.off()
   hud.hidden = s !== 'play'; $('#touch').hidden = !(touch && s === 'play')
   const far = run instanceof Chase, job = run instanceof Heist
   document.body.classList.toggle('heist', job); $('#goals').hidden = !job
@@ -161,8 +171,8 @@ function show(s: State) {
   if (s === 'play') card.innerHTML = ''
   if (s === 'title') card.innerHTML = `<section><h1>Packet Loss</h1><p>You carry what the network can’t. Run the roofs, follow the red, and don’t slow down.</p>
     <div class="go">${COURSES.map(entry).join('')}<button type="button" data-go="heist">Heist <small>${save.heist ? `Best ${creds(save.heist)}` : 'Deliver, with drones on your tail'}</small></button>${till()}<button type="button" data-go="far">Endless <small>${save.far ? `Best ${metres(save.far)}` : 'Outrun the swarm'}</small></button><button type="button" data-go="free">Free run <small>${save.found.length ? `${save.found.length} of ${PACKETS} packets` : 'Packets and drones'}</small></button>
-    <div class="pair"><button type="button" data-go="yard">Practice yard</button><button type="button" data-go="hunt">Shake the drone</button></div></div>${controls()}${settings()}</section>`
-  if (s === 'pause') card.innerHTML = `<section><h2>Paused</h2><div class="go"><button type="button" data-go="on">Carry on</button>${run.timed && run.gate ? '<button type="button" data-go="gate">Last checkpoint</button>' : ''}<button type="button" data-go="again">Restart</button><button type="button" data-go="title">Menu</button></div>${controls()}${settings()}</section>`
+    <div class="pair"><button type="button" data-go="yard">Practice yard</button><button type="button" data-go="hunt">Shake the drone</button></div>${touch ? '' : `<button type="button" data-go="shelf">Course builder <small>${shelf.plans.length ? `${shelf.plans.length} of your own` : 'Make your own'}</small></button>`}</div>${controls()}${settings()}</section>`
+  if (s === 'pause') card.innerHTML = `<section><h2>Paused</h2><div class="go"><button type="button" data-go="on">Carry on</button>${place === 'mine' ? '<button type="button" data-go="edit">Back to the builder</button>' : ''}${run.timed && run.gate ? '<button type="button" data-go="gate">Last checkpoint</button>' : ''}<button type="button" data-go="again">Restart</button><button type="button" data-go="title">Menu</button></div>${controls()}${settings()}</section>`
 }
 
 card.addEventListener('click', (e) => {
@@ -174,6 +184,7 @@ card.addEventListener('click', (e) => {
     save.pay = b.money; save.kit = b.owned; keep(); sound.start(); sound.paid(); shop(item)
     card.firstElementChild!.scrollTop = y; return
   }
+  if (mineClick(e.target as HTMLElement)) return
   const pick = (e.target as HTMLElement).closest<HTMLElement>('[data-night]')?.dataset.night
   const go = pick ? 'heist' : (e.target as HTMLElement).closest<HTMLElement>('[data-go]')?.dataset.go
   if (!go) return
@@ -182,12 +193,12 @@ card.addEventListener('click', (e) => {
   if (go === 'heist' && !pick && openTo() > 0) { back.push(card.innerHTML); nights(); return }
   tier = pick ? +pick : go === 'heist' ? 0 : tier
   if (go === 'back') { card.innerHTML = back.pop() ?? ''; const s = card.querySelector('[data-go=shop] small'); if (s) s.textContent = `${creds(save.pay)} to spend`; if (!card.innerHTML) show('title'); return }
-  if (go === 'title') { if (!COURSES.some((c) => c.id === place)) place = 'one'; begin(true); return }
+  if (go === 'title') { trying = false; if (!COURSES.some((c) => c.id === place)) place = 'one'; begin(true); return }
   if (go === 'yard' || go === 'hunt' || go === 'free' || go === 'far' || go === 'heist' || COURSES.some((c) => c.id === go)) {
     if (go === 'free' && save.found.length >= PACKETS) { save.found = []; keep(); if (built === 'free') built = '' } // all home: hide them again
-    place = go; begin(false)
+    trying = false; place = go; begin(false)
   }
-  if (go === 'again') begin(false)
+  if (go === 'again') { if (place === 'mine') own(null); else begin(false) }
   if (go === 'fresh') { save.found = []; keep(); built = ''; begin(false) }
   if (go === 'gate') { input.onBack(); show('play') }
   if (go === 'on') show('play')
@@ -213,9 +224,67 @@ function begin(demo: boolean) {
   show(demo ? 'title' : 'play')
 }
 input.onPause = () => { if (state === 'play') show('pause') }
-input.onRestart = () => begin(false)
+input.onRestart = () => { if (place === 'mine') own(dropped); else begin(false) }
 input.onBack = () => { if (!run.done && !run.over && !falling) { run.respawn(); fade = 0.8; falling = 0 } }
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') show('pause'); sound.pause(document.hidden) })
+
+// ---- your own courses ----
+let dropped: Spot | null = null, path: number[] = [], pathT = 0
+/** Run a course of your own: all of it, or from one spot to try something out. */
+function own(from: Spot | null) {
+  const p = shelf.find(mine); if (!p) { place = 'one'; begin(true); return }
+  const c = compile(p, from ?? undefined)
+  editor.off(); body.arms.visible = body.legs.visible = true
+  dropped = from; place = 'mine'; run = new Run(c.world, !from); bot = null; guide = new Guide(run.world)
+  if (built !== 'mine') { build('void'); built = 'mine'; said.clear() }
+  plain.show(p, compile(p).world, c.owner, false)
+  trail = []; path = []; pathT = 0; left = 0; falling = 0; fade = 0.6; splitT = 0; trying = true
+  run.player.pitch = -0.04; input.release(); input.dx = input.dy = 0
+  show('play'); input.lock()
+}
+/** Where they went, to see from above afterwards. */
+function follow() {
+  const p = run.player.pos; pathT -= DT
+  if (run.fell) return
+  if (pathT <= 0 && path.length < 18000) { path.push(p.x, p.y + 0.1, p.z); pathT = 0.05 }
+}
+function edit(id: string, at = false) {
+  const p = shelf.find(id); if (!p) return
+  const o = run.player, spot = { x: o.pos.x, y: o.pos.y, z: o.pos.z, yaw: o.yaw }
+  if (mine !== id || !editor.plan) editor.open(p)
+  mine = id; place = 'mine'; bot = null
+  if (built !== 'mine') { run = new Run(compile(p).world, true); build('void'); built = 'mine' }
+  body.arms.visible = body.legs.visible = ghost.visible = false
+  editor.trail = path; back.length = 0; card.innerHTML = ''
+  show('edit'); editor.on(at ? spot : undefined)
+}
+editor.onTest = (from) => own(from)
+editor.onSave = (p, moved) => { if (moved && save.records[`mine-${p.id}`]) { delete save.records[`mine-${p.id}`]; keep() } shelf.put(p); if (!shelf.kept) editor.say('This browser would not save that. Copy the course as text to keep it') }
+editor.onQuit = () => { editor.off(); body.arms.visible = body.legs.visible = true; keep(); place = 'one'; begin(true); back.push(card.innerHTML); shelfCard() }
+addEventListener('keydown', (e) => { if (e.code === 'KeyT' && !e.repeat && place === 'mine' && (state === 'play' || state === 'pause' || state === 'over')) { e.stopImmediatePropagation(); edit(mine, true) } }, true)
+function shelfCard(note = '') {
+  card.innerHTML = `<section><h2>Course builder</h2><p>${note || 'Plain shapes in a void. Put them down, press T to drop in and try them. Everything is kept in this browser.'}</p>
+    <div class="go"><button type="button" data-own="new">New course</button>${shelf.plans.map((p) => { const b = save.records[`mine-${p.id}`]?.best; return `<div class="own"><button type="button" data-own="edit" data-id="${p.id}">${p.name} <small>${b ? time(b) : `${p.pieces.length} pieces`}</small></button><button type="button" data-own="run" data-id="${p.id}">Run</button><button type="button" data-own="drop" data-id="${p.id}" aria-label="Delete ${p.name}">Delete</button></div>` }).join('')}</div>
+    <details><summary>Start from one of ours</summary><div class="go">${COURSES.map((c) => `<button type="button" data-own="copy" data-id="${c.id}">${c.name}</button>`).join('')}</div></details>
+    <details><summary>Open one from text</summary><div><textarea id="paste" rows="4" aria-label="A course as text" placeholder="Paste a course here"></textarea><div class="go"><button type="button" data-own="paste">Open it</button></div></div></details>
+    <div class="go"><button type="button" data-go="back">Back</button></div></section>`
+}
+/** Clicks on the list of your own courses. True if it was one. */
+function mineClick(t: HTMLElement) {
+  if (t.closest('[data-go=shelf]')) { sound.start(); back.push(card.innerHTML); shelfCard(); return true }
+  if (t.closest('[data-go=edit]')) { edit(mine, true); return true }
+  const b = t.closest<HTMLElement>('[data-own]'); if (!b) return false
+  const id = b.dataset.id ?? '', does = b.dataset.own
+  sound.start()
+  const make = (p: ReturnType<typeof read>) => { if (!p) return shelfCard('That text is not a course. Copy all of it and try again.'); shelf.put(p); path = []; edit(p.id) }
+  if (does === 'new') make(shelf.fresh())
+  if (does === 'copy') { const c = COURSES.find((o) => o.id === id)!; make(plan(c.make(), shelf.id(), `${c.name}, changed`)) }
+  if (does === 'paste') make(read(card.querySelector<HTMLTextAreaElement>('#paste')!.value, shelf.id()))
+  if (does === 'edit') { path = []; edit(id) }
+  if (does === 'run') { mine = id; editor.open(shelf.find(id)!); own(null) }
+  if (does === 'drop') { if (b.textContent === 'Delete') { b.textContent = 'Sure?' } else { shelf.drop(id); delete save.records[`mine-${id}`]; keep(); shelfCard() } }
+  return true
+}
 
 const count = (n: number) => `${n} ${n === 1 ? 'packet' : 'packets'}`
 function deliver(n: number) {
@@ -287,11 +356,11 @@ function finish() {
     return `<tr><td>${run.world.gates[i + 1].name}</td><td>${time(s)}</td><td>${d ? (d > 0 ? '+' : '−') + Math.abs(d).toFixed(2) : ''}</td></tr>`
   }).join('')
   if (best) { save.records[slot(place)] = { best: t, splits: [...run.splits], ghost: trail.map((n) => Math.round(n * 100) / 100) }; keep() }
-  const won = medal(place, t), other = COURSES.find((c) => c.id !== place)!
+  const won = place === 'mine' ? { name: '', next: null } : medal(place, t), other = COURSES.find((c) => c.id !== place)!
   sound.gate(true)
   show('over')
   card.innerHTML = `<section><h2>${time(t)}</h2>${won.name ? `<p class="medal ${won.name.toLowerCase()}">${won.name}</p>` : ''}<p>${best ? (old ? `New best, by ${(old - t).toFixed(2)} seconds.` : 'Your first time across. Now chase it.') : `${(t - old).toFixed(2)} seconds off your best.`} Top speed ${Math.round(run.tops * 3.6)} km/h, ${run.falls === 0 ? 'no falls' : run.falls === 1 ? 'one fall' : `${run.falls} falls`}.${won.next ? ` ${won.next.name} is ${time(won.next.time)}.` : ''}</p>
-    <table>${rows}</table><div class="go"><button type="button" data-go="again">Run it again</button>${entry(other)}<button type="button" data-go="title">Menu</button></div></section>`
+    <table>${rows}</table><div class="go"><button type="button" data-go="again">Run it again</button>${place === 'mine' ? '<button type="button" data-go="edit">Back to the builder</button>' : entry(other)}<button type="button" data-go="title">Menu</button></div></section>`
 }
 
 // ---- a word of help the first few times each thing comes up ----
@@ -325,6 +394,7 @@ function frame(now: number) {
   last = now; clock += dt
   tune(real)
   input.frame(dt)
+  if (state === 'edit') { editor.frame(dt); stage.update(clock, dt, cam.position, vel.set(0, 0, 0)); $('#fade').style.opacity = '0'; $('#rush').style.opacity = '0'; post.fast = 0; post.render(stage.scene, cam, clock); return }
   const p = run.player, live = state === 'play' || state === 'title'
   if (state === 'play') {
     // looking is applied at once, every frame, never smoothed
@@ -347,6 +417,7 @@ function frame(now: number) {
       else if (!i) i = input.take()
       else i.jumpHit = i.downHit = i.turnHit = false
       run.step(i)
+      if (trying) follow()
       if (run.timed && !bot && run.going && !run.done && run.time >= (trail.length / 3) * GHOST) trail.push(p.pos.x, p.pos.y, p.pos.z)
       for (const e of p.events.splice(0)) {
         if (!bot) sound.play(e)
@@ -364,7 +435,7 @@ function frame(now: number) {
       if (run instanceof Chase) {
         if (run.over && !falling) { falling = run.over === 'swarm' ? 0.9 : 0.6; if (run.over === 'swarm') sound.caught() }
         if (!run.over && !beaten && save.far && run.dist > save.far) { beaten = true; sound.gate(false); tell('Further than ever') }
-      } else if (run.fell && !falling) falling = place === 'four' ? 0.13 : 0.28
+      } else if (run.fell && !falling) falling = place === 'four' || place === 'mine' ? 0.13 : 0.28
       if (run.caught && !falling) { falling = 0.5; sound.caught(); tell(run instanceof Heist ? run.chances <= 1 ? 'Caught again' : `Caught${run.cargo ? '. Package lost' : ''}. ${run.chances > 2 ? 'Twice more' : 'Once more'} and it’s over` : run.bag.length ? `Caught. ${count(run.bag.length)} lost` : run.world.homes.length ? 'Caught' : 'Caught. Back to the start') }
       if (run instanceof Heist) { if (heist(run)) break }
       else if (run.took !== null) { packets?.took(run.took); sound.pick(); say('packet', 'Take packets to a red ring to deliver them') }
@@ -497,4 +568,4 @@ run.player.pitch = -0.04
 requestAnimationFrame(frame)
 
 // for the screenshot script
-Object.assign(window, { nc: { gl, get run() { return run }, begin(demo: boolean) { begin(demo); while (stage.busy) stage.build(1000) }, save, place: (p: string) => { place = p }, useBot(short = false) { bot = new Bot(run.world, run.world[short ? 'short' : 'route']) }, draw, cam, stage, post, body, step(n: number) { for (let i = 0; i < n; i++) { if (bot) run.step(bot.step(run.player)); eye.update(run.player, DT, cam, feet.copy(run.player.pos as THREE.Vector3), save); body.update(run.player, DT, cam, feet, eye.phase); run.player.events.length = 0 } }, stop() { state = 'pause' } } })
+Object.assign(window, { nc: { gl, editor, get run() { return run }, begin(demo: boolean) { begin(demo); while (stage.busy) stage.build(1000) }, save, place: (p: string) => { place = p }, useBot(short = false) { bot = new Bot(run.world, run.world[short ? 'short' : 'route']) }, draw, cam, stage, post, body, step(n: number) { for (let i = 0; i < n; i++) { if (bot) run.step(bot.step(run.player)); eye.update(run.player, DT, cam, feet.copy(run.player.pos as THREE.Vector3), save); body.update(run.player, DT, cam, feet, eye.phase); run.player.events.length = 0 } }, stop() { state = 'pause' } } })
