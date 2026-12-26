@@ -14,6 +14,7 @@ import { down } from './sim/down'
 import { needle } from './sim/needle'
 import { relay } from './sim/relay'
 import { beacon } from './sim/beacon'
+import { deadair } from './sim/deadair'
 import { spiral } from './sim/spiral'
 import { works } from './sim/works'
 import { medal, MEDALS } from './sim/medals'
@@ -58,6 +59,7 @@ const COURSES = [ // easiest first
   { id: 'eight', name: 'The beacon', make: beacon, mood: 'dark', set: 'Hard' },
   { id: 'six', name: 'The relay', make: relay, mood: 'storm', set: 'Hard' },
   { id: 'four', name: 'The needle', make: needle, mood: 'dark', set: 'Expert' }, // for experts: quick to throw you off, and quick to put you back
+  { id: 'nine', name: 'Dead air', make: deadair, mood: 'storm', set: 'Impossible' },
 ]
 const save: Save = { rival: 'best', records: {}, sens: 1, fov: 76, motion: 1, volume: 0.8, invert: false, music: true, flashes: !matchMedia('(prefers-reduced-motion: reduce)').matches, guide: matchMedia('(pointer: coarse)').matches, sense: 'stuck', hints: {}, found: [], far: 0, runs: 0, heist: 0, pay: -1, kit: {}, cleared: -1, nights: [] }
 try {
@@ -68,6 +70,8 @@ if (save.pay < 0) save.pay = save.heist // pay from before there was anything to
 if (save.cleared < 0) { save.cleared = save.heist >= 1400 ? 1 : 0; if (save.heist) save.nights = [save.heist] } // likewise: pay like that means a night seen through
 const none: Best = { best: 0, splits: [], ghost: [] }
 /** Where a course's times are kept. The number goes up when the courses change, so old times and ghosts retire. */
+/** where you will miss a lot: a fall is over sooner, and red stays away longer */
+const brutal = () => place === 'four' || place === 'nine'
 const slot = (id: string) => (id === 'mine' ? `mine-${mine}` : `${id}-${id === 'four' ? 2 : 3}`)
 const record = () => save.records[slot(place)] ?? none
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)) } catch { /* private window */ } }
@@ -145,7 +149,7 @@ const applySettings = () => { input.sens = save.sens; input.invert = save.invert
 let trips = 0, help = 0, short = 0 // falls since the last checkpoint, seconds of help left, and endless runs in a row that ended early
 const instinct = () => { stage.sense = save.sense === 'on' || save.sense === 'stuck' && help > 0 }
 function tripped() {
-  if (++trips < (place === 'four' ? 5 : 3) || save.sense !== 'stuck' || bot) return
+  if (++trips < (brutal() ? 5 : 3) || save.sense !== 'stuck' || bot) return
   if (!help) tell('Red shows the way until you are past this. Runner’s instinct is in Settings')
   help = run.timed ? Infinity : 45; instinct()
 }
@@ -175,7 +179,7 @@ const creds = (n: number) => `¢${n.toLocaleString('en')}`
 const metres = (n: number) => `${Math.floor(n).toLocaleString('en')} m`
 const entry = (c: { id: string; name: string }) => {
   const b = save.records[slot(c.id)]?.best ?? 0, m = medal(c.id, b).name
-  return `<button type="button" data-go="${c.id}">${c.name} <small>${b ? `${time(b)}${m ? `, ${m.toLowerCase()}` : ''}` : `${c.id === 'four' ? 'Expert, gold' : c.id === 'zero' ? 'Start here, gold' : 'Gold'} ${time(MEDALS[c.id][0])}`}</small></button>`
+  return `<button type="button" data-go="${c.id}">${c.name} <small>${b ? `${time(b)}${m ? `, ${m.toLowerCase()}` : ''}` : `${c.id === 'nine' ? 'Impossible, gold' : c.id === 'four' ? 'Expert, gold' : c.id === 'zero' ? 'Start here, gold' : 'Gold'} ${time(MEDALS[c.id][0])}`}</small></button>`
 }
 
 /** The way into the shop, and what there is to spend. */
@@ -516,7 +520,7 @@ function frame(now: number) {
       if (run instanceof Chase) {
         if (run.over && !falling) { falling = run.over === 'swarm' ? 0.9 : 0.6; if (run.over === 'swarm') sound.caught() }
         if (!run.over && !beaten && save.far && run.dist > save.far) { beaten = true; sound.gate(false); tell('Further than ever') }
-      } else if (run.fell && !falling) falling = place === 'four' || place === 'mine' ? 0.13 : 0.28
+      } else if (run.fell && !falling) falling = brutal() || place === 'mine' ? 0.13 : 0.28
       if (run.caught && !falling) { falling = 0.5; sound.caught(); tell(run instanceof Heist ? run.chances <= 1 ? 'Caught again' : `Caught${run.cargo ? '. Package lost' : ''}. ${run.chances > 2 ? 'Twice more' : 'Once more'} and it’s over` : run.bag.length ? `Caught. ${count(run.bag.length)} lost` : run.world.homes.length ? 'Caught' : 'Caught. Back to the start') }
       if (run instanceof Heist) { if (heist(run)) break }
       else if (run.took !== null) { packets?.took(run.took); sound.pick(); say('packet', 'Take packets to a red ring to deliver them') }
@@ -527,10 +531,10 @@ function frame(now: number) {
       }
     }
     if (falling) { // white out, then back at the last gate
-      falling -= dt; fade = Math.min(1, fade + dt * (run instanceof Chase ? 1.8 : place === 'four' ? 9 : 5))
+      falling -= dt; fade = Math.min(1, fade + dt * (run instanceof Chase ? 1.8 : brutal() ? 9 : 5))
       if (falling <= 0 && run instanceof Chase) { falling = 0; short = run.dist < 150 ? short + 1 : 0; ended(run) }
       else if (falling <= 0) { falling = 0; const fell = !run.caught; run.respawn(); if (fell) tripped(); if (run instanceof Heist && run.over) robbed(run); left = 0; fade = 1; bot?.resume(p.pos.x, p.pos.z, p.pos.y) }
-    } else fade = Math.max(0, fade - dt * (place === 'four' ? 5 : 3.2))
+    } else fade = Math.max(0, fade - dt * (brutal() ? 5 : 3.2))
     if (bot && run.done && run.player.speed < 0.5) encore()
   }
   if (run instanceof Chase && live) { if (run.tend()) guide.more(); stage.follow(run.dist); stage.build(touch ? 2 : 1.5) }

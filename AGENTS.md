@@ -8,7 +8,7 @@
 - The weather (`src/view/weather.ts`) builds and clears during a run. It is looks and sound only, and the next roof must always be easy to see through it.
 - The towers you climb (`src/sim/spiral.ts`, `src/sim/beacon.ts`) stack their floors: check what hangs over a spot before you put something there. A way up only counts as a shortcut if it beats going round, and a climb costs about 4 s.
 - When you change the course, move the bot's route (`go`) with it. `npm test` must show the bot finishing with no falls, hard landings or bonks.
-- [docs/LIMITS.md](docs/LIMITS.md) is the measured reach and timing of every move. Build to it: a key press on the expert course (`src/sim/needle.ts`) gets 0.10 to 0.18 s, anywhere else at least 0.2 s. If you change a move or a course, run `npm run limits` and look at what it changed.
+- [docs/LIMITS.md](docs/LIMITS.md) is the measured reach and timing of every move. Build to it: a key press on the expert course (`src/sim/needle.ts`) gets 0.10 to 0.18 s, on the impossible one (`src/sim/deadair.ts`) 0.06 to 0.11 s and never less, anywhere else at least 0.2 s. If you change a move or a course, run `npm run limits` and look at what it changed.
 - A new move needs a pose in `src/view/figure.ts` too, or the rival will not show it. `tests/figure.test.ts` checks that no joint snaps.
 - Courses go on the Courses page (`set` in `COURSES`), not on the front page: keep that to a handful of ways to play.
 - Run `npm test` and `npm run typecheck` before you commit.
