@@ -70,7 +70,8 @@ export class Guide {
     }
     // the turn itself starts and stops softly; letting go is quicker
     const r = 1 - Math.exp(-(this.hold ? 9 : 26) * dt)
-    this.vy += (wy - this.vy) * r; this.vp += (wp - this.vp) * r
+    const most = this.hold ? GUIDE.start * dt : Infinity
+    this.vy += clamp((wy - this.vy) * r, -most, most); this.vp += (wp - this.vp) * r
     p.yaw = wrap(p.yaw + this.vy * dt); p.pitch = clamp(p.pitch + this.vp * dt, -1.45, 1.45)
   }
 

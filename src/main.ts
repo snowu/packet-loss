@@ -54,7 +54,7 @@ if (save.pay < 0) save.pay = save.heist // pay from before there was anything to
 if (save.cleared < 0) { save.cleared = save.heist >= 1400 ? 1 : 0; if (save.heist) save.nights = [save.heist] } // likewise: pay like that means a night seen through
 const none: Best = { best: 0, splits: [], ghost: [] }
 /** Where a course's times are kept. The number goes up when the courses change, so old times and ghosts retire. */
-const slot = (id: string) => (id === 'mine' ? `mine-${mine}` : `${id}-2`)
+const slot = (id: string) => (id === 'mine' ? `mine-${mine}` : `${id}-${id === 'four' ? 2 : 3}`)
 const record = () => save.records[slot(place)] ?? none
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)) } catch { /* private window */ } }
 

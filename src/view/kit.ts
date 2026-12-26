@@ -35,6 +35,9 @@ const slab = (p: [number, number][], d: number, tone: number) => {
   return at(g, tone)
 }
 
+/** A pipe lying along x inside a unit cell: how thick up and down, how thick across, and where. */
+const pipe = (ry: number, rz: number, y: number, z: number, tone: number, l = 1, x = 0, n = 20) => at(rod(1, l, n).rotateZ(Math.PI / 2).scale(1, ry, rz), tone, x, y, z)
+
 /** Every part. Wall parts have their back at z = 0 and face +z; standing parts have their foot at y = 0. */
 const PARTS = {
   // a window's surround: jambs, a head, a sill that sticks out, and glazing bars
@@ -79,6 +82,26 @@ const PARTS = {
   rungs: () => [slab([[-0.47, 0.48], [0.47, 0.48], [0.47, -0.48], [-0.47, -0.48]], 0.018, 0.85), ...[-0.25, 0.25].flatMap((y) => [at(new THREE.CapsuleGeometry(0.02, 0.62, 4, 12).rotateZ(Math.PI / 2), 1.35, 0, y, 0.06), at(box(0.05, 0.10, 0.06), 0.3, -0.3, y, 0.035), at(box(0.05, 0.10, 0.06), 0.3, 0.3, y, 0.035), at(box(0.72, 0.01, 0.012), 2, 0, y - 0.09, 0.02)]), ...[-0.44, 0.44].flatMap((x) => [0.4, 0, -0.4].map((y) => at(rod(0.011, 0.014, 6), 0.3, x, y, 0.024, Math.PI / 2)))],
   // a hurdle's flank: ribs and a kick strip
   flank: () => [slab([[-0.48, 0.40], [0.48, 0.40], [0.48, -0.26], [0.42, -0.34], [-0.42, -0.34], [-0.48, -0.26]], 0.025, 1), ...[-0.32, 0, 0.32].map((x) => at(box(0.035, 0.62, 0.03), 0.3, x, 0.03, 0.025)), at(box(0.96, 0.05, 0.04), 0.3, 0, -0.42, 0.02), at(box(0.9, 0.022, 0.02), 2, 0, 0.335, 0.026)],
+  // what is in the way on a roof, each filling a cell from -0.5 to 0.5 across and 0 to 1 up, to be stretched to fit
+  // to vault: a water main on saddles, a rack of thinner pipes, a row of vent units
+  main: () => [pipe(0.42, 0.44, 0.53, 0, 1), ...[-0.47, 0.47].flatMap((x) => [pipe(0.465, 0.49, 0.53, 0, 0.85, 0.05, x), ...many(8, (i) => at(box(0.075, 0.05, 0.05), 0.3, x, 0.53 + Math.sin(i * 0.785 + 0.39) * 0.43, Math.cos(i * 0.785 + 0.39) * 0.46))]),
+    pipe(0.427, 0.448, 0.53, 0, 2, 0.014, -0.2), pipe(0.427, 0.448, 0.53, 0, 2, 0.014, 0.2), ...[-0.3, 0.3].flatMap((x) => [at(box(0.14, 0.3, 0.8), 0.3, x, 0.12), at(box(0.2, 0.04, 0.98), 0.3, x, 0.02)])],
+  lines: () => [...[-0.27, 0.27].flatMap((z) => [pipe(0.14, 0.17, 0.2, z, 1, 1, 0, 14), pipe(0.12, 0.14, 0.5, z, 0.75, 1, 0, 14), pipe(0.14, 0.17, 0.8, z, 1, 1, 0, 14), ...[0.2, 0.8].map((y) => pipe(0.16, 0.195, y, z, 0.6, 0.07, 0.12, 14))]),
+    ...[-0.46, 0.46].flatMap((x) => [...[-0.47, 0.47].map((z) => at(box(0.05, 1, 0.06), 0.3, x, 0.5, z)), ...[0.03, 0.35, 0.65, 0.975].map((y) => at(box(0.05, 0.05, 1), 0.3, x, y))]), ...[-0.47, 0.47].map((z) => at(box(0.9, 0.022, 0.03), 2, 0, 0.965, z))],
+  unit: () => [at(box(0.93, 0.86, 0.92), 1, 0, 0.5), at(box(0.97, 0.07, 0.98), 1, 0, 0.955), at(box(0.8, 0.08, 0.8), 0.3, 0, 0.04), ...[-1, 1].flatMap((e) => [at(box(0.52, 0.62, 0.01), 0.3, -0.13, 0.5, e * 0.461), ...many(7, (i) => at(box(0.5, 0.035, 0.05), 1, -0.13, 0.24 + i * 0.087, e * 0.47, e * 0.5)),
+    at(box(0.2, 0.34, 0.012), 0.8, 0.31, 0.6, e * 0.466), at(box(0.1, 0.05, 0.02), 2, 0.31, 0.32, e * 0.466), at(box(0.93, 0.02, 0.015), 2, 0, 0.9, e * 0.488)]),
+    at(rod(0.36, 0.012, 26), 0.3, 0, 0.989), ...[0.36, 0.25, 0.13].map((r) => at(ring(r, 0.012, 26, 5), 1, 0, 0.99, 0, Math.PI / 2)), ...many(3, (i) => at(box(0.72, 0.012, 0.03), 1, 0, 0.99, 0, 0, i * 1.0472))],
+  // to slide under: a square duct, a round one, and a bridge of pipes. Lit along the edge you go beneath
+  air: () => [at(box(1, 0.92, 0.9), 1, 0, 0.49), ...[-0.48, 0, 0.48].map((x) => at(box(0.05, 1, 0.99), 0.3, x, 0.5)), ...[-1, 1].flatMap((e) => [at(box(1, 0.03, 0.03), 2, 0, 0.045, e * 0.46), ...[-0.24, 0.24].map((x) => slab([[x - 0.17, -0.34], [x + 0.17, -0.34], [x + 0.17, 0.34], [x - 0.17, 0.34]], 0.02, 0.3).applyMatrix4(new THREE.Matrix4().makeRotationY(e > 0 ? 0 : Math.PI).setPosition(0, 0.52, e * 0.45))), ...[-0.24, 0.24].flatMap((x) => many(6, (i) => at(box(0.33, 0.045, 0.05), 1, x, 0.26 + i * 0.104, e * 0.465, e * 0.6)))]),
+    at(box(0.92, 0.012, 0.04), 2, 0, 0.026), ...[-0.24, 0.24].map((x) => at(box(0.36, 0.014, 0.66), 0.3, x, 0.03))],
+  spiral: () => [pipe(0.46, 0.46, 0.5, 0, 1, 1, 0, 28), ...many(8, (i) => pipe(0.478, 0.478, 0.5, 0, 0.75, 0.022, -0.4375 + i * 0.125, 28)), pipe(0.5, 0.5, 0.5, 0, 0.3, 0.05, 0.475, 28), ...[-0.2, 0, 0.2].map((z) => at(box(1, 0.02, 0.03), 2, 0, z ? 0.075 : 0.03, z))],
+  bridge: () => [...[-0.33, 0, 0.33].map((z, i) => pipe(0.17, 0.145, 0.27, z, i === 1 ? 0.75 : 1, 1, 0, 14)), pipe(0.24, 0.21, 0.72, -0.24, 1, 1, 0, 18), pipe(0.17, 0.15, 0.65, 0.18, 0.75, 1, 0, 14), pipe(0.1, 0.09, 0.57, 0.41, 1, 1, 0, 10), pipe(0.26, 0.235, 0.72, -0.24, 0.6, 0.06, 0.1, 18),
+    ...[-0.46, 0.46].flatMap((x) => [at(box(0.07, 0.07, 1), 0.3, x, 0.045), at(box(0.05, 0.05, 0.96), 0.3, x, 0.46), ...[-0.48, 0.48].map((z) => at(box(0.05, 1, 0.04), 0.3, x, 0.5, z))]), ...[-0.485, 0.485].map((z) => at(box(1, 0.03, 0.03), 2, 0, 0.05, z))],
+  // a stretch of security fence, one metre each way before stretching
+  fence: () => [...many(9, (i) => at(box(0.035, 0.95, 0.02), 1, -0.444 + i * 0.111, 0.5)), ...many(9, (i) => at(new THREE.ConeGeometry(0.024, 0.04, 4), 1, -0.444 + i * 0.111, 0.985)), ...[0.12, 0.5, 0.86].map((y) => at(box(1, 0.025, 0.06), 0.7, 0, y)), at(box(0.05, 1, 0.12), 0.6, -0.5, 0.5), at(box(0.12, 0.01, 0.3), 0.6, -0.5, 0.005)],
+  // for the edges of a roof: two pipes on blocks, and a bent vent
+  runs: () => [...[[-0.1, 0.075], [0.11, 0.05]].flatMap(([x, r]) => [at(rod(r, 3, 12).rotateX(Math.PI / 2), 1.2, x, 0.13), at(rod(r * 1.25, 0.08, 12).rotateX(Math.PI / 2), 0.8, x, 0.13, 0.6)]), ...[-1.1, 0, 1.1].map((z) => at(box(0.42, 0.07, 0.12), 0.4, 0, 0.03, z))],
+  cowl: () => [at(tube([[0, 0, 0], [0, 0.7, 0], [0.06, 0.95, 0], [0.3, 1.02, 0], [0.46, 0.86, 0], [0.48, 0.72, 0]], 0.13, 26, 14), 1.2), at(ring(0.14, 0.022, 18, 5), 0.8, 0.48, 0.7, 0, Math.PI / 2), at(rod(0.2, 0.05, 18), 0.7, 0, 0.025)],
   drain: () => [at(new THREE.CylinderGeometry(0.17, 0.19, 0.03, 24), 0.7, 0, 0.012), ...many(3, (i) => at(ring(0.04 + i * 0.045, 0.007, 20, 4), 0.25, 0, 0.028, 0, Math.PI / 2)), at(rod(0.02, 0.03, 8), 1.2, 0, 0.02)],
   rail: () => [...[0.35, 0.7, 1.05].map((y) => bar([-1.2, y, 0], [1.2, y, 0], 0.022, 0.6)), ...[-1.2, 0, 1.2].map((x) => bar([x, 0, 0], [x, 1.05, 0], 0.028, 0.6)), ...[-1.2, 0, 1.2].map((x) => at(box(0.12, 0.02, 0.12), 0.5, x, 0.01))],
   // the little house at the top of the stairs
@@ -95,7 +118,9 @@ const PARTS = {
 export type Part = keyof typeof PARTS
 /** Big enough to matter from a long way off. */
 const BIG: Part[] = ['tank', 'mast', 'hut', 'truss', 'fan', 'dish', 'plate', 'rungs', 'flank']
-const CLAD: Part[] = ['plate', 'rungs', 'flank']
+/** What is run at: always drawn, from however far. */
+const WAY: Part[] = ['main', 'lines', 'unit', 'air', 'spiral', 'bridge', 'fence']
+const CLAD: Part[] = ['plate', 'rungs', 'flank', 'main', 'lines', 'unit', 'air', 'spiral', 'bridge']
 const made = new Map<Part, G>()
 const part = (p: Part) => { let g = made.get(p); if (!g) { g = mergeGeometries(PARTS[p]()) as G; made.set(p, g) } return g }
 
@@ -127,14 +152,14 @@ export class Kit {
       const g = lend(part(list[0].part)), mesh = new THREE.InstancedMesh(g, mat, list.length), info = new Float32Array(list.length * 2)
       list.forEach((o, i) => { mesh.setMatrixAt(i, o.m); mesh.setColorAt(i, col.setHex(o.c)); info[i * 2] = CLAD.includes(o.part) ? 11 : 10; info[i * 2 + 1] = o.top })
       g.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 2))
-      const big = BIG.includes(list[0].part); mesh.castShadow = big && !CLAD.includes(list[0].part) || rich && ['balcony', 'ac', 'pipes', 'stairs'].includes(list[0].part); mesh.userData.big = big; mesh.receiveShadow = true
+      const big = BIG.includes(list[0].part); mesh.userData.way = WAY.includes(list[0].part); mesh.castShadow = mesh.userData.way || big && !CLAD.includes(list[0].part) || rich && ['balcony', 'ac', 'pipes', 'stairs'].includes(list[0].part); mesh.userData.big = big; mesh.receiveShadow = true
       mesh.computeBoundingSphere(); mesh.visible = false; group.add(mesh); owned.push(g, mesh); this.meshes.push(mesh); yield
     }
   }
 
   /** Small things far off are lost in the haze: leave them out. */
   cull(eye: THREE.Vector3, far: number) {
-    for (const m of this.meshes) { const s = m.boundingSphere!; m.visible = s.center.distanceTo(eye) - s.radius < (m.userData.big ? far * 2.4 : far) }
+    for (const m of this.meshes) { const s = m.boundingSphere!; m.visible = m.userData.way || s.center.distanceTo(eye) - s.radius < (m.userData.big ? far * 2.4 : far) }
   }
 }
 

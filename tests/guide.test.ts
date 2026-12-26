@@ -51,7 +51,7 @@ test('nor does it take a straight thumb, or a fast phone', () => {
 })
 
 test('the view turns softly: never fast, never with a jerk', () => {
-  for (const make of [down, course, spire]) {
+  for (const make of [down, course, spire, stack]) {
     const { rates } = play(make, 'route', 90)
     expect(Math.max(...rates.map(Math.abs))).toBeLessThanOrEqual(GUIDE.turn + 1e-6)
     expect(Math.max(...rates.slice(1).map((r, i) => Math.abs(r - rates[i])))).toBeLessThan(0.5)

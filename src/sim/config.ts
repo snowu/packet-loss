@@ -77,6 +77,7 @@ export const GUIDE = {
   min: 3.2, ahead: 0.55, // how far along the way it looks: metres, plus seconds of running
   corner: 0.45, // how much less of that it sees round a right angle
   pull: 4.6, turn: 3.4, // how keenly it turns, and the fastest it may
+  start: 26, // the most its turning may quicken, a second
   nod: 2.6, up: 0.45, down: -0.5, // the same for looking up and down
   lane: 0.8, // this far to the side of the line is as good as on it
   lean: 0.24, // how much it faces a wall you are about to run along

@@ -4,17 +4,27 @@ import { Endless, type Part } from '../sim/endless'
 import type { Look, Solid, World } from '../sim/world'
 import { bevelled, lend, Kit } from './kit'
 import { MOODS, type Mood } from './mood'
-import { paint, SHEET, signs, tallAt, tallColor, wideAt, wideColor } from './signs'
+import { holo, paint, post, signs, tall, wide as screen } from './signs'
 import { setMood, sky, surface, tarmac, U } from './surface'
 import { Weather } from './weather'
 
 export const RED = 0xff2a1a
 interface Box { x: number; y: number; z: number; w: number; h: number; d: number; yaw: number; look: number; top: number; color: number; far?: boolean }
-const LOOKS: Record<Look, number> = { tower: 0, roof: 0, prop: 1, duct: 2, wall: 3, red: 4, slope: 5, glass: 6 }
+const LOOKS: Record<Look, number> = { tower: 0, roof: 0, prop: 1, duct: 2, wall: 3, red: 4, slope: 5, glass: 6, fence: 2 }
 const STRIP = 9 // a strip of light
 
 /** Red things with air beneath them are for sliding under. */
 const hung = (w: World, s: Solid) => s.look === 'red' && s.h < 2 && Math.min(s.hx, s.hz) < 1 && !w.all.some((o) => o !== s && Math.abs(w.topAt(o, s.x, s.z) - s.y) < 0.1 && w.outside(o, s.x, s.z) === 0)
+
+/** What a red thing across the way is made as: something you would find on a roof. Always the same one in the same place. */
+export const FORMS = { over: ['main', 'lines'], deep: ['unit', 'lines', 'unit'], under: ['air', 'spiral', 'bridge'] } as const
+export function form(w: World, s: Solid) {
+  if (s.look !== 'red') return null
+  const d = Math.min(s.hx, s.hz) * 2, l = Math.max(s.hx, s.hz) * 2, set = hung(w, s) ? (s.h > 0.9 && d > 0.9 ? FORMS.under : null) : s.h > 0.75 && s.h < 1.4 && d > 0.5 && d < 2 && l > 2 ? (d < 1.05 ? FORMS.over : FORMS.deep) : null
+  return set && set[Math.floor(Math.abs(Math.sin(Math.round(s.x) * 12.9 + Math.round(s.z) * 7.3 + 1) * 43.7)) % set.length]
+}
+/** The bars of a gate: plain red, with nothing hung on them. */
+const slim = (s: Solid) => s.look === 'red' && (Math.max(s.hx, s.hz) < 0.2 || s.h < 0.4 && Math.min(s.hx, s.hz) < 0.15)
 
 const rng = (n: number) => () => ((n = (n * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff)
 
@@ -156,11 +166,11 @@ export class Scene {
     const boxes: Box[] = []
     let tone = n * 7
     for (const s of w.solids) {
-      if (s.slope) continue
+      if (s.slope || s.look === 'fence' || form(w, s)) continue // modelled, in `trim`
       const top = s.y + s.h
       const color = s.look === 'tower' ? mood.walls[++tone % 5]
         : s.look === 'red' ? RED : s.look === 'duct' ? 0x23223a : mood.prop
-      boxes.push({ x: s.x, y: s.y + s.h / 2, z: s.z, w: s.hx * 2, h: s.h, d: s.hz * 2, yaw: s.yaw, look: s.look === 'tower' ? [0, 0.2, 0, 0.4][tone % 4] : s.look !== 'red' ? LOOKS[s.look] : s.h < 1.35 && Math.min(s.hx, s.hz) < 1 && s.h > 0.9 && !hung(w, s) ? 7 : hung(w, s) ? 8 : 4, top: hung(w, s) ? s.y : top, color })
+      boxes.push({ x: s.x, y: s.y + s.h / 2, z: s.z, w: s.hx * 2, h: s.h, d: s.hz * 2, yaw: s.yaw, look: s.look === 'tower' ? [0, 0.2, 0, 0.4][tone % 4] : s.look !== 'red' ? LOOKS[s.look] : slim(s) ? 4 : s.h < 1.35 && Math.min(s.hx, s.hz) < 1 && s.h > 0.9 && !hung(w, s) ? 7 : hung(w, s) ? 8 : 4, top: hung(w, s) ? s.y : top, color })
       if (s.look === 'tower') { // a lip round the edge, so every drop reads
         for (const [ox, oz, ww, dd] of [[0, -s.hz + 0.03, s.hx * 2, 0.06], [0, s.hz - 0.03, s.hx * 2, 0.06], [-s.hx + 0.03, 0, 0.06, s.hz * 2], [s.hx - 0.03, 0, 0.06, s.hz * 2]]) {
           boxes.push({ x: s.x + ox * s.c + oz * s.s, y: top + 0.01, z: s.z - ox * s.s + oz * s.c, w: ww + 0.04, h: 0.05, d: dd + 0.06, yaw: s.yaw, look: STRIP, top: top + 0.1, color: 0 })
@@ -272,7 +282,14 @@ export class Scene {
     let tone = n * 7
     for (const s of w.solids) {
       yield
-      const top = s.y + s.h
+      const top = s.y + s.h, made = form(w, s)
+      if (made || s.look === 'fence') { // lengths of it, side by side
+        const across = s.hx >= s.hz, l = (across ? s.hx : s.hz) * 2, d = (across ? s.hz : s.hx) * 2, n = Math.max(1, Math.round(l / (made ? (made === 'unit' ? 1.7 : 2) : 1.35))), one = l / n
+        for (let i = 0; i < n; i++) { const o = -l / 2 + (i + 0.5) * one, ox = across ? o : 0, oz = across ? 0 : o; kit.put(made || 'fence', s.x + ox * s.c + oz * s.s, s.y, s.z - ox * s.s + oz * s.c, s.yaw + (across ? 0 : Math.PI / 2), made ? 0xffffff : metal, [one, s.h, made ? d : 1], top) }
+        if (!made) { const e = across ? s.hx : s.hz; kit.put('fence', s.x + (across ? e * s.c : e * s.s), s.y, s.z + (across ? -e * s.s : e * s.c), s.yaw + (across ? 0 : Math.PI / 2), metal, [0.02, s.h, 1], top) }
+        continue
+      }
+      if (slim(s)) continue
       if (s.look === 'prop' && s.h > 0.9) {
         put(s, 0, 0, top - 0.02, s.hx * 2 + 0.08, 0.07, s.hz * 2 + 0.08, metal) // a cap with a lip
         for (const x of [-1, 1]) for (const z of [-1, 1]) put(s, x * (s.hx - 0.03), z * (s.hz - 0.03), s.y, 0.12, s.h, 0.12, 0x35335a, 2) // corner posts
@@ -286,6 +303,7 @@ export class Scene {
         const k = rnd(), fit = Math.min(1.3, Math.min(s.hx, s.hz) * 1.5)
         if (k < 0.4 && Math.min(s.hx, s.hz) > 0.35) { kit.put('mast', s.x, top, s.z, s.yaw, metal, Math.min(0.75, fit)); put(s, 0, 0, top + 9.8 * Math.min(0.75, fit), 0.1, 0.1, 0.1, 0, STRIP) }
         else if (k < 0.85) kit.put('fan', s.x, top + 0.04, s.z, s.yaw, metal, [fit, Math.min(1, fit), fit])
+        else for (const e of [-0.25, 0.25]) kit.put('cowl', s.x + e * s.hx * 2 * s.c, top, s.z - e * s.hx * 2 * s.s, s.yaw + Math.floor(rnd() * 4) * Math.PI / 2, metal, Math.min(1, fit))
       }
       // red walls are panels on a steel frame, and the frame stands on feet
       if (s.look === 'red' && s.h > 1.6 && Math.min(s.hx, s.hz) < 0.6) {
@@ -349,8 +367,8 @@ export class Scene {
       }
       for (let i = 0; i < 2; i++) { const ox = (rnd() < 0.5 ? -1 : 1) * (s.hx - 0.9), oz = (rnd() * 2 - 1) * (s.hz - 1), x = s.x + ox * s.c + oz * s.s, z = s.z - ox * s.s + oz * s.c; if (s.hx > 1.5 && s.hz > 1.5 && free(s, x, z, top - 0.1, top + 1, 0.4)) kit.put('drain', x, top, z, 0, metal) }
       if (Math.min(s.hx, s.hz) > 2.4) this.now.paint.push({ s, top, k: Math.floor(rnd() * 8), u: rnd(), v: rnd() })
-      const e = rnd() < 0.5 ? -1 : 1
-      for (let o = -s.hz + 1.8; o < s.hz - 1.8; o += 3) { const ox = e * (s.hx - 0.45), x = s.x + ox * s.c + o * s.s, z = s.z - ox * s.s + o * s.c; if (free(s, x, z, top - 0.1, top + 1, 0.4)) kit.put('tray', x, top, z, s.yaw, metal) }
+      const e = rnd() < 0.5 ? -1 : 1, along = rnd() < 0.6 ? 'runs' : 'tray'
+      for (let o = -s.hz + 1.8; o < s.hz - 1.8; o += 3) { const ox = e * (s.hx - 0.45), x = s.x + ox * s.c + o * s.s, z = s.z - ox * s.s + o * s.c; if (free(s, x, z, top - 0.1, top + 1, 0.4)) kit.put(along, x, top, z, s.yaw, metal) }
     }
   }
 
@@ -453,7 +471,7 @@ export class Scene {
 
   /** Billboards standing beside the way, and neon down the sides of the towers. */
   private *hang(w: World, boxes: Box[], rnd: () => number) {
-    const set: Sign[] = []
+    const set: Sign[] = [], light: Sign[] = [], first = Math.floor(rnd() * screen.n) // a different run of adverts each time
     const clear = (x: number, z: number, y: number, r: number) => {
       for (const s of w.all) if (s.y + s.h > y - 4 && w.outside(s, x, z) < r) return false
       for (const z0 of w.cables) for (let k = 0; k <= 1; k += 0.05) if (Math.hypot(z0.a.x + (z0.b.x - z0.a.x) * k - x, z0.a.z + (z0.b.z - z0.a.z) * k - z) < r + 2) return false
@@ -468,13 +486,21 @@ export class Scene {
       if (len > 60) continue
       for (let d = 0; d < len; d += step) {
         const k = d / len, dx = (b.x - a.x) / len, dz = (b.z - a.z) / len, side = rnd() < 0.5 ? -1 : 1, off = 13 + rnd() * 17, big = rnd() < 0.4 ? 1.5 : 1
-        const wide = 8.4 * big, x = a.x + (b.x - a.x) * k - dz * side * off, z = a.z + (b.z - a.z) * k + dx * side * off, y = a.y + (b.y - a.y) * k + 1.5 + rnd() * 5
+        const kind = rnd() < 0.2 ? 'post' : rnd() < 0.2 ? 'holo' : 'wide', wide = (kind === 'wide' ? 8.4 : 5) * big, x = a.x + (b.x - a.x) * k - dz * side * off, z = a.z + (b.z - a.z) * k + dx * side * off, y = a.y + (b.y - a.y) * k + 1.5 + rnd() * 5
         if (!clear(x, z, y, wide / 2 + 1) || this.boards.some((s) => Math.hypot(s.x - x, s.z - z) < 17)) continue
         this.boards.push({ x, z }); if (this.boards.length > 200) this.boards.shift()
-        const yaw = Math.atan2(dz * side - dx * 0.75, -dx * side - dz * 0.75), id = n++ % SHEET.wide, h = wide / 2
-        set.push({ x, y: y + h / 2, z, yaw, w: wide, h, uv: wideAt(id), color: wideColor(id), out: 1 })
+        const yaw = Math.atan2(dz * side - dx * 0.75, -dx * side - dz * 0.75), id = (first + n++ * 5) % screen.n, h = kind === 'wide' ? wide / 2 : wide * 2
         const base = y - 1.6, c = Math.cos(yaw), s = Math.sin(yaw), look = [0, 0.2, 0.4][n % 3]
-        this.now.kit.put('truss', x - s * 0.3, y + h / 2, z - c * 0.3, yaw, this.mood.prop, big)
+        if (kind === 'holo') { // a picture of light, over a projector
+          const i = n % holo.n, size = 9 * big
+          light.push({ x, y: y + 1 + size / 2, z, yaw, w: size, h: size, uv: holo.at(i), color: holo.color(i), out: 0.8 })
+          boxes.push({ x, y: (base - 66) / 2, z, w: 9, h: base + 66, d: 9, yaw, look, top: base, color: this.mood.walls[n % 5] }); this.furnish(boxes[boxes.length - 1], rnd, true, true)
+          boxes.push({ x, y: base + 0.6, z, w: 2.6, h: 1.2, d: 2.6, yaw, look: 2, top: base + 1.2, color: 0x17162c }, { x, y: base + 1.24, z, w: 1.8, h: 0.08, d: 1.8, yaw, look: STRIP, top: base + 1.3, color: 0 })
+          continue
+        }
+        const fam = kind === 'post' ? post : screen, i = kind === 'post' ? n % post.n : id
+        set.push({ x, y: y + h / 2, z, yaw, w: wide, h, uv: fam.at(i), color: fam.color(i), out: 1 })
+        this.now.kit.put('truss', x - s * 0.3, y + h / 2, z - c * 0.3, yaw, this.mood.prop, [wide / 8.4, h / 4.2, big])
         // it stands on a building of its own
         boxes.push({ x: x - s * 1.5, y: (base - 66) / 2, z: z - c * 1.5, w: wide + 2.4, h: base + 66, d: 8, yaw, look, top: base, color: this.mood.walls[n % 5] }); this.furnish(boxes[boxes.length - 1], rnd, true, true)
         boxes.push({ x: x - s * 0.24, y: y + h / 2, z: z - c * 0.24, w: wide + 0.4, h: h + 0.4, d: 0.36, yaw, look: 2, top: y + h, color: 0x17162c })
@@ -489,17 +515,19 @@ export class Scene {
         if (rnd() < 0.35) continue
         const wd = 1.5, h = 6, ox = side * (s.hx + 0.25 + wd / 2), oz = e * (s.hz - 1.2), x = s.x + ox * s.c + oz * s.s, z = s.z - ox * s.s + oz * s.c, y = s.y + s.h - 1.6 - h / 2
         if (w.all.some((o) => o !== s && o.y + o.h > y - h && w.outside(o, x, z) < 2.4) || w.lines.some((way) => way.some((p) => Math.hypot(p.x - x, p.z - z) < 4))) continue
-        const id = t++ % SHEET.tall
-        for (const f of [0, Math.PI]) set.push({ x: x + Math.sin(s.yaw + f) * 0.09, y, z: z + Math.cos(s.yaw + f) * 0.09, yaw: s.yaw + f, w: wd, h, uv: tallAt(id), color: tallColor(id), out: f ? 0 : 0.6 })
+        const id = (first + t++ * 3) % tall.n
+        for (const f of [0, Math.PI]) set.push({ x: x + Math.sin(s.yaw + f) * 0.09, y, z: z + Math.cos(s.yaw + f) * 0.09, yaw: s.yaw + f, w: wd, h, uv: tall.at(id), color: tall.color(id), out: f ? 0 : 0.6 })
         boxes.push({ x, y, z, w: wd + 0.1, h: h + 0.1, d: 0.14, yaw: s.yaw, look: 2, top: y + h / 2, color: 0x17162c })
       }
     }
     // and over the city further off
     for (const b of boxes.filter((o) => o.far && o.look < 0.5 && o.top > 8)) {
       if (rnd() < 0.55) continue
-      const f = Math.floor(rnd() * 4) * Math.PI / 2, id = Math.floor(rnd() * SHEET.wide), half = (f % Math.PI ? b.w : b.d) / 2 + 0.3, wide = Math.min(b.w, b.d) * 0.9
-      set.push({ x: b.x + Math.sin(f) * half, y: b.top - wide / 4 - 3, z: b.z + Math.cos(f) * half, yaw: f, w: wide, h: wide / 2, uv: wideAt(id), color: wideColor(id), out: 0 })
+      const f = Math.floor(rnd() * 4) * Math.PI / 2, id = Math.floor(rnd() * screen.n), half = (f % Math.PI ? b.w : b.d) / 2 + 0.3, wide = Math.min(b.w, b.d) * 0.9
+      set.push({ x: b.x + Math.sin(f) * half, y: b.top - wide / 4 - 3, z: b.z + Math.cos(f) * half, yaw: f, w: wide, h: wide / 2, uv: screen.at(id), color: screen.color(id), out: 0 })
+      if (rnd() < 0.18) { const i = Math.floor(rnd() * holo.n), size = 24; light.push({ x: b.x, y: b.top + 3 + size / 2, z: b.z, yaw: 0, w: size, h: size, uv: holo.at(i), color: holo.color(i), out: 0 }) }
     }
+    this.hologram(light, rnd)
     const g = new THREE.PlaneGeometry(1, 1), info = new Float32Array(set.length * 4), seed = new Float32Array(set.length)
     const mat = this.mat('signs', () => new THREE.ShaderMaterial({
       fog: true, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), t: { value: signs() }, uTime: U.uTime },
@@ -528,6 +556,30 @@ export class Scene {
     })
     g.setAttribute('aUv', new THREE.InstancedBufferAttribute(info, 4)); g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 1))
     mesh.computeBoundingSphere(); this.now.group.add(mesh); this.now.owned.push(g, mesh)
+  }
+
+  /** Pictures of light: always facing you, flickering, with the city showing through. */
+  private hologram(set: Sign[], rnd: () => number) {
+    if (!set.length) return
+    const g = new THREE.PlaneGeometry(1, 1), at = new Float32Array(set.length * 4), uv = new Float32Array(set.length * 4), n = set.length
+    const mat = this.mat('holo', () => new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { t: { value: signs() }, uTime: U.uTime },
+      vertexShader: `attribute vec4 aAt, aUv; attribute float aSeed; varying vec2 p, q; varying float s, far;
+        void main(){ s = aSeed; p = uv; vec3 o = aAt.xyz + vec3(0., sin(uTime * .8 + s * 30.) * aAt.w * .02, 0.), to = cameraPosition - o; to.y = 0.; to = normalize(to + vec3(1e-4)); far = distance(cameraPosition, o);
+          q = aUv.xy + uv * aUv.zw; gl_Position = projectionMatrix * viewMatrix * vec4(o + (vec3(to.z, 0., -to.x) * position.x + vec3(0., position.y, 0.)) * aAt.w, 1.); }`.replace('attribute vec4 aAt', 'uniform float uTime; attribute vec4 aAt'),
+      fragmentShader: `uniform sampler2D t; uniform float uTime; varying vec2 p, q; varying float s, far;
+        void main(){ float row = floor(p.y * 64.), slip = step(.985, fract(sin(row * 7.3 + floor(uTime * 9.) * 3.1 + s) * 437.5)) * .012; vec3 c = texture2D(t, q + vec2(slip, 0.)).rgb;
+          float line = .72 + .28 * sin(p.y * 400. - uTime * 5.) * clamp(1.6 - far / 40., 0., 1.), sweep = 1. + .7 * smoothstep(.07, 0., abs(fract(p.y - uTime * .13 + s) - .5)), blink = 1. - .55 * step(.96, sin(uTime * 2.3 + s * 60.) * sin(uTime * 7.1 + s));
+          float beam = .035 * smoothstep(.5, 0., abs(p.x - .5) - p.y * .1) * (1. - p.y);
+          gl_FragColor = vec4((c * line * sweep + vec3(.4, .8, 1.) * beam) * blink * .95 * exp(-far * .0035), 1.);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    }))
+    const seed = new Float32Array(n), mesh = new THREE.InstancedMesh(g, mat, n)
+    set.forEach((s, i) => { at.set([s.x, s.y, s.z, s.w], i * 4); uv.set(s.uv, i * 4); seed[i] = rnd(); if (s.out) this.now.glows.push({ at: new THREE.Vector3(s.x, s.y, s.z), color: new THREE.Color(s.color).multiplyScalar(s.out), d: 0 }) })
+    g.setAttribute('aAt', new THREE.InstancedBufferAttribute(at, 4)); g.setAttribute('aUv', new THREE.InstancedBufferAttribute(uv, 4)); g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 1))
+    mesh.frustumCulled = false; mesh.renderOrder = 3; this.now.group.add(mesh); this.now.owned.push(g, mesh)
   }
 
   private m = new THREE.Matrix4()

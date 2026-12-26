@@ -76,7 +76,8 @@ export function course(): World {
   b.roof(-7, 9, 115, 156, -17)
   b.box(-7, 9, 137, 138.4, -15.85, -14.2, 'red')
   b.box(-6.9, -5, 136.8, 138.6, -17, -14.1); b.box(7, 8.9, 136.8, 138.6, -17, -14.1)
-  b.go(0, 134.6, 'slide', -17); b.go(0, 143, 'run', -17)
+  b.box(-7, 9, 128, 129.4, -17, -16, 'red')
+  b.go(0, 125.5, 'hop', -17); b.go(0, 134.6, 'slide', -17); b.go(0, 143, 'run', -17)
 
   // --- north again, down the glass ---
   const n = b.at(0, 147), c = w.section(n.x, -14.4, n.z, 0)
@@ -89,7 +90,8 @@ export function course(): World {
   c.gate(0, 52, -13, 12, -28, 'Glass')
   c.roof(-6, 6, 70, 92, -8.6)
   c.box(-1.4, 1.4, 69.94, 70.1, -13, -8.7, 'red')
-  c.go(0, 58, 'run', -13); c.go(0, 68.6, 'jump', -13); c.go(0, 73, 'run', -8.6)
+  c.fence(-6, 6, 60, -13, -1)
+  c.go(-1, 60, 'run', -13); c.go(0, 68.6, 'jump', -13); c.go(0, 73, 'run', -8.6)
   c.gate(0, 74, -8.6, 12, -24, 'Climb')
   c.box(-6, 6, 79.5, 80.2, -8.6, -7.6, 'red'); c.box(-6, 6, 86, 87.5, -8.6, -7.5, 'red')
   c.go(0, 77.2, 'hop', -8.6); c.go(0, 83.8, 'hop', -8.6); c.go(0, 91.2, 'jump', -8.6)
@@ -98,7 +100,8 @@ export function course(): World {
   c.go(0, 100, 'run', -9.4); c.go(0, 108, 'jump', -9.4); c.go(0, 122, 'roll', -13)
   c.roof(-9, 9, 121.5, 156, -13.5)
   c.gate(0, 126, -13.5, 18, -30, 'Long drop')
-  c.go(0, 132, 'run', -13.5)
+  c.box(-9, 9, 131.4, 132.8, -13.5, -12.5, 'red')
+  c.go(0, 129, 'hop', -13.5)
 
   // --- west, climbing back into the light ---
   const m = c.at(0, 141), d = w.section(m.x, -27.9, m.z, 90)
@@ -245,14 +248,16 @@ export function spire(): World {
   g.gate(1, 80, -11.8, 18, -26, 'Low roof')
   g.box(3.6, 4.4, 96, 109, -23, -2, 'red'); g.box(-5, 4.4, 109, 118, -23, -2, 'red')
   g.tip(1, 86, -11.8, 8, 'corner', 'Run along the wall and look round the corner as you reach it to run on. <kbd>Space</kbd> to kick off', 'Run along the wall and look round the corner as you reach it to run on. <b>Jump</b> to kick off')
-  g.go(2, 88, 'run', -11.8); g.go(2.5, 97, 'jump', -11.8); g.go(3.5, 102, 'run', -10.8); g.go(2.6, 107.8, 'run', -10.8); g.go(-4.6, 108.5, 'run', -10.8); g.go(-5.5, 110.4, 'run', -10.8); g.go(-5.4, 116.4, 'jump', -10.8)
+  g.fence(-8, 10, 90, -11.8, 2)
+  g.go(2, 90, 'run', -11.8); g.go(2.5, 97, 'jump', -11.8); g.go(3.5, 102, 'run', -10.8); g.go(2.6, 107.8, 'run', -10.8); g.go(-4.6, 108.5, 'run', -10.8); g.go(-5.5, 110.4, 'run', -10.8); g.go(-5.4, 116.4, 'jump', -10.8)
   g.roof(-15, 1, 118.5, 148, -12.4)
   g.go(-6.5, 125, 'run', -12.4); g.gate(-6.5, 126, -12.4, 16, -28, 'Corners')
   g.roof(-14, 1, 148, 170, -1.8)
   g.box(-8.1, -4.9, 147.92, 148.1, -12.4, -2, 'red'); g.box(-8.9, -4.1, 142.8, 143.6, -9.2, -2.4, 'wall'); g.box(-8.1, -4.9, 143.5, 143.68, -9.1, -2.6, 'red')
   for (const k of [-8.9, -4.5]) g.box(k, k + 0.4, 142.8, 143.6, -12.4, -9.2, 'duct')
   g.tip(-6.5, 134, -12.4, 9, 'chimney', 'Run up the wall, <kbd>Q</kbd>, <kbd>Space</kbd>, and hold <kbd>Space</kbd> to climb the next. Then again', 'Run up the wall, <b>Turn</b>, <b>Jump</b> and hold it to climb the next. Then again')
-  g.go(-6.5, 137, 'run', -12.4); g.go(-6.5, 146.4, 'kick', -12.4); g.go(-6.5, 144, 'again', -7); g.go(-6.5, 151, 'run', -1.8)
+  g.box(-15, 1, 132, 132.8, -12.4, -11.4, 'red')
+  g.go(-6.5, 129.7, 'hop', -12.4); g.go(-6.5, 137, 'run', -12.4); g.go(-6.5, 146.4, 'kick', -12.4); g.go(-6.5, 144, 'again', -7); g.go(-6.5, 151, 'run', -1.8)
   g.gate(-6.5, 158, -1.8, 15, -20, 'Finish')
   g.go(-6.5, 166, 'run', -1.8)
   dress(w, 23, 9, 2.6)
@@ -288,6 +293,7 @@ export function stack(): World {
   // --- the turn-kick: along the wall, then straight off it to the left ---
   const c = w.section(0, 7.1, -109.5, 0)
   b.gate(0, 32, 10.6, 14, -4, 'The chimney')
+  b.fence(-7, 7, 39, 10.6, 0.6); b.go(0.6, 39, 'run', 10.6)
   c.box(2.6, 3.4, -2, 22, -9, 8, 'red')
   c.tip(0, -10, 0, 9, 'turnkick', 'Run along the wall, then <kbd>Q</kbd> and <kbd>Space</kbd> to kick straight across', 'Run along the wall, then <b>Turn</b> and <b>Jump</b> to kick straight across')
   c.go(1.2, -8); c.go(1.5, -1, 'jump'); c.go(2.5, 4, 'run', 1); c.go(2.2, 14.6, 'turn', 1); c.go(-6, 16, 'run', 1)
@@ -303,7 +309,8 @@ export function stack(): World {
 
   // --- all of it: along one wall, turn, kick, up the other, turn, and kick to the roof ---
   const g = w.section(-20 - 72, 0.6, -125.7, 90)
-  d.go(0, 52, 'run', -7.5); d.gate(0, 54, -7.5, 12, -18, 'The glass')
+  d.box(-6, 6, 60, 60.8, -7.5, -6.5, 'red')
+  d.go(0, 52, 'run', -7.5); d.go(0, 57.7, 'hop', -7.5); d.gate(0, 54, -7.5, 12, -18, 'The glass')
   g.box(-3.4, -2.6, -2, 20, -9, 8, 'red')
   g.roof(2.6, 20, 0, 22, 6.4); g.box(2.52, 2.7, 0, 20, -8, 6.2, 'red')
   g.go(1.2, -8); g.go(1.5, -1, 'jump'); g.go(2.5, 4, 'run', 1); g.go(2.2, 10.5, 'turn', 1); g.go(-5, 13, 'again', 3); g.go(6, 13, 'run', 6.4)
