@@ -2,7 +2,6 @@
 // different heights, with a way over every avenue. What stands where follows from the seed alone, so going back finds it as you left it.
 import { AVENUE, BLOCKS, CROSSINGS, HALF, PITCH, Plan, SIDES, type Block } from './blocks'
 import { Drone } from './drone'
-import { dress } from './levels'
 import { Run } from './run'
 import { World, type Solid } from './world'
 
@@ -56,10 +55,11 @@ export class City extends World {
     return ((h ^ (h >>> 15)) >>> 0) / 4294967296
   }
 
-  /** How high the ground of a block is. It rolls in long waves: whole parts of town lie 60 metres above others, but next door is never more than three floors of 3 m away. */
+  /** How high the ground of a block is. Whole parts of town rise and fall in long waves, and on top of that every other block stands
+   *  a storey or two over the ones beside it: up to 9 m, so that hardly any avenue is only a jump. */
   level(i: number, j: number) {
-    const [a, b, c] = this.wave
-    return 3 * Math.round(4.4 * Math.sin(0.4 * i + a) + 4.4 * Math.sin(0.4 * j + b) + 1.8 * Math.sin(0.35 * (i + j) + c))
+    const [a, b, c] = this.wave, wave = Math.round(2.4 * Math.sin(0.2 * i + a) + 2.4 * Math.sin(0.2 * j + b) + 0.9 * Math.sin(0.25 * (i + j) + c)), r = this.dice(i, j, 11)
+    return 3 * (wave + ((i + j) & 1 ? (r < 0.25 ? 1 : 2) : r < 0.75 ? 0 : 1))
   }
   /** Which part of town a block is in. */
   quarter(i: number, j: number) {
@@ -98,7 +98,7 @@ export class City extends World {
     let list = BULKS.get(key)
     if (!list) {
       const w = new World(); const plan = new Plan(w, 'x', 0, 0, 0, turn * 90, m); b.make(plan)
-      const free: [number, number, number][] = [], p = plan, roofs = ['nw', 'sw', 'se', 'ne'].map((n) => { const o = p.roofs.get(n)!, c = p.node([(o.r0 + o.r1) / 2, (o.f0 + o.f1) / 2, o.y]); return c })
+      const free: [number, number, number][] = [], p = plan, roofs = [...p.open].map((n) => { const o = p.roofs.get(n)!, c = p.node([(o.r0 + o.r1) / 2, (o.f0 + o.f1) / 2, o.y]); return c })
       for (const o of roofs) {
         const a = Math.sign(o.x), c = Math.sign(o.z), by = (x: number, z: number, m: number) => Math.max(Math.abs(x - a * OUT), Math.abs(z - c * OUT)) < WIDE / 2 + m
         if (p.spots.some((s) => by(s.x, s.z, 1.5)) || p.rings.some((s) => by(s.x, s.z, 4)) || w.links.some((l) => l.nodes.some((n) => by(n.x, n.z, 0.8)))) continue
@@ -140,18 +140,13 @@ export class City extends World {
     c.packets = lay; if (ring) c.homes = [{ ...ring, r: 2 }]
     this.links = []
     for (const [side, a, b] of [[0, 0, 1], [3, 1, 0]] as const) this.cross(c, side, i + a, j + b)
-    // the plant on the roofs, clear of where people come in
-    const own = c.links.length
-    for (let k = 0; k < 4; k++) for (const r of [-5, 5]) c.links.push({ name: '', nodes: [20, HALF].map((f) => new Plan(c, '', c.x, c.ground, c.z, k * 90).node([r, f])) })
-    dress(c, 1 + Math.floor(say(6) * 1e6), 6, 2.4)
-    c.links.length = own
     for (const t of this.tops(i, j)) {
       c.add(t.x + c.x, -60, t.z + c.z, WIDE, WIDE, 60 + t.base + t.h, 0, 'tower')
       if (t.at === 'old') for (const e of [-1, 1]) c.add(t.x + c.x, t.base + t.h - 0.1, t.z + c.z + e * WIDE / 4, WIDE + 0.5, WIDE / 2, 1.5, 0, 'tiles', -e * 2.8) // a steep hat
     }
     // where two avenues meet, sometimes a tall one: something to steer by
     const tall = this.tall(i, j); if (tall) c.add(tall.x, -60, tall.z, tall.w, tall.w, 60 + tall.top, 0, 'tower')
-    const corners = ['nw', 'sw', 'se', 'ne'].map((n) => { const o = p.roofs.get(n)!; return p.node([(o.r0 + o.r1) / 2, (o.f0 + o.f1) / 2, o.y + 6.4]) })
+    const corners = ['nw', 'sw', 'se', 'ne'].map((n) => { const o = p.roofs.get(n)!; return p.node([(o.r0 + o.r1) / 2, (o.f0 + o.f1) / 2, Math.max(0, o.y) + 6.4]) })
     if (say(10) < 0.4 && Math.max(Math.abs(i), Math.abs(j)) > 1) c.round = corners
 
     for (const s of c.solids) { s.id = this.made++; this.each(s, (k) => { const l = this.index.get(k); if (l) l.push(s); else this.index.set(k, [s]) }) }

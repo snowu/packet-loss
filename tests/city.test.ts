@@ -38,14 +38,16 @@ test('every way over an avenue works, at every height it is for', () => {
 })
 
 test('from any side of a block you can get to any other', () => {
+  const cut: string[] = []
   for (const b of BLOCKS) {
     const w = new World(); b.make(new Plan(w, 'x', 0, 0, 0, 0))
     for (const from of ['n', 'w', 's', 'e']) {
       const on = new Set(['x:' + from])
       for (let i = 0; i < 12; i++) for (const l of w.links) { const [a, c] = l.name.split(' '); if (on.has(a)) on.add(c) }
-      for (const to of w.links.flatMap((l) => l.name.split(' '))) expect(on.has(to), `${b.name}: ${from} to ${to}`).toBe(true)
+      for (const to of new Set(w.links.flatMap((l) => l.name.split(' ')))) if (!on.has(to)) cut.push(`${b.name}: ${from} to ${to}`)
     }
   }
+  expect(cut).toEqual([])
 })
 
 const SEEDS = [3, 77, 1234, 98765, 51, 640, 8086, 271828, 2, 15]
