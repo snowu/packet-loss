@@ -25,6 +25,8 @@ export function form(w: World, s: Solid) {
   const d = Math.min(s.hx, s.hz) * 2, l = Math.max(s.hx, s.hz) * 2, set = hung(w, s) ? (s.h > 0.9 && d > 0.9 ? FORMS.under : null) : s.h > 0.75 && s.h < 1.4 && d > 0.5 && d < 2 && l > 2 ? (d < 1.05 ? FORMS.over : FORMS.deep) : null
   return set && set[Math.floor(Math.abs(Math.sin(Math.round(s.x) * 12.9 + Math.round(s.z) * 7.3 + 1) * 43.7)) % set.length]
 }
+/** The long walls to run along, standing free. */
+const screenish = (s: Solid) => s.look === 'red' && s.h > 8 && Math.min(s.hx, s.hz) > 0.3 && Math.min(s.hx, s.hz) < 0.6 && Math.max(s.hx, s.hz) > 2.5
 /** The bars of a gate: plain red, with nothing hung on them. */
 const slim = (s: Solid) => s.look === 'red' && (Math.max(s.hx, s.hz) < 0.2 || s.h < 0.4 && Math.min(s.hx, s.hz) < 0.15)
 
@@ -57,7 +59,7 @@ function contact() {
 }
 
 /** One stretch of the city: all of it, or a piece of a course that is still being built. */
-interface Block { part: Part | null; group: THREE.Group; owned: { dispose(): void }[]; kit: Kit; glows: { at: THREE.Vector3; color: THREE.Color; d: number }[]; near: [THREE.InstancedMesh, THREE.InstancedMesh][]; paint: { s: Solid; top: number; k: number; u: number; v: number }[]; work: Generator | null }
+interface Block { fronts: { x: number; y: number; z: number; yaw: number; w: number; h: number }[]; part: Part | null; group: THREE.Group; owned: { dispose(): void }[]; kit: Kit; glows: { at: THREE.Vector3; color: THREE.Color; d: number }[]; near: [THREE.InstancedMesh, THREE.InstancedMesh][]; paint: { s: Solid; top: number; k: number; u: number; v: number }[]; work: Generator | null }
 interface Sign { x: number; y: number; z: number; yaw: number; w: number; h: number; uv: [number, number, number, number]; color: string; out: number }
 
 const BOX = new THREE.BoxGeometry(1, 1, 1), SOFT = bevelled()
@@ -123,7 +125,7 @@ export class Scene {
   get busy() { return this.loading && (this.loading = this.blocks.some((b) => b.work)) }
 
   private open(part: Part | null) {
-    const b: Block = { part, group: new THREE.Group(), owned: [], kit: new Kit(), glows: [], near: [], paint: [], work: null }
+    const b: Block = { fronts: [], part, group: new THREE.Group(), owned: [], kit: new Kit(), glows: [], near: [], paint: [], work: null }
     b.work = this.raise(part ?? this.whole, part?.n ?? 0); this.level.add(b.group); this.blocks.push(b)
     return b
   }
@@ -321,6 +323,7 @@ export class Scene {
         else if (k < 0.85) kit.put('fan', s.x, top + 0.04, s.z, s.yaw, metal, [fit, Math.min(1, fit), fit])
         else for (const e of [-0.25, 0.25]) kit.put('cowl', s.x + e * s.hx * 2 * s.c, top, s.z - e * s.hx * 2 * s.s, s.yaw + Math.floor(rnd() * 4) * Math.PI / 2, metal, Math.min(1, fit))
       }
+      if (screenish(s)) { this.behind(w, s, boxes, rnd, put, way); continue }
       // red walls are panels on a steel frame, and the frame stands on feet
       if (s.look === 'red' && s.h > 1.6 && Math.min(s.hx, s.hz) < 0.6) {
         const wide = s.hx > s.hz, l = wide ? s.hx : s.hz, t = (wide ? s.hz : s.hx) - 0.05, n = Math.max(2, Math.round(l / 1.5))
@@ -332,11 +335,12 @@ export class Scene {
         for (const [nx, nz, half, out] of [[0, 1, s.hx, s.hz], [0, -1, s.hx, s.hz], [1, 0, s.hz, s.hx], [-1, 0, s.hz, s.hx]]) {
           if (half < 0.6) continue
           const wx = nx * s.c + nz * s.s, wz = -nx * s.s + nz * s.c, yaw = Math.atan2(wx, wz), climb = s.h > 3 && half * 2 < 3.4, hurdle = s.h < 1.6
-          const tall = climb ? 1.1 : hurdle ? s.h : 2.2, rows = hurdle ? 1 : Math.max(1, Math.round((s.h - 0.16) / tall)), h = (s.h - 0.16 - low) / rows, n = climb ? 1 : Math.max(1, Math.round((half * 2 - 0.16) / (hurdle ? 1.9 : 2.5))), one = (half * 2 - 0.16) / n
+          const big = !climb && s.h >= 4, tall = climb ? 1.1 : hurdle ? s.h : big ? 1.9 : 2.2, rows = hurdle ? 1 : Math.max(1, Math.round((s.h - 0.16) / tall)), h = (s.h - 0.16 - low) / rows, n = climb ? 1 : Math.max(1, Math.round((half * 2 - 0.16) / (hurdle || big ? 1.9 : 2.5))), one = (half * 2 - 0.16) / n
+          if (big) for (let i = 0; i <= n; i += 1) if (i % 3 === 0 || i === n) { const o = Math.max(-half + 0.1, Math.min(half - 0.1, -half + 0.08 + i * one)), x = s.x + wx * out - wz * o, z = s.z + wz * out + wx * o; if (!w.all.some((t) => t !== s && t.y < top - 1 && t.y + t.h > top - 1 && w.outside(t, x + wx * 0.06, z + wz * 0.06) === 0)) kit.put('post', x, s.y + s.h / 2, z, yaw, 0xffffff, [0.16, s.h, 0.09], top) }
           for (let i = 0; i < n; i++) for (let k = 0; k < rows; k++) {
             const o = -half + 0.08 + (i + 0.5) * one, x = s.x + wx * out - wz * o, z = s.z + wz * out + wx * o, y = top - 0.08 - (k + 0.5) * h
             if (w.all.some((t) => t !== s && t.y < y - h * 0.4 && t.y + t.h > y + h * 0.4 && w.outside(t, x + wx * 0.06, z + wz * 0.06) === 0)) continue
-            kit.put(climb ? 'rungs' : hurdle ? 'flank' : 'plate', x, y, z, yaw, 0xffffff, [one * 0.985, h * 0.985, 1], top)
+            const q = rnd(); kit.put(climb ? 'rungs' : hurdle ? 'flank' : s.h < 4 ? 'plate' : q < 0.5 ? 'cab' : q < 0.78 ? 'cabfan' : 'cabbox', x, y, z, yaw, 0xffffff, [one * 0.985, h * 0.985, 1], top)
           }
         }
       }
@@ -485,6 +489,47 @@ export class Scene {
     this.cars = { mesh, at, roll }
   }
 
+  /** A wall to run along is a big screen seen from behind. It faces the street, and it stands on something. */
+  private behind(w: World, s: Solid, boxes: Box[], rnd: () => number, put: (s: Solid, ox: number, oz: number, y: number, w: number, h: number, d: number, color: number, look?: number) => void, way: { x: number; z: number }[]) {
+    const kit = this.now.kit, wide = s.hx > s.hz, l = wide ? s.hx : s.hz, t = wide ? s.hz : s.hx, top = s.y + s.h, dark = 0x17162c
+    // which side do they run on? the one with the way close by
+    const near = [Infinity, Infinity]
+    for (const line of w.lines) for (let i = 1; i < line.length; i++) for (let k = 0; k <= 1; k += 0.1) {
+      const dx = line[i - 1].x + (line[i].x - line[i - 1].x) * k - s.x, dz = line[i - 1].z + (line[i].z - line[i - 1].z) * k - s.z, ox = dx * s.c - dz * s.s, oz = dx * s.s + dz * s.c
+      const along = wide ? ox : oz, off = wide ? oz : ox; if (Math.abs(along) < l + 1) near[off > 0 ? 0 : 1] = Math.min(near[off > 0 ? 0 : 1], Math.abs(off))
+    }
+    const used = near.map((d) => d < 5), both = used[0] === used[1]
+    for (const e of [1, -1]) {
+      const wx = wide ? e * s.s : e * s.c, wz = wide ? e * s.c : -e * s.s, yaw = Math.atan2(wx, wz), at = (o: number, out: number) => [s.x + wx * (t + out) - wz * o, s.z + wz * (t + out) + wx * o]
+      const open = !w.all.some((o) => { const [x, z] = at(0, 2.5); return o !== s && o.y + o.h > top - 6 && w.outside(o, x, z) < 1.5 })
+      if (!both && !used[e > 0 ? 0 : 1] && open) { // the street side: the picture, in a frame, lit from below
+        const h = Math.min(l, s.h - 1), ww = Math.min(l * 2, h * 2), [x, z] = at(0, 0.1)
+        this.now.fronts.push({ x, y: top - 0.15 - h / 2, z, yaw, w: ww - 0.3, h: h - 0.15 })
+        // it stands on a building of its own if there is room for one, or on legs
+        const d = 7, [bx, bz] = at(0, d / 2 - t * 2 - 0.6), room = !w.all.some((o) => o !== s && o.y + o.h > s.y - 3 && [-1, -0.5, 0, 0.5, 1].some((k) => [0.4, d - 1].some((q) => { const [px, pz] = at(k * (l + 1), q); return w.outside(o, px, pz) < 0.6 })))
+        if (room) { boxes.push({ x: bx, y: (s.y - 66) / 2, z: bz, w: l * 2 + 2.4, h: s.y + 66, d, yaw, look: [0, 0.2, 0.4][Math.floor(rnd() * 3)], top: s.y + 0.05, color: this.mood.walls[Math.floor(rnd() * 5)] }); this.furnish(boxes[boxes.length - 1], rnd, true, true) }
+        else for (const k of [-0.8, 0, 0.8]) put(s, wide ? k * l : 0, wide ? 0 : k * l, -66, 0.6, s.y + 66, 0.6, dark, 2)
+        continue
+      }
+      const n = Math.max(2, Math.round(l * 2 / 1.9)), one = l * 2 / n, rows = Math.max(2, Math.round(s.h / 1.9)), h = s.h / rows
+      for (let i = 0; i < n; i++) for (let k = 0; k < rows; k++) {
+        const [x, z] = at(-l + (i + 0.5) * one, 0), y = s.y + (k + 0.5) * h, q = rnd()
+        if (w.all.some((o) => o !== s && o.y < y - h * 0.4 && o.y + o.h > y + h * 0.4 && w.outside(o, x + wx * 0.06, z + wz * 0.06) === 0)) continue
+        kit.put(q < 0.5 ? 'cab' : q < 0.78 ? 'cabfan' : 'cabbox', x, y, z, yaw, 0xffffff, [one * 0.985, h * 0.985, 1], top)
+      }
+      const posts = Math.max(1, Math.round(n / 3)) // every third seam, where the cabinets hang on steel
+      for (let i = 0; i <= posts; i++) { const [x, z] = at(Math.max(-l + 0.1, Math.min(l - 0.1, -l + Math.round(i * n / posts) * one)), 0); kit.put('post', x, s.y + s.h / 2, z, yaw, 0xffffff, [0.16, s.h, 0.09], top) }
+      for (let i = 0; i < posts; i++) { // braced, bay by bay, and light getting round the edges
+        const a = -l + Math.round(i * n / posts) * one, b = -l + Math.round((i + 1) * n / posts) * one, tall = s.h / Math.max(1, Math.round(s.h / (b - a) / 0.8))
+        for (let y = s.y + tall / 2, k = i; y < top; y += tall, k++) if (k % 2) { const [x, z] = at((a + b) / 2, 0.03); kit.put('brace', x, y, z, yaw, 0xffffff, [b - a, tall, 1], top) }
+      }
+    }
+    for (const e of [-1, 1]) put(s, wide ? e * (l + 0.03) : 0, wide ? 0 : e * (l + 0.03), s.y, wide ? 0.08 : t * 2 + 0.12, s.h + 0.05, wide ? t * 2 + 0.12 : 0.08, dark, 2)
+    for (const e of [-1, 1]) for (const f of [-1, 1]) put(s, wide ? e * (l + 0.05) : f * (t + 0.05), wide ? f * (t + 0.05) : e * (l + 0.05), s.y, 0.05, s.h, 0.05, 0, STRIP)
+    put(s, 0, 0, top, wide ? l * 2 : t * 2 + 0.1, 0.06, wide ? t * 2 + 0.1 : l * 2, dark, 2)
+    for (const f of [-1, 1]) put(s, wide ? 0 : f * (t + 0.07), wide ? f * (t + 0.07) : 0, top - 0.02, wide ? l * 2 : 0.05, 0.05, wide ? 0.05 : l * 2, 0, STRIP)
+  }
+
   /** Billboards standing beside the way, and neon down the sides of the towers. */
   private *hang(w: World, boxes: Box[], rnd: () => number) {
     const set: Sign[] = [], light: Sign[] = [], first = Math.floor(rnd() * screen.n) // a different run of adverts each time
@@ -523,6 +568,7 @@ export class Scene {
         for (const o of [-0.36, 0.36]) boxes.push({ x: x + c * o * wide - s * 0.5, y: y - 0.7, z: z - s * o * wide - c * 0.5, w: 0.2, h: 2.2, d: 0.2, yaw, look: 2, top: y, color: 0x17162c })
       }
     }
+    for (const f of this.now.fronts) { const id = (first + n++ * 5) % screen.n; set.push({ ...f, uv: screen.at(id), color: screen.color(id), out: 1.2 }) }
     // blades: they stick out from a wall, so you read them as you run at them
     let t = 0
     for (const s of w.solids) {

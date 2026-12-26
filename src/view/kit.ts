@@ -41,6 +41,12 @@ const pipe = (ry: number, rz: number, y: number, z: number, tone: number, l = 1,
 /** A length of square duct, lit along the edge you slide beneath. */
 const duct = (): G[] => [at(box(1, 0.92, 0.9), 1, 0, 0.49), at(box(0.05, 1, 0.99), 0.3, 0.475, 0.5), ...[-1, 1].flatMap((e) => [at(box(1, 0.03, 0.03), 2, 0, 0.045, e * 0.46), at(box(0.9, 0.02, 0.01), 0.75, -0.02, 0.5, e * 0.452)]), at(box(0.92, 0.012, 0.04), 2, 0, 0.026)]
 
+/** One cabinet of a screen from behind: four dark doors in a steel frame, latches where they meet, a light that says it is on. */
+const back = (doors = [0.26, 0.4, 0.4, 0.26]): G[] => [...[[-1, 1], [1, 1], [-1, -1], [1, -1]].flatMap(([x, y], i) => [at(box(0.445, 0.445, 0.02), doors[i], x * 0.232, y * 0.232, 0.008), at(box(0.05, 0.02, 0.014), 0.8, x * 0.05, y * 0.42, 0.024)]),
+  ...[-0.482, 0.482].flatMap((e) => [at(box(0.036, 1, 0.05), 0.72, e, 0, 0.022), at(box(1, 0.036, 0.05), 0.72, 0, e, 0.022)]), at(box(0.018, 0.014, 0.014), 2, 0.43, -0.43, 0.024)]
+/** Slots to let the heat out. */
+const slots = (x: number, y: number, n = 6, w = 0.3) => many(n, (i) => at(new THREE.PlaneGeometry(w, 0.016), 0.6, x, y - i * 0.042, 0.021))
+
 /** Every part. Wall parts have their back at z = 0 and face +z; standing parts have their foot at y = 0. */
 const PARTS = {
   // a window's surround: jambs, a head, a sill that sticks out, and glazing bars
@@ -81,6 +87,13 @@ const PARTS = {
   plate: () => [slab([[-0.47, 0.47], [0.28, 0.47], [0.47, 0.30], [0.47, 0.05], [-0.10, 0.05], [-0.16, -0.01], [-0.47, -0.01]], 0.03, 1), slab([[-0.47, -0.05], [-0.18, -0.05], [-0.12, 0.01], [0.47, 0.01], [0.47, -0.47], [-0.30, -0.47], [-0.47, -0.33]], 0.022, 0.8),
     slab([[-0.38, 0.40], [0.02, 0.40], [-0.03, 0.34], [-0.38, 0.34]], 0.036, 0.3), ...many(3, (i) => slab([[0.12 + i * 0.09, -0.36], [0.16 + i * 0.09, -0.36], [0.21 + i * 0.09, -0.24], [0.17 + i * 0.09, -0.24]], 0.028, 0.3)), at(box(0.5, 0.012, 0.03), 2, 0.2, 0.03, 0.012),
     ...[[-0.44, 0.44], [0.44, 0.25], [0.44, -0.44], [-0.44, -0.29]].map(([x, y]) => at(rod(0.011, 0.016, 6), 0.3, x, y, 0.036, Math.PI / 2))],
+  // the back of a big screen, which is what you run along: cabinets in three kinds, the posts they hang on, and the rails across
+  cab: () => [...back(), ...slots(-0.23, 0.33), ...slots(0.23, -0.12, 5), at(tube([[0.3, 0.44, 0.02], [0.31, 0.2, 0.045], [0.18, 0.1, 0.05], [0.12, -0.44, 0.03]], 0.011, 8, 4), 0.3)],
+  cabfan: () => [...back([0.4, 0.26, 0.26, 0.4]), at(box(0.86, 0.2, 0.03), 0.62, 0, 0.23, 0.024), ...[-0.32, -0.107, 0.107, 0.32].flatMap((x) => [at(new THREE.CircleGeometry(0.078, 14), 0.26, x, 0.23, 0.0405), ...many(3, (i) => at(new THREE.PlaneGeometry(0.14, 0.022), 0.6, x, 0.23, 0.042 + i * 0.0015, 0, 0, i * 1.047))]), ...slots(-0.23, -0.14, 5)],
+  cabbox: () => [...back([0.26, 0.26, 0.4, 0.4]), at(box(0.36, 0.42, 0.05), 0.78, -0.22, 0.2, 0.032), at(box(0.3, 0.36, 0.01), 0.58, -0.22, 0.2, 0.06), at(box(0.1, 0.07, 0.01), 0.3, -0.27, 0.3, 0.066), at(box(0.13, 0.018, 0.01), 2, -0.16, 0.08, 0.066), ...[0, 1, 2].map((i) => at(tube([[-0.04, 0.3 - i * 0.08, 0.03], [0.1 + i * 0.07, 0.28 - i * 0.08, 0.05], [0.12 + i * 0.07, -0.1, 0.045], [0.12 + i * 0.07, -0.48, 0.03]], 0.012, 7, 4), 0.3))],
+  post: () => [at(box(1, 1, 0.25), 0.62, 0, 0, 0.125), at(box(0.3, 1, 0.5), 0.3, 0, 0, 0.5), at(box(1, 1, 0.25), 1, 0, 0, 0.87)],
+  // a crossed brace between two posts, a metre each way before stretching: flat bars, and a plate where they meet
+  brace: () => [slab([[-0.5, 0.5], [-0.482, 0.5], [0.5, -0.482], [0.5, -0.5], [0.482, -0.5], [-0.5, 0.482]], 0.03, 0.9), slab([[0.5, 0.5], [0.5, 0.482], [-0.482, -0.5], [-0.5, -0.5], [-0.5, -0.482], [0.482, 0.5]], 0.045, 0.9), at(box(0.09, 0.05, 0.055), 0.7, 0, 0, 0.03)],
   // and a wall for climbing has rungs, so it says so
   rungs: () => [slab([[-0.47, 0.48], [0.47, 0.48], [0.47, -0.48], [-0.47, -0.48]], 0.018, 0.85), ...[-0.25, 0.25].flatMap((y) => [at(new THREE.CapsuleGeometry(0.02, 0.62, 4, 12).rotateZ(Math.PI / 2), 1.35, 0, y, 0.06), at(box(0.05, 0.10, 0.06), 0.3, -0.3, y, 0.035), at(box(0.05, 0.10, 0.06), 0.3, 0.3, y, 0.035), at(box(0.72, 0.01, 0.012), 2, 0, y - 0.09, 0.02)]), ...[-0.44, 0.44].flatMap((x) => [0.4, 0, -0.4].map((y) => at(rod(0.011, 0.014, 6), 0.3, x, y, 0.024, Math.PI / 2)))],
   // a hurdle's flank: ribs and a kick strip
@@ -127,10 +140,10 @@ const PARTS = {
 }
 export type Part = keyof typeof PARTS
 /** Big enough to matter from a long way off. */
-const BIG: Part[] = ['tank', 'mast', 'hut', 'truss', 'fan', 'dish', 'plate', 'rungs', 'flank']
+const BIG: Part[] = ['cab', 'cabfan', 'cabbox', 'post', 'brace', 'tank', 'mast', 'hut', 'truss', 'fan', 'dish', 'plate', 'rungs', 'flank']
 /** What is run at: always drawn, from however far. */
 const WAY: Part[] = ['main', 'lines', 'unit', 'trunk', 'air', 'grille', 'spiral', 'bridge', 'fence', 'chiller']
-const CLAD: Part[] = ['plate', 'rungs', 'flank', 'main', 'lines', 'unit', 'trunk', 'air', 'grille', 'spiral', 'bridge', 'chiller']
+const CLAD: Part[] = ['cab', 'cabfan', 'cabbox', 'post', 'brace', 'plate', 'rungs', 'flank', 'main', 'lines', 'unit', 'trunk', 'air', 'grille', 'spiral', 'bridge', 'chiller']
 const made = new Map<Part, G>()
 const part = (p: Part) => { let g = made.get(p); if (!g) { g = mergeGeometries(PARTS[p]()) as G; made.set(p, g) } return g }
 
