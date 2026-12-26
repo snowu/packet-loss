@@ -15,7 +15,7 @@ export const ITEMS: Item[] = [
   { name: 'Spring pad', note: 'Throws you up', k: 'pad', w: 3, l: 2, h: 0 },
   { name: 'Block', note: 'Anything else', k: 'block', w: 3, l: 3, h: 2 },
   { name: 'Post', note: 'Thin frame', k: 'frame', w: 0.3, l: 0.3, h: 4 },
-  { name: 'Checkpoint', note: 'Last is the finish', k: 'check', w: 10, l: 0, h: 0 },
+  { name: 'Checkpoint', note: 'Goes before the finish', k: 'check', w: 10, l: 0, h: 0 },
 ]
 
 type Size = 'w' | 'l' | 'h'

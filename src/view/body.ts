@@ -215,11 +215,11 @@ export class Body {
     this.legs.visible = this.show > 0.5
     const ground = feetPos.y - cam.position.y + 0.085, low = p.mode === 'slide'
     const hip0 = low ? Math.max(ground + 0.12, -0.55) : ground + (p.crouched ? 0.5 : 0.86)
-    // legs come up for a jump, more over an edge, and all the way when you hold them there
-    const up = p.tuck ? 1 : p.mode === 'air' && p.t < 3 ? 0.93 * Math.min(1, Math.max(0, (p.vel.y + 5) / 6)) : p.mode === 'vault' ? 0.8 : p.mode === 'grab' ? Math.min(0.85, p.t * 2.6) : 0
-    this.knees = mix(this.knees, up, 1 - Math.exp(-(up > this.knees ? 13 : 9) * dt)); const K = this.knees
+    // legs come up a little for a jump, and right up into view when you pull them up. Posed for the eye alone: from outside it would look odd
+    const up = p.tuck ? 1 : p.mode === 'air' && p.t < 3 ? 0.4 * Math.min(1, Math.max(0, (p.vel.y + 5) / 6)) : p.mode === 'vault' ? 0.8 : p.mode === 'grab' ? Math.min(0.85, p.t * 2.6) : 0
+    this.knees = mix(this.knees, up, 1 - Math.exp(-(up > this.knees ? 16 : 9) * dt)); const K = this.knees
     // the trunk leans into a run, and back in a slide
-    const hip = mix(hip0, Math.max(hip0, -0.52), K), waist = v(0, hip + 0.03, low ? 0.06 : 0.19), chest = v(0, Math.max(hip + 0.3, -0.36), low ? 0.42 : 0.3 - run * 0.02)
+    const hip = mix(hip0, Math.max(hip0, -0.5), K), seat = low ? 0.06 : mix(0.19, 0.08, K), waist = v(0, hip + 0.03, seat), chest = v(0, Math.max(hip + 0.3, -0.36), low ? 0.42 : mix(0.3 - run * 0.02, 0.36, K))
     this.trunk.position.copy(waist); this.trunk.quaternion.setFromUnitVectors(UP, chest.sub(waist).normalize()); this.trunk.visible = p.mode !== 'grab' && p.mode !== 'climb'
     this.L.forEach((leg, i) => {
       // a stride: heel down in front, over it, off the toe, then the heel flicks up and the knee drives through
@@ -238,9 +238,9 @@ export class Body {
         const fall = Math.min(1, Math.max(0, (-p.vel.y - 3) / 6))
         f = i ? v(-0.1, ground + mix(0.4, 0.14, fall), mix(0.34, -0.2, fall)) : v(0.1, ground + mix(0.34, 0.1, fall), mix(-0.42, -0.36, fall)); tilt = mix(i ? -0.9 : -0.1, 0.1, fall)
       }
-      if (!low) f.lerp(v(q * 0.13 + (p.mode === 'vault' ? 0.16 : 0), -0.8 - i * 0.05, -0.78 + i * 0.1), K); tilt = mix(tilt, 0.25, K)
+      if (!low) f.lerp(v(q * 0.12 + (p.mode === 'vault' ? 0.16 : 0), -0.47 - i * 0.03, -0.72 + i * 0.05), K); tilt = mix(tilt, 0.5, K)
       const at = this.feet[i].lerp(f, 1 - Math.exp(-(drive ? 46 : 13) * dt))
-      const root = v(q * 0.092, hip, mix(low ? 0.02 : 0.17, -0.02, K) + (drive ? -z * -0.03 * run : 0)), end = at.clone(), ahead = low ? v(q * 0.12, 1, -0.3) : v(q * 0.08, mix(0.3, 1, K), mix(-1, -0.45, K))
+      const root = v(q * 0.092, hip, seat - (low ? 0.04 : 0.02) + (drive ? -z * -0.03 * run : 0)), end = at.clone(), ahead = low ? v(q * 0.12, 1, -0.3) : v(q * 0.08, mix(0.3, 1, K), mix(-1, -0.45, K))
       const mid = bend(root, end, THIGH, SHIN, ahead)
       // the knee faces across the leg, so cloth and pad stay in front
       const along = end.clone().sub(root).normalize(), face = mid.clone().sub(root).addScaledVector(along, -mid.clone().sub(root).dot(along))

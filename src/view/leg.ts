@@ -79,6 +79,7 @@ export class Leg {
   constructor(side: number, m: Stuff) {
     const skin = new THREE.SkinnedMesh(trousers(), m.cloth), rest = [new THREE.Matrix4(), new THREE.Matrix4().makeTranslation(0, THIGH, 0)]
     skin.bind(new THREE.Skeleton([this.hip, this.knee], rest), new THREE.Matrix4()); skin.frustumCulled = false
+    const top = new THREE.Mesh(new THREE.SphereGeometry(0.094, 28, 14), m.cloth); top.position.y = 0.03; this.hip.add(top) // closed at the hip, whichever way it swings
     this.foot = boot(m)
     this.group.add(skin, this.hip, this.knee, this.foot)
     // the pad: three plates, the middle one over the kneecap
