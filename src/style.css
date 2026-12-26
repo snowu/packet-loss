@@ -74,6 +74,7 @@ dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 16px; font-size: 1
 details summary { cursor: pointer; min-height: 32px; font-weight: 700 }
 details > div { display: grid; gap: 8px; padding-top: 6px }
 label { display: grid; grid-template-columns: 1fr 150px; align-items: center; gap: 12px; font-size: 15px; min-height: 32px }
+select { width: 100%; min-height: 32px; font: inherit; color: inherit; background: #14122a; border: 1px solid var(--line); padding: 2px 6px }
 input { accent-color: var(--line); width: 100% } input[type=checkbox] { width: 24px; height: 24px; justify-self: end }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 15px } td { padding: 3px 0 } td + td { text-align: right }
 #rotate { display: none; position: fixed; inset: 0; background: var(--ink); color: #fff; font-size: 30px; font-weight: 800; place-items: center; text-align: center; padding: 30px }

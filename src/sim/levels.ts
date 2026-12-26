@@ -100,7 +100,8 @@ export function course(): World {
   c.go(0, 100, 'run', -9.4); c.go(0, 108, 'jump', -9.4); c.go(0, 122, 'roll', -13)
   c.roof(-9, 9, 121.5, 156, -13.5)
   c.gate(0, 126, -13.5, 18, -30, 'Long drop')
-  c.box(-9, 9, 131.4, 132.8, -13.5, -12.5, 'red')
+  c.box(-3.5, 3.5, 131.6, 132.4, -13.5, -12.5, 'red')
+  c.box(-9, -3.5, 130, 135, -13.5, -11.3, 'red'); c.box(3.5, 9, 130.6, 133.6, -13.5, -11.6)
   c.go(0, 129, 'hop', -13.5)
 
   // --- west, climbing back into the light ---

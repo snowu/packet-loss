@@ -12,6 +12,7 @@ import { buy, has, next, UPGRADES, type Owned } from './sim/kit'
 import { course, spire, stack, yard } from './sim/levels'
 import { down } from './sim/down'
 import { needle } from './sim/needle'
+import { works } from './sim/works'
 import { medal, MEDALS } from './sim/medals'
 import { Editor } from './edit/editor'
 import { Shelf } from './edit/shelf'
@@ -36,16 +37,19 @@ const time = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStar
 
 // ---- what is remembered between visits ----
 const KEY = 'no-carrier' // the prototype's name; kept so times set on it still load
+/** Runner's instinct: what you can use turns red. */
+type Sense = 'off' | 'stuck' | 'on'
 interface Best { best: number; splits: number[]; ghost: number[] }
-interface Save { records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; flashes: boolean; guide: boolean; hints: Record<string, number>; found: number[]; far: number; runs: number; heist: number; pay: number; kit: Owned; cleared: number; nights: number[] }
+interface Save { records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; flashes: boolean; guide: boolean; sense: Sense; hints: Record<string, number>; found: number[]; far: number; runs: number; heist: number; pay: number; kit: Owned; cleared: number; nights: number[] }
 const COURSES = [ // easiest first
   { id: 'zero', name: 'The way down', make: down, mood: 'dusk' },
   { id: 'one', name: 'Rooftops', make: course, mood: 'storm' },
+  { id: 'five', name: 'The works', make: works, mood: 'dark' },
   { id: 'two', name: 'The towers', make: spire, mood: 'dusk' },
   { id: 'three', name: 'The stack', make: stack, mood: 'acid' },
   { id: 'four', name: 'The needle', make: needle, mood: 'dark' }, // for experts: quick to throw you off, and quick to put you back
 ]
-const save: Save = { records: {}, sens: 1, fov: 76, motion: 1, volume: 0.8, invert: false, music: true, flashes: !matchMedia('(prefers-reduced-motion: reduce)').matches, guide: matchMedia('(pointer: coarse)').matches, hints: {}, found: [], far: 0, runs: 0, heist: 0, pay: -1, kit: {}, cleared: -1, nights: [] }
+const save: Save = { records: {}, sens: 1, fov: 76, motion: 1, volume: 0.8, invert: false, music: true, flashes: !matchMedia('(prefers-reduced-motion: reduce)').matches, guide: matchMedia('(pointer: coarse)').matches, sense: 'stuck', hints: {}, found: [], far: 0, runs: 0, heist: 0, pay: -1, kit: {}, cleared: -1, nights: [] }
 try {
   const { best: _b, splits: _s, ghost: _g, course: _, ...rest } = JSON.parse(localStorage.getItem(KEY) ?? '{}')
   Object.assign(save, rest)
@@ -87,6 +91,7 @@ let trail: number[] = []
 type State = 'title' | 'play' | 'pause' | 'over' | 'edit'
 let state: State = 'title', place = 'one', built = 'one' // a course id, 'yard', 'hunt', 'free', 'heist', 'far' or 'mine'
 let run = new Run(course(), true), bot: Bot | null = new Bot(run.world), guide = new Guide(run.world)
+bot.led = true
 const hunters: DroneView[] = []
 let packets: PacketView | null = null, swarm: Swarm | null = null
 const shelf = new Shelf(), plain = new Plain()
@@ -112,7 +117,16 @@ build('storm')
 const input = new Controls(canvas, $('#touch'))
 const feet = new THREE.Vector3(), vel = new THREE.Vector3()
 let left = 0, fade = 0, falling = 0, splitText = '', splitGood = true, splitT = 0, hintT = 0
-const applySettings = () => { input.sens = save.sens; input.invert = save.invert; sound.setVolume(save.volume); sound.score = save.music; stage.weather.flashes = save.flashes }
+const applySettings = () => { input.sens = save.sens; input.invert = save.invert; sound.setVolume(save.volume); sound.score = save.music; stage.weather.flashes = save.flashes; if (save.sense !== 'stuck') help = 0; instinct() }
+// falling at the same place again and again brings the red out, until you are past it
+let trips = 0, help = 0, short = 0 // falls since the last checkpoint, seconds of help left, and endless runs in a row that ended early
+const instinct = () => { stage.sense = save.sense === 'on' || save.sense === 'stuck' && help > 0 }
+function tripped() {
+  if (++trips < (place === 'four' ? 5 : 3) || save.sense !== 'stuck' || bot) return
+  if (!help) tell('Red shows the way until you are past this. Runner’s instinct is in Settings')
+  help = run.timed ? Infinity : 45; instinct()
+}
+function past() { trips = 0; if (run.timed) { help = 0; instinct() } }
 applySettings()
 
 const editor = new Editor(cam, canvas, stage.scene, plain)
@@ -124,6 +138,7 @@ const KEYS: [string, string, string][] = [
 const settings = () => `<details><summary>Settings</summary><div>
   <label for="s-sens">Look speed<input id="s-sens" type="range" min="0.2" max="3" step="0.05" value="${save.sens}"></label>
   <label for="s-guide">Look ahead for me<input id="s-guide" type="checkbox" ${save.guide ? 'checked' : ''}></label>
+  <label for="s-sense">Runner’s instinct: the way shows red<select id="s-sense">${([['stuck', 'When I’m stuck'], ['on', 'Always'], ['off', 'Never']] as const).map(([v, t]) => `<option value="${v}" ${save.sense === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
   <label for="s-fov">Field of view<input id="s-fov" type="range" min="60" max="95" step="1" value="${save.fov}"></label>
   <label for="s-motion">Camera movement<input id="s-motion" type="range" min="0" max="1" step="0.1" value="${save.motion}"></label>
   <label for="s-volume">Volume<input id="s-volume" type="range" min="0" max="1" step="0.05" value="${save.volume}"></label>
@@ -171,7 +186,7 @@ function show(s: State) {
   if (s !== 'play') { sound.noDrone(); $('#where').hidden = true; $('#lit').style.opacity = '0' }
   if (s !== 'play') { input.unlock(); hint.classList.remove('on') }
   if (s === 'play') card.innerHTML = ''
-  if (s === 'title') card.innerHTML = `<section><h1>Packet Loss</h1><p>You carry what the network can’t. Run the roofs, follow the red, and don’t slow down.</p>
+  if (s === 'title') card.innerHTML = `<section><h1>Packet Loss</h1><p>You carry what the network can’t. Run the roofs, read the city, and don’t slow down.</p>
     <div class="go">${COURSES.map(entry).join('')}<button type="button" data-go="heist">Heist <small>${save.heist ? `Best ${creds(save.heist)}` : 'Deliver, with drones on your tail'}</small></button>${till()}<button type="button" data-go="far">Endless <small>${save.far ? `Best ${metres(save.far)}` : 'Outrun the swarm'}</small></button><button type="button" data-go="free">Free run <small>${save.found.length ? `${save.found.length} of ${PACKETS} packets` : 'Packets and drones'}</small></button>
     <div class="pair"><button type="button" data-go="yard">Practice yard</button><button type="button" data-go="hunt">Shake the drone</button></div>${touch ? '' : `<button type="button" data-go="shelf">Course builder <small>${shelf.plans.length ? `${shelf.plans.length} of your own` : 'Make your own'}</small></button>`}</div>${controls()}${settings()}</section>`
   if (s === 'pause') card.innerHTML = `<section><h2>Paused</h2><div class="go"><button type="button" data-go="on">Carry on</button>${place === 'mine' ? '<button type="button" data-go="edit">Back to the builder</button>' : ''}${run.timed && run.gate ? '<button type="button" data-go="gate">Last checkpoint</button>' : ''}<button type="button" data-go="again">Restart</button><button type="button" data-go="title">Menu</button></div>${controls()}${settings()}</section>`
@@ -207,11 +222,12 @@ card.addEventListener('click', (e) => {
   input.lock()
 })
 card.addEventListener('input', (e) => {
-  const t = e.target as HTMLInputElement, k = t.id.slice(2) as 'sens' | 'fov' | 'motion' | 'volume' | 'music' | 'flashes' | 'guide' | 'invert'
-  ;(save as unknown as Record<string, number | boolean>)[k] = t.type === 'checkbox' ? t.checked : +t.value
+  const t = e.target as HTMLInputElement, k = t.id.slice(2) as 'sens' | 'fov' | 'motion' | 'volume' | 'music' | 'flashes' | 'guide' | 'invert' | 'sense'
+  ;(save as unknown as Record<string, number | boolean | string>)[k] = t.type === 'checkbox' ? t.checked : t.type === 'range' ? +t.value : t.value
   applySettings(); keep()
 })
 
+let was = place
 function begin(demo: boolean) {
   back.length = 0
   const c = COURSES.find((o) => o.id === place)
@@ -220,6 +236,9 @@ function begin(demo: boolean) {
   } else if (built !== place) { run = place === 'heist' ? new Heist(Math.random, save.kit, tier) : place === 'free' ? new Run(district(), false, new Set(save.found)) : new Run(c ? c.make() : yard(place === 'hunt'), !!c); build(c ? c.mood : place === 'free' ? 'dark' : place === 'heist' ? 'storm' : 'acid'); built = place; said.clear() } else if (run instanceof Heist) run.wear(save.kit, tier); else run.restart()
   if (place === 'heist') said.clear()
   bot = demo ? new Bot(run.world) : null; guide = new Guide(run.world)
+  if (bot) bot.led = true // on the menu it runs as a phone player does: it presses, and the automatic look steers
+  if (place !== was) short = 0
+  was = place; trips = 0; help = place === 'far' && short > 2 ? Infinity : 0; instinct()
   trail = []; left = 0; falling = 0; fade = 1; splitT = 0
   run.player.pitch = -0.04
   input.release(); input.dx = input.dy = 0
@@ -227,7 +246,7 @@ function begin(demo: boolean) {
 }
 input.onPause = () => { if (state === 'play') show('pause') }
 input.onRestart = () => { if (place === 'mine') own(dropped); else begin(false) }
-input.onBack = () => { if (!run.done && !run.over && !falling) { run.respawn(); fade = 0.8; falling = 0 } }
+input.onBack = () => { if (!run.done && !run.over && !falling) { run.respawn(); tripped(); fade = 0.8; falling = 0 } }
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') show('pause'); sound.pause(document.hidden) })
 
 // ---- your own courses ----
@@ -370,9 +389,9 @@ const HINTS: [number, string, string, string][] = [
   [6, 'vault', '<kbd>Space</kbd> as you reach it to vault clean', '<b>Jump</b> as you reach it to vault clean'],
   [30, 'jump', 'Hold <kbd>Space</kbd> at the edge for a full leap', 'Hold <b>Jump</b> at the edge for a full leap'],
   [44, 'slide', '<kbd>Shift</kbd> to slide under', '<b>Slide</b> to go under'],
-  [60, 'wall', 'Jump at the red wall and keep running, then <kbd>Space</kbd> to kick off', 'Jump at the red wall and keep running, then <b>Jump</b> to kick off'],
-  [90, 'pad', '<kbd>Space</kbd> on the red pad to spring up', '<b>Jump</b> on the red pad to spring up'],
-  [118, 'zip', 'Jump at a red cable to ride it', 'Jump at a red cable to ride it'],
+  [60, 'wall', 'Jump at the wall and keep running along it, then <kbd>Space</kbd> to kick off', 'Jump at the wall and keep running along it, then <b>Jump</b> to kick off'],
+  [90, 'pad', '<kbd>Space</kbd> on the pad to spring up', '<b>Jump</b> on the pad to spring up'],
+  [118, 'zip', 'Jump at a cable to ride it', 'Jump at a cable to ride it'],
 ]
 function hints() {
   const at = run.player.pos
@@ -389,6 +408,7 @@ function tell(html: string) { hint.innerHTML = html; hint.classList.add('on'); h
 
 // ---- the loop ----
 let beaten = false
+const AHEAD = { x: 0, y: 1 }
 let last = performance.now(), clock = 0, slow = 0, frames = 0, shown = ''
 function frame(now: number) {
   requestAnimationFrame(frame)
@@ -404,6 +424,8 @@ function frame(now: number) {
     if (save.guide && !bot && !falling && !run.done) guide.update(p, dt, input.dx, input.dy, input.steer)
   }
   input.dx = input.dy = 0
+  if (bot?.led && state === 'title' && !stage.busy) guide.update(p, dt, 0, 0, AHEAD)
+  if (help > 0 && state === 'play' && (help -= dt) <= 0) { help = 0; trips = 0; instinct() }
   if (stage.busy) { // put the place up behind the dark, without holding the page still
     stage.build(12); fade = 1; left = 0; $('#fade').style.opacity = '1'; document.body.classList.add('loading'); frames = slow = 0
     return
@@ -429,6 +451,7 @@ function frame(now: number) {
         if (e.type === 'vault' && e.n < 3) eye.hit(0.9)
       }
       if (run.passed !== null && !bot) {
+        past()
         if (run.done) { finish(); break }
         const old = record().splits[run.passed - 1], t = run.splits[run.passed - 1]
         splitGood = !old || t <= old; splitText = old ? (t > old ? '+' : '−') + Math.abs(t - old).toFixed(2) : time(t); splitT = 2.2
@@ -449,8 +472,8 @@ function frame(now: number) {
     }
     if (falling) { // white out, then back at the last gate
       falling -= dt; fade = Math.min(1, fade + dt * (run instanceof Chase ? 1.8 : place === 'four' ? 9 : 5))
-      if (falling <= 0 && run instanceof Chase) { falling = 0; ended(run) }
-      else if (falling <= 0) { falling = 0; run.respawn(); if (run instanceof Heist && run.over) robbed(run); left = 0; fade = 1; bot?.resume(p.pos.x, p.pos.z) }
+      if (falling <= 0 && run instanceof Chase) { falling = 0; short = run.dist < 150 ? short + 1 : 0; ended(run) }
+      else if (falling <= 0) { falling = 0; const fell = !run.caught; run.respawn(); if (fell) tripped(); if (run instanceof Heist && run.over) robbed(run); left = 0; fade = 1; bot?.resume(p.pos.x, p.pos.z) }
     } else fade = Math.max(0, fade - dt * (place === 'four' ? 5 : 3.2))
     if (bot && run.done && run.player.speed < 0.5) begin(true)
   }
@@ -570,4 +593,4 @@ run.player.pitch = -0.04
 requestAnimationFrame(frame)
 
 // for the screenshot script
-Object.assign(window, { nc: { gl, editor, get run() { return run }, begin(demo: boolean) { begin(demo); while (stage.busy) stage.build(1000) }, save, place: (p: string) => { place = p }, useBot(short = false) { bot = new Bot(run.world, run.world[short ? 'short' : 'route']) }, draw, cam, stage, post, body, step(n: number) { for (let i = 0; i < n; i++) { if (bot) run.step(bot.step(run.player)); eye.update(run.player, DT, cam, feet.copy(run.player.pos as THREE.Vector3), save); body.update(run.player, DT, cam, feet, eye.phase); run.player.events.length = 0 } }, stop() { state = 'pause' } } })
+Object.assign(window, { nc: { gl, editor, get run() { return run }, begin(demo: boolean) { begin(demo); while (stage.busy) stage.build(1000) }, save, place: (p: string) => { place = p }, useBot(short = false) { bot = new Bot(run.world, run.world[short ? 'short' : 'route']) }, draw, cam, stage, post, body, step(n: number) { for (let i = 0; i < n; i++) { if (bot?.led && i % 2 === 0) guide.update(run.player, DT * 2, 0, 0, AHEAD); if (bot) run.step(bot.step(run.player)); eye.update(run.player, DT, cam, feet.copy(run.player.pos as THREE.Vector3), save); body.update(run.player, DT, cam, feet, eye.phase); run.player.events.length = 0 } }, stop() { state = 'pause' } } })

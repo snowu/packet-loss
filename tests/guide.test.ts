@@ -5,6 +5,7 @@ import { Guide, steady } from '../src/sim/guide'
 import { down } from '../src/sim/down'
 import { course, spire, stack } from '../src/sim/levels'
 import { needle } from '../src/sim/needle'
+import { works } from '../src/sim/works'
 import { wrap, type Player } from '../src/sim/player'
 import { Run } from '../src/sim/run'
 
@@ -14,6 +15,7 @@ type Hand = (t: number, p: Player) => { dx?: number; dy?: number; x?: number; y?
 function play(make: typeof course, way: 'route' | 'short', secs: number, hand: Hand = () => ({}), FRAME = 2) {
   const w = make(), run = new Run(w, true), bot = new Bot(w, w[way]), guide = new Guide(w), p = () => run.player, log: string[] = []
   const rates: number[] = []
+  bot.led = true
   for (let f = 0; f < secs / DT && !run.done && run.falls < 6; f++) {
     const h = hand(f * DT, p()), q = p()
     if (f % FRAME === 0) {
@@ -22,8 +24,7 @@ function play(make: typeof course, way: 'route' | 'short', secs: number, hand: H
       guide.update(q, DT * FRAME, h.dx ?? 0, h.dy ?? 0, { x: h.x ?? 0, y: h.y ?? 1 })
       rates.push(wrap(q.yaw - own) / (DT * FRAME))
     }
-    const yaw = q.yaw, pitch = q.pitch, i = bot.step(q)
-    q.yaw = yaw; q.pitch = pitch
+    const i = bot.step(q)
     if (h.x !== undefined) i.x = h.y ? steady(h.x) * 0.7 : h.x
     if (h.y !== undefined) i.y = h.y
     run.step(i)
@@ -35,7 +36,7 @@ function play(make: typeof course, way: 'route' | 'short', secs: number, hand: H
 }
 
 test('every course can be run without ever touching the look', () => {
-  for (const make of [down, course, spire, stack, needle]) {
+  for (const make of [down, course, works, spire, stack, needle]) {
     const r = play(make, 'route', 90)
     expect(r.log, make.name).toEqual([])
     expect(r.run.done).toBe(true)

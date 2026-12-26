@@ -15,7 +15,7 @@ export function down(): World {
   a.tip(0, 8, 0, 4, 'vault', '<kbd>Space</kbd> as you reach it to vault clean', '<b>Jump</b> as you reach it to vault clean')
   a.tip(0, 23, 0, 4, 'jump', 'Hold <kbd>Space</kbd> at the edge for a full leap', 'Hold <b>Jump</b> at the edge for a full leap')
   a.tip(0, 45, -1, 4, 'slide', '<kbd>Shift</kbd> to slide under', '<b>Slide</b> to go under')
-  a.tip(0, 58, -1, 4, 'wall', 'Jump at the red wall and keep running, then <kbd>Space</kbd> to kick off', 'Jump at the red wall and keep running, then <b>Jump</b> to kick off')
+  a.tip(0, 58, -1, 4, 'wall', 'Jump at the wall and keep running along it, then <kbd>Space</kbd> to kick off', 'Jump at the wall and keep running along it, then <b>Jump</b> to kick off')
   a.go(0, 12.7, 'hop'); a.go(0, 29.3, 'jump')
   a.roof(-7, 7, 36.5, 70, -1)
   a.gate(0, 41, -1, 14, -13, 'The gap')
@@ -32,7 +32,7 @@ export function down(): World {
   for (const r of [-2.5, 2.2]) b.box(r, r + 0.3, -6.2, -5.9, 0, 3.6, 'duct')
   b.box(-2.5, 2.5, -6.2, -5.9, 3.3, 3.6, 'duct')
   b.zip(0, -6, 3.3, 0, 51, -5.6)
-  b.tip(-4, -7, 0, 6, 'zip', 'Jump at a red cable to ride it', 'Jump at a red cable to ride it')
+  b.tip(-4, -7, 0, 6, 'zip', 'Jump at a cable to ride it', 'Jump at a cable to ride it')
   b.go(0, -7); b.go(0, -2.4, 'jump'); b.go(0, 50, 'run', -9)
   b.roof(-6, 6, 43, 78, -9)
   for (const r of [-1, 0.75]) b.box(r, r + 0.25, 50.9, 51.2, -9, -5.5, 'duct')
@@ -53,7 +53,8 @@ export function down(): World {
   b.box(-8, 8, 156, 157.4, -21.85, -20.4, 'red'); for (const k of [-8, 6.6]) b.box(k, k + 1.4, 155.8, 157.6, -23, -20.3)
   b.go(0, 153.4, 'slide', -23); b.go(0, 169.3, 'jump', -23); b.go(0, 182, 'roll', -33)
   b.roof(-10, 10, 175, 226, -33)
-  b.box(-10, 10, 194, 195.4, -33, -32, 'red'); b.go(0, 191.5, 'hop', -33)
+  b.box(-4, 4, 194.2, 195, -33, -32, 'red'); b.go(0, 191.5, 'hop', -33)
+  b.box(-10, -4, 192.6, 197, -33, -30.6); b.box(4, 10, 192.6, 197, -33, -31.7, 'red') // over the low one is a way too
   b.gate(0, 205, -33, 20, -48, 'The way down'); b.go(0, 219, 'run', -33)
   dress(w, 13, 8, 2.8)
   return w

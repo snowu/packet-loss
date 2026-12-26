@@ -8,6 +8,8 @@ const col = (n = 0) => ({ value: new THREE.Color(n) })
 export const U = {
   uTime: { value: 0 }, uRain: { value: 0 }, uWet: { value: 0 }, uFlash: { value: 0 }, uFlashAt: { value: new THREE.Vector3(0, 0.4, -1).normalize() },
   uSky: { value: [0, 1, 2, 3].map(() => new THREE.Color()) }, uCloud: { value: [0, 1].map(() => new THREE.Color()) }, uClouds: { value: 1 }, uStars: { value: 0 },
+  /** how much of the runner's instinct is on: 1 paints everything you can use red, 0 leaves it bare steel */
+  uSense: { value: 0 },
   uHaze: col(), uDeep: col(), uRim: col(), uLit: { value: [0, 1, 2, 3].map(() => new THREE.Color()) }, uWindows: { value: 0.4 },
   uDisc: { value: new THREE.Vector4(0, 1, 0, 0) }, uDiscCol: col(), uHalo: { value: 0 },
   uLight: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, uLightCol: { value: Array.from({ length: 6 }, () => new THREE.Color()) },
@@ -57,7 +59,7 @@ export function surface(lights: number, kind: 'plain' | 'bevel' | 'part' = 'plai
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         flat varying vec2 vInfo; varying vec3 vW; varying vec3 vN; varying vec3 vL; varying vec3 vS; flat varying vec3 vTurn; vec3 gTilt = vec3(0.);
-        uniform float uTime, uRain, uWet, uFlash, uWindows; uniform vec3 uSky[4], uLit[4], uHaze, uDeep, uRim, uDiscCol; uniform vec4 uDisc;
+        uniform float uTime, uRain, uWet, uFlash, uWindows, uSense; uniform vec3 uSky[4], uLit[4], uHaze, uDeep, uRim, uDiscCol; uniform vec4 uDisc;
         uniform vec4 uLight[6]; uniform vec3 uLightCol[6]; uniform vec4 uBeam[2], uBeamDir[2]; uniform vec3 uBeamCol[2];
         vec3 gAdd = vec3(0.);
         ${NOISE}
@@ -167,9 +169,10 @@ export function surface(lights: number, kind: 'plain' | 'bevel' | 'part' = 'plai
                 glow = .30 * smoothstep(.02, .05, rib) * (.7 + .3 * smoothstep(.05, .16, rib)) * smoothstep(.06, .10, lip);
                 gAdd += vec3(1.5, .30, .18) * (1. - smoothstep(.018, .03, abs(q.y))) * step(.09, rib);
               }
-              gAdd += hot * glow * (.72 + .5 * wear) * (top ? 1. - .3 * line(vW.x + vW.z, .5, .10) : 1.) + sheen + vec3(1.6, .34, .22) * rim * .8;
-              base = hot * .16; wet = 0.;
-            } else { base *= 1. - .3 * line(u, 1.25, .014); }
+              vec3 lit_ = gAdd + hot * glow * (.72 + .5 * wear) * (top ? 1. - .3 * line(vW.x + vW.z, .5, .10) : 1.) + vec3(1.6, .34, .22) * rim * .8;
+              gAdd = mix(uRim * (.03 + rim * .55), lit_, uSense) + sheen;
+              base = mix(vec3(.44, .46, .56) * (.62 + .5 * wear), hot * .16, uSense); wet = 0.;
+            } else { base = mix(vec3(.36, .37, .47), base, uSense) * (1. - .3 * line(u, 1.25, .014)); }
           }
           else if (look > 4.5 && look < 5.5) { // skylights: a warm room under wet glass
             vec2 q = vW.xz; float bar = max(line(q.x, 2.5, .06), line(q.y, 2.5, .06)); vec2 id = floor(q / 2.5);
@@ -180,9 +183,9 @@ export function surface(lights: number, kind: 'plain' | 'bevel' | 'part' = 'plai
           else if (look > 10.5) { // the plates, ribs and tubes of the red walls, told apart by their shade
             float tone = base.r, f = pow(1. - abs(dot(eye, n)), 3.), wear = vn(vec2(u * 2.1, vW.y * .7)) * .6 + vn(vec2(u + vW.y, vW.y) * 11.) * .4, scr = smoothstep(.80, .9, vn(vec2(u * 3. + vW.y * 2., vW.y * 60.))) * smoothstep(.55, .75, vn(vec2(u, vW.y) * 1.3 + 4.));
             vec3 hot = vec3(1., .045, .02), r = mirror(reflect(eye, normalize(n + vec3(0., (vn(vec2(u * 1.3, vW.y * .9)) - .5) * .10, 0.))));
-            if (tone < .5) { base = vec3(.055, .05, .085) * (.7 + .6 * wear); gAdd += r * (.10 + .5 * f) + hot * .035; }
-            else if (tone < 1.5) { float lit_ = mix(.27, .54, smoothstep(9., 55., away)); gAdd += hot * lit_ * tone * (.62 + .62 * wear) * max(.22, 1. + 1.25 * n.y + .55 * dot(n, vec3(.6, 0., .8)) * (1. - abs(dot(n, eye)))) * (1. - .55 * scr) + r * (.035 + .30 * f) + vec3(.10, .03, .03) * scr; base = hot * .22 * tone; }
-            else { gAdd += vec3(1.5, .30, .18) * (.85 + .15 * sin(uTime * 2. + u)); base *= 0.; }
+            if (tone < .5) { base = vec3(.055, .05, .085) * (.7 + .6 * wear); gAdd += r * (.10 + .5 * f) + hot * .035 * uSense; }
+            else if (tone < 1.5) { vec3 bare = vec3(.50, .52, .62) * tone * (.72 + .3 * wear) * (.86 + .28 * vTurn.z) * (1. - .4 * scr); float lit_ = mix(.27, .54, smoothstep(9., 55., away)); gAdd += uSense * hot * lit_ * tone * (.62 + .62 * wear) * max(.22, 1. + 1.25 * n.y + .55 * dot(n, vec3(.6, 0., .8)) * (1. - abs(dot(n, eye)))) * (1. - .55 * scr) + r * (.035 + .30 * f) + vec3(.10, .03, .03) * scr; base = mix(bare, hot * .22 * tone, uSense); }
+            else { gAdd += mix(uRim * .7, vec3(1.5, .30, .18), uSense) * (.85 + .15 * sin(uTime * 2. + u)); base *= 0.; }
           }
           else if (look > 9.5) { base *= .8 + .35 * vn(vW.xz * 4. + vW.y * 3.); gloss = .4; wet = n.y > .5 ? uWet : 0.; vec3 r = mirror(reflect(eye, n)); gAdd += r * base * 1.1 * (.25 + .75 * pow(1. - abs(dot(eye, n)), 3.)) + uRim * .05 * pow(1. - abs(dot(eye, n)), 2.); }
           // outlines of light on the far towers, as the 2D skyline had
@@ -219,7 +222,7 @@ export function surface(lights: number, kind: 'plain' | 'bevel' | 'part' = 'plai
         }`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(normal + mat3(viewMatrix) * gTilt);')
       .replace('#include <fog_fragment>', `{ // haze never washes the red out
-        float fogFactor = 1. - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth); if (diffuseColor.r > .1 && diffuseColor.g < diffuseColor.r * .1 || vInfo.x > 10.5) fogFactor *= .4;
+        float fogFactor = 1. - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth); if (diffuseColor.r > .1 && diffuseColor.g < diffuseColor.r * .1 || vInfo.x > 10.5) fogFactor *= mix(.75, .4, uSense);
         gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor); }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += gAdd;')
   }

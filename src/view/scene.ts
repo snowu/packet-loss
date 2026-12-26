@@ -9,6 +9,7 @@ import { setMood, sky, surface, tarmac, U } from './surface'
 import { Weather } from './weather'
 
 export const RED = 0xff2a1a
+const HOT = new THREE.Color(RED).multiplyScalar(1.05)
 interface Box { x: number; y: number; z: number; w: number; h: number; d: number; yaw: number; look: number; top: number; color: number; far?: boolean }
 const LOOKS: Record<Look, number> = { tower: 0, roof: 0, prop: 1, duct: 2, wall: 3, red: 4, slope: 5, glass: 6, fence: 2 }
 const STRIP = 9 // a strip of light
@@ -17,9 +18,10 @@ const STRIP = 9 // a strip of light
 const hung = (w: World, s: Solid) => s.look === 'red' && s.h < 2 && Math.min(s.hx, s.hz) < 1 && !w.all.some((o) => o !== s && Math.abs(w.topAt(o, s.x, s.z) - s.y) < 0.1 && w.outside(o, s.x, s.z) === 0)
 
 /** What a red thing across the way is made as: something you would find on a roof. Always the same one in the same place. */
-export const FORMS = { over: ['main', 'lines'], deep: ['unit', 'lines', 'unit'], under: ['air', 'spiral', 'bridge'] } as const
+export const FORMS = { over: ['main', 'lines'], deep: ['trunk', 'lines', 'trunk'], under: ['air', 'spiral', 'bridge'] } as const
 export function form(w: World, s: Solid) {
   if (s.look !== 'red') return null
+  if (Math.min(s.hx, s.hz) >= 1 && s.h > 0.95 && s.h < 4.5 && !s.slope) return 'chiller'
   const d = Math.min(s.hx, s.hz) * 2, l = Math.max(s.hx, s.hz) * 2, set = hung(w, s) ? (s.h > 0.9 && d > 0.9 ? FORMS.under : null) : s.h > 0.75 && s.h < 1.4 && d > 0.5 && d < 2 && l > 2 ? (d < 1.05 ? FORMS.over : FORMS.deep) : null
   return set && set[Math.floor(Math.abs(Math.sin(Math.round(s.x) * 12.9 + Math.round(s.z) * 7.3 + 1) * 43.7)) % set.length]
 }
@@ -30,7 +32,7 @@ const rng = (n: number) => () => ((n = (n * 1103515245 + 12345) & 0x7fffffff) / 
 
 /** Soft shade, and a blush of colour, where things meet the roof. Worked out from the box itself, so it costs one flat quad each. */
 function contact() {
-  return new THREE.ShaderMaterial({
+  const m = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { tint: { value: new THREE.Color() } }]),
     vertexShader: `attribute vec4 aBox; varying vec2 q; varying vec4 vBox; varying vec3 vC;
@@ -39,17 +41,19 @@ function contact() {
         vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(position, 1.); gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
-    fragmentShader: `varying vec2 q; varying vec4 vBox; varying vec3 vC;
+    fragmentShader: `varying vec2 q; varying vec4 vBox; varying vec3 vC; uniform float uSense;
       #include <common>
       #include <fog_pars_fragment>
       void main(){ vec2 e = abs(q) - vBox.xy; float d = length(max(e, 0.)) / vBox.z; if (d >= 1.) discard;
-        float k = pow(1. - d, 2.4); float red = step(vC.g * 3., vC.r);
+        float k = pow(1. - d, 2.4); float red = step(vC.g * 3., vC.r) * uSense;
         gl_FragColor = vec4(mix(vec3(.01, .01, .03), vec3(1.6, .10, .04), red), k * mix(.62, .13, red) * vBox.w);
         #include <fog_fragment>
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   })
+  m.uniforms.uSense = U.uSense
+  return m
 }
 
 /** One stretch of the city: all of it, or a piece of a course that is still being built. */
@@ -157,7 +161,11 @@ export class Scene {
   private worn() { return this.mat('paint', () => { const mat = new THREE.MeshLambertMaterial({ map: paint(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })
     mat.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aCell;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = uv * .25 + aCell;') }
       return mat }) }
-  private red() { return this.mat('red', () => new THREE.MeshBasicMaterial({ color: new THREE.Color(RED).multiplyScalar(1.05) })) }
+  private red() { return this.mat('red', () => new THREE.MeshBasicMaterial({ color: this.tint() })) }
+  /** Cables and the finish are plain light: red with the instinct, pale without. */
+  private tint(c = new THREE.Color()) { return c.setHex(0xaeb6d6).lerp(HOT, U.uSense.value) }
+  /** Whether everything you can use shows red. It comes and goes softly. */
+  sense = false
 
   /** Build one block, a small step at a time. */
   private *raise(w: World, n: number): Generator {
@@ -283,9 +291,17 @@ export class Scene {
     for (const s of w.solids) {
       yield
       const top = s.y + s.h, made = form(w, s)
+      if (made === 'chiller') { // bays of it, as near square as they go
+        const nx = Math.max(1, Math.round(s.hx / 1.25)), nz = Math.max(1, Math.round(s.hz / 1.25)), bx = s.hx * 2 / nx, bz = s.hz * 2 / nz
+        for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) { const ox = -s.hx + (i + 0.5) * bx, oz = -s.hz + (k + 0.5) * bz; kit.put('chiller', s.x + ox * s.c + oz * s.s, s.y, s.z - ox * s.s + oz * s.c, s.yaw, 0xffffff, [bx, s.h, bz], top) }
+        continue
+      }
       if (made || s.look === 'fence') { // lengths of it, side by side
-        const across = s.hx >= s.hz, l = (across ? s.hx : s.hz) * 2, d = (across ? s.hz : s.hx) * 2, n = Math.max(1, Math.round(l / (made ? (made === 'unit' ? 1.7 : 2) : 1.35))), one = l / n
-        for (let i = 0; i < n; i++) { const o = -l / 2 + (i + 0.5) * one, ox = across ? o : 0, oz = across ? 0 : o; kit.put(made || 'fence', s.x + ox * s.c + oz * s.s, s.y, s.z - ox * s.s + oz * s.c, s.yaw + (across ? 0 : Math.PI / 2), made ? 0xffffff : metal, [one, s.h, made ? d : 1], top) }
+        const across = s.hx >= s.hz, l = (across ? s.hx : s.hz) * 2, d = (across ? s.hz : s.hx) * 2, end = made === 'trunk' ? (l < 4 ? l : Math.min(1.8, l / 3)) : 0, n = end === l ? 0 : Math.max(1, Math.round((l - end) / (made ? 2 : 1.35))), one = n ? (l - end) / n : 0
+        if (end) { const near = Math.round(s.x + s.z) % 2 ? 1 : -1, pair = end === l && l > 2.6 ? 2 : 1 // a vent unit at one end, or one or two of them by themselves
+          for (let i = 0; i < pair; i++) { const o = near * (l / 2 - (i + 0.5) * (end / pair)), ox = across ? o : 0, oz = across ? 0 : o; kit.put('unit', s.x + ox * s.c + oz * s.s, s.y, s.z - ox * s.s + oz * s.c, s.yaw + (across ? 0 : Math.PI / 2), 0xffffff, [end / pair, s.h, d], top) } }
+        const from = end && Math.round(s.x + s.z) % 2 === 0 ? end - l / 2 : -l / 2
+        for (let i = 0; i < n; i++) { const o = from + (i + 0.5) * one, ox = across ? o : 0, oz = across ? 0 : o; kit.put(made === 'air' && i % 4 === 1 ? 'grille' : made || 'fence', s.x + ox * s.c + oz * s.s, s.y, s.z - ox * s.s + oz * s.c, s.yaw + (across ? 0 : Math.PI / 2), made ? 0xffffff : metal, [one, s.h, made ? d : 1], top) }
         if (!made) { const e = across ? s.hx : s.hz; kit.put('fence', s.x + (across ? e * s.c : e * s.s), s.y, s.z + (across ? -e * s.s : e * s.c), s.yaw + (across ? 0 : Math.PI / 2), metal, [0.02, s.h, 1], top) }
         continue
       }
@@ -585,6 +601,8 @@ export class Scene {
   private m = new THREE.Matrix4()
   update(t: number, dt: number, eye: THREE.Vector3, vel: THREE.Vector3) {
     this.dome.position.copy(eye); U.uTime.value = t % 3600
+    const want = this.sense ? 1 : 0, had = U.uSense.value
+    if (had !== want) { U.uSense.value = Math.abs(had - want) < 0.02 ? want : had + (want - had) * (1 - Math.exp(-5 * dt)); this.tint((this.red() as THREE.MeshBasicMaterial).color) }
     this.weather.update(dt, eye, vel); for (const b of this.blocks) {
       b.kit.cull(eye, (this.lights > 4 ? 58 : 30) * this.detail)
       for (const [soft, plain] of b.near) { const o = soft.boundingSphere!, close = o.center.distanceTo(eye) - o.radius < 45; soft.visible = close; plain.visible = !close }
