@@ -8,11 +8,12 @@ import { needle } from '../src/sim/needle'
 import { relay } from '../src/sim/relay'
 import { record, Rival } from '../src/sim/rival'
 import { Run } from '../src/sim/run'
+import { beacon } from '../src/sim/beacon'
 import { spiral } from '../src/sim/spiral'
 import { works } from '../src/sim/works'
 import type { World } from '../src/sim/world'
 
-const ALL: [string, () => World][] = [['zero', down], ['one', course], ['two', spire], ['three', stack], ['four', needle], ['five', works], ['six', relay], ['seven', spiral]]
+const ALL: [string, () => World][] = [['zero', down], ['one', course], ['two', spire], ['three', stack], ['four', needle], ['five', works], ['six', relay], ['seven', spiral], ['eight', beacon]]
 const out: string[] = []
 
 /** Follow it round: how far off it gets while you can see it, and how long it is out of reach. */

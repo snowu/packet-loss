@@ -10,7 +10,8 @@ const ease = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b
 /** `wall`: out over a drop beside a wall to run along, and which way that wall faces */
 interface Point extends V3 { plain: boolean; wall: { nx: number; nz: number } | null }
 interface Line { pts: Point[]; i: number }
-interface Sight { yaw: number; pitch: number; off: number }
+/** `up`: how many floors apart you are, near enough: 0 until the height is more than a jump could explain */
+interface Sight { yaw: number; pitch: number; off: number; up: number }
 
 /** A thumb pushed forward is never pushed quite straight: a little to the side means nothing. */
 export const steady = (x: number) => Math.sign(x) * Math.max(0, Math.abs(x) - 0.3) / 0.7
@@ -59,7 +60,7 @@ export class Guide {
     const see = this.lines.map((l) => this.sight(l, p))
     if (see.length) {
       // two ways on: help along the one they are facing, and do not dither between them
-      const cost = (s: Sight) => s.off * 0.6 + Math.abs(wrap(s.yaw - p.yaw)) * 4
+      const cost = (s: Sight) => s.off * 0.6 + s.up * 2 + Math.abs(wrap(s.yaw - p.yaw)) * 4
       see.forEach((s, i) => { if (cost(s) < cost(see[this.on]) - 0.8) this.on = i })
       const s = see[this.on], dyaw = wrap(s.yaw - p.yaw), dp = s.pitch - p.pitch
       const k = this.busy(p) ? 0 : ease(0, 1, this.hold) * ease(0.3, 0.6, steer.y) * (1 - ease(0.35, 0.7, Math.abs(steer.x)))
@@ -103,7 +104,7 @@ export class Guide {
       const l = Math.hypot(vx, vz) || 1, into = -(vx * w.nx + vz * w.nz) / l, more = Math.max(0, lean - into) * l
       vx -= w.nx * more; vz -= w.nz * more
     }
-    return { yaw: Math.atan2(-vx, -vz), pitch: clamp(Math.atan2(y - p.pos.y - 0.6, reach) * 0.8, GUIDE.down, GUIDE.up), off: at.d }
+    return { yaw: Math.atan2(-vx, -vz), pitch: clamp(Math.atan2(y - p.pos.y - 0.6, reach) * 0.8, GUIDE.down, GUIDE.up), off: at.d, up: Math.max(0, Math.abs(p.pos.y - P[at.i].y - (P[at.i + 1].y - P[at.i].y) * at.t) - 5) }
   }
 
   private find(l: Line, p: Player, from: number, to: number) {

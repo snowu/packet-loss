@@ -5,6 +5,7 @@ import { course, spire, stack } from '../src/sim/levels'
 import { MEDALS } from '../src/sim/medals'
 import { needle } from '../src/sim/needle'
 import { relay } from '../src/sim/relay'
+import { beacon } from '../src/sim/beacon'
 import { spiral } from '../src/sim/spiral'
 import { works } from '../src/sim/works'
 import { Run } from '../src/sim/run'
@@ -25,7 +26,7 @@ function go(level: () => ReturnType<typeof course>, way: 'route' | 'short', earl
 }
 
 test('every way through every course can be run clean', () => {
-  for (const r of [go(down, 'route'), go(course, 'route'), go(spire, 'route'), go(spire, 'short'), go(works, 'route'), go(works, 'short'), go(stack, 'route'), go(spiral, 'route'), go(spiral, 'short'), go(relay, 'route'), go(relay, 'short'), go(needle, 'route')]) {
+  for (const r of [go(down, 'route'), go(course, 'route'), go(spire, 'route'), go(spire, 'short'), go(works, 'route'), go(works, 'short'), go(stack, 'route'), go(spiral, 'route'), go(spiral, 'short'), go(beacon, 'route'), go(beacon, 'short'), go(relay, 'route'), go(relay, 'short'), go(needle, 'route')]) {
     expect(r.run.done).toBe(true)
     expect(r.bad).toEqual([])
   }

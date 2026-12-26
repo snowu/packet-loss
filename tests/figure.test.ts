@@ -5,10 +5,11 @@ import { spire } from '../src/sim/levels'
 import { needle } from '../src/sim/needle'
 import { record, Rival } from '../src/sim/rival'
 import { Run } from '../src/sim/run'
+import { beacon } from '../src/sim/beacon'
 import { spiral } from '../src/sim/spiral'
 import { Figure } from '../src/view/figure'
 
-for (const [name, make] of [['the towers', spire], ['the needle', needle], ['the spiral', spiral]] as const) test(`the rival on ${name}: no joint ever snaps, and its feet stay out of the roof`, { timeout: 60000 }, () => {
+for (const [name, make] of [['the towers', spire], ['the needle', needle], ['the spiral', spiral], ['the beacon', beacon]] as const) test(`the rival on ${name}: no joint ever snaps, and its feet stay out of the roof`, { timeout: 60000 }, () => {
   const w = make(), r = new Rival(record(w), false, new Run(w, true)), f = new Figure({ jacket: 0, trouser: 0, light: 0 }), F = 2, dt = DT * F
   f.make(); const bones = (f as unknown as { runner: { bones: THREE.Bone[] } }).runner.bones, was = bones.map(() => new THREE.Quaternion()), hips = new THREE.Vector3(), p = new THREE.Vector3()
   let worst = 0, what = '', deep = 0, float = 0, jump = 0, grounded = 0

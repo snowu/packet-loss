@@ -13,6 +13,7 @@ import { course, spire, stack, yard } from './sim/levels'
 import { down } from './sim/down'
 import { needle } from './sim/needle'
 import { relay } from './sim/relay'
+import { beacon } from './sim/beacon'
 import { spiral } from './sim/spiral'
 import { works } from './sim/works'
 import { medal, MEDALS } from './sim/medals'
@@ -48,14 +49,15 @@ interface Best { best: number; splits: number[]; ghost: number[]; /** what you w
 type Chased = 'best' | 'race' | 'show' | 'none'
 interface Save { rival: Chased; records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; flashes: boolean; guide: boolean; sense: Sense; hints: Record<string, number>; found: number[]; far: number; runs: number; heist: number; pay: number; kit: Owned; cleared: number; nights: number[] }
 const COURSES = [ // easiest first
-  { id: 'zero', name: 'The way down', make: down, mood: 'dusk' },
-  { id: 'one', name: 'Rooftops', make: course, mood: 'storm' },
-  { id: 'five', name: 'The works', make: works, mood: 'dark' },
-  { id: 'two', name: 'The towers', make: spire, mood: 'dusk' },
-  { id: 'three', name: 'The stack', make: stack, mood: 'acid' },
-  { id: 'seven', name: 'The spiral', make: spiral, mood: 'dusk' },
-  { id: 'six', name: 'The relay', make: relay, mood: 'storm' },
-  { id: 'four', name: 'The needle', make: needle, mood: 'dark' }, // for experts: quick to throw you off, and quick to put you back
+  { id: 'zero', name: 'The way down', make: down, mood: 'dusk', set: 'Easy' },
+  { id: 'one', name: 'Rooftops', make: course, mood: 'storm', set: 'Easy' },
+  { id: 'five', name: 'The works', make: works, mood: 'dark', set: 'Easy' },
+  { id: 'two', name: 'The towers', make: spire, mood: 'dusk', set: 'Harder' },
+  { id: 'three', name: 'The stack', make: stack, mood: 'acid', set: 'Harder' },
+  { id: 'seven', name: 'The spiral', make: spiral, mood: 'dusk', set: 'Towers' },
+  { id: 'eight', name: 'The beacon', make: beacon, mood: 'dark', set: 'Towers' },
+  { id: 'six', name: 'The relay', make: relay, mood: 'storm', set: 'Hard' },
+  { id: 'four', name: 'The needle', make: needle, mood: 'dark', set: 'Hard' }, // for experts: quick to throw you off, and quick to put you back
 ]
 const save: Save = { rival: 'best', records: {}, sens: 1, fov: 76, motion: 1, volume: 0.8, invert: false, music: true, flashes: !matchMedia('(prefers-reduced-motion: reduce)').matches, guide: matchMedia('(pointer: coarse)').matches, sense: 'stuck', hints: {}, found: [], far: 0, runs: 0, heist: 0, pay: -1, kit: {}, cleared: -1, nights: [] }
 try {
@@ -178,20 +180,38 @@ const entry = (c: { id: string; name: string }) => {
 
 /** The way into the shop, and what there is to spend. */
 const till = () => `<button type="button" data-go="shop">Upgrades <small>${UPGRADES.every((u) => !next(save.kit, u)) ? 'All yours' : `${creds(save.pay)} to spend`}</small></button>`
-const back: string[] = [] // the cards the shop and the list of nights were opened from
+// ---- pages of the menu: each one draws itself, and remembers the one it was opened from ----
+let here = () => show('title')
+const back: (() => void)[] = []
+function open(page: () => void) {
+  const html = card.innerHTML, y = card.firstElementChild?.scrollTop ?? 0, from = here
+  const again = state === 'over' && !back.length ? () => { card.innerHTML = html; const t = card.querySelector('[data-go=shop] small'); if (t) t.textContent = `${creds(save.pay)} to spend` } : from
+  back.push(() => { here = from; again(); if (card.firstElementChild) card.firstElementChild.scrollTop = y })
+  here = page; sound.start(); page()
+}
+const head = (title: string) => `<div class="head"><h2>${title}</h2><button type="button" data-go="back">Back</button></div>`
+/** Every course of ours, by how hard it is. */
+function courses() {
+  card.innerHTML = `<section>${head('Courses')}${against()}${[...new Set(COURSES.map((c) => c.set))].map((t) => `<h3>${t}</h3><div class="go list">${COURSES.filter((c) => c.set === t).map((c) => {
+    const b = save.records[slot(c.id)]?.best ?? 0, m = medal(c.id, b)
+    return `<button type="button" data-go="${c.id}"><span>${c.name}</span><small>${b ? time(b) : c.id === 'zero' ? 'Start here' : 'New'}${m.next || !b ? `<em>${m.next && b ? m.next.name : 'Gold'} ${time(m.next && b ? m.next.time : MEDALS[c.id][0])}</em>` : ''}</small><i class="${m.name.toLowerCase()}" role="img" aria-label="${m.name || 'No medal yet'}"></i></button>` }).join('')}</div>`).join('')}</section>`
+}
+function practice() {
+  card.innerHTML = `<section>${head('Practice')}<div class="go"><button type="button" data-go="yard"><span>Practice yard<small>Every move, and no clock</small></span></button><button type="button" data-go="hunt"><span>Shake the drone<small>One drone, until you lose it</small></span></button></div><h3>Controls</h3>${controls()}</section>`
+}
 let tier = 0 // the night to play
 const openTo = () => Math.min(save.cleared, NIGHTS.length - 1)
 function nights() {
-  card.innerHTML = `<section><h2>Which night?</h2><p>Finish a night to open the next. The harder it is, the better it pays.</p>
+  card.innerHTML = `<section>${head('Heist')}<p>Deliver packages with drones on your tail. Finish a night to open the next. The harder it is, the better it pays.</p>
     <div class="go">${NIGHTS.map((n, i) => { const open = i <= openTo(); return `<button type="button" ${open ? `data-night="${i}"` : 'aria-disabled="true"'}><span>${n.name}<small>${n.length} deliveries, up to ${n.most} drones${n.pay === 2 ? ', pays double' : n.pay > 1 ? `, pays ${Math.round((n.pay - 1) * 100)}% more` : ''}</small></span><small>${open ? save.nights[i] ? `Best ${creds(save.nights[i])}` : 'New' : 'Locked'}</small></button>` }).join('')}
-    ${till()}<button type="button" data-go="back">Back</button></div></section>`
+    ${till()}</div></section>`
 }
 function shop(focus = '') {
-  card.innerHTML = `<section><h2>Upgrades</h2><p>You have <b>${creds(save.pay)}</b>. You wear what you buy on every heist, but not on the timed courses, Endless or Free run.</p>
+  card.innerHTML = `<section>${head('Upgrades')}<p>You have <b>${creds(save.pay)}</b>. You wear what you buy on every heist, but not on the timed courses, Endless or Free run.</p>
     <div class="shop">${UPGRADES.map((u) => {
       const n = has(save.kit, u), l = next(save.kit, u), short = l ? l.price - save.pay : 0
       return `<button type="button" data-buy="${u.id}" ${!l || short > 0 ? 'aria-disabled="true"' : ''}><b>${u.name}${u.levels.length > 1 ? `<i aria-label="level ${n} of ${u.levels.length}">${u.levels.map((_, i) => `<u class="${i < n ? 'on' : ''}"></u>`).join('')}</i>` : ''}</b><span>${l ? creds(l.price) : 'Yours'}</span><small>${(l ?? u.levels[n - 1]).what}</small>${short > 0 ? `<small>${creds(short)} short</small>` : ''}</button>`
-    }).join('')}</div><div class="go"><button type="button" data-go="heist">Start a heist</button><button type="button" data-go="back">Back</button></div></section>`
+    }).join('')}</div></section>`
   if (focus) card.querySelector<HTMLElement>(`[data-buy=${focus}]`)?.focus()
 }
 
@@ -208,9 +228,10 @@ function show(s: State) {
   if (s !== 'play') { sound.noDrone(); $('#where').hidden = true; $('#lit').style.opacity = '0' }
   if (s !== 'play') { input.unlock(); hint.classList.remove('on') }
   if (s === 'play') card.innerHTML = ''
-  if (s === 'title') card.innerHTML = `<section><h1>Packet Loss</h1><p>You carry what the network can’t. Run the roofs, read the city, and don’t slow down.</p>${against()}
-    <div class="go">${COURSES.map(entry).join('')}<button type="button" data-go="heist">Heist <small>${save.heist ? `Best ${creds(save.heist)}` : 'Deliver, with drones on your tail'}</small></button>${till()}<button type="button" data-go="far">Endless <small>${save.far ? `Best ${metres(save.far)}` : 'Outrun the swarm'}</small></button><button type="button" data-go="free">Free run <small>${save.found.length ? `${save.found.length} of ${PACKETS} packets` : 'Packets and drones'}</small></button>
-    <div class="pair"><button type="button" data-go="yard">Practice yard</button><button type="button" data-go="hunt">Shake the drone</button></div>${touch ? '' : `<button type="button" data-go="shelf">Course builder <small>${shelf.plans.length ? `${shelf.plans.length} of your own` : 'Make your own'}</small></button>`}</div>${controls()}${settings()}</section>`
+  if (s === 'title') { const gold = COURSES.filter((c) => medal(c.id, save.records[slot(c.id)]?.best ?? 0).name === 'Gold').length
+    card.innerHTML = `<section><h1>Packet Loss</h1><p>You carry what the network can’t. Run the roofs, read the city, and don’t slow down.</p>
+    <div class="go"><button type="button" data-go="courses">Courses <small>${gold ? `${gold} of ${COURSES.length} gold` : `${COURSES.length}, against the clock`}</small></button><button type="button" data-go="far">Endless <small>${save.far ? `Best ${metres(save.far)}` : 'Outrun the swarm'}</small></button><button type="button" data-go="heist">Heist <small>${save.heist ? `Best ${creds(save.heist)}` : 'Deliver, and don’t get caught'}</small></button><button type="button" data-go="free">Free run <small>${save.found.length ? `${save.found.length} of ${PACKETS} packets` : 'Go anywhere'}</small></button>
+    <div class="pair"><button type="button" data-go="practice">Practice</button>${touch ? '' : '<button type="button" data-go="shelf">Course builder</button>'}</div></div>${settings()}</section>` }
   if (s === 'pause') card.innerHTML = `<section><h2>Paused</h2>${COURSES.some((c) => c.id === place) ? against() : ''}<div class="go"><button type="button" data-go="on">Carry on</button>${place === 'mine' ? '<button type="button" data-go="edit">Back to the builder</button>' : ''}${run.timed && run.gate ? '<button type="button" data-go="gate">Last checkpoint</button>' : ''}<button type="button" data-go="again">Restart</button><button type="button" data-go="title">Menu</button></div>${controls()}${settings()}</section>`
 }
 
@@ -220,6 +241,7 @@ card.addEventListener('click', (e) => {
     const b = buy(save.pay, save.kit, item)
     if (!b) return
     const y = card.firstElementChild!.scrollTop
+    here = shop
     save.pay = b.money; save.kit = b.owned; keep(); sound.start(); sound.paid(); shop(item)
     card.firstElementChild!.scrollTop = y; return
   }
@@ -228,11 +250,13 @@ card.addEventListener('click', (e) => {
   const go = pick ? 'heist' : (e.target as HTMLElement).closest<HTMLElement>('[data-go]')?.dataset.go
   if (!go) return
   sound.start()
-  if (go === 'shop') { back.push(card.innerHTML); shop(); return }
-  if (go === 'heist' && !pick && openTo() > 0) { back.push(card.innerHTML); nights(); return }
+  if (go === 'shop') { open(shop); return }
+  if (go === 'courses') { open(courses); return }
+  if (go === 'practice') { open(practice); return }
+  if (go === 'heist' && !pick) { open(nights); return }
   tier = pick ? +pick : go === 'heist' ? 0 : tier
-  if (go === 'back') { card.innerHTML = back.pop() ?? ''; const s = card.querySelector('[data-go=shop] small'); if (s) s.textContent = `${creds(save.pay)} to spend`; if (!card.innerHTML) show('title'); return }
-  if (go === 'title') { trying = false; if (!COURSES.some((c) => c.id === place)) place = 'one'; begin(true); return }
+  if (go === 'back') { (back.pop() ?? (() => show('title')))(); return }
+  if (go === 'title') { const list = COURSES.some((c) => c.id === place) && state !== 'title'; trying = false; if (!COURSES.some((c) => c.id === place)) place = 'one'; begin(true); if (list) open(courses); return }
   if (go === 'yard' || go === 'hunt' || go === 'free' || go === 'far' || go === 'heist' || COURSES.some((c) => c.id === go)) {
     if (go === 'free' && save.found.length >= PACKETS) { save.found = []; keep(); if (built === 'free') built = '' } // all home: hide them again
     trying = false; place = go; begin(false)
@@ -252,7 +276,7 @@ card.addEventListener('input', (e) => {
 
 let was = place
 function begin(demo: boolean) {
-  back.length = 0
+  back.length = 0; here = () => show('title')
   const c = COURSES.find((o) => o.id === place)
   if (place === 'far') { // never the same twice, and a different night each time
     run = new Chase((Math.random() * 0x7fffffff) | 0); build(['storm', 'dusk', 'dark', 'acid'][save.runs++ % 4]); built = place; said.clear(); beaten = false; keep()
@@ -266,6 +290,14 @@ function begin(demo: boolean) {
   run.player.pitch = -0.04
   input.release(); input.dx = input.dy = 0
   show(demo ? 'title' : 'play')
+}
+/** The run behind the menu starts over, and whatever page someone is reading stays as it is. */
+function encore() {
+  const page = [...card.childNodes], y = card.firstElementChild?.scrollTop ?? 0, on = document.activeElement as HTMLElement | null, was = here, trail = [...back]
+  begin(true)
+  card.replaceChildren(...page); here = was; back.push(...trail)
+  if (card.firstElementChild) card.firstElementChild.scrollTop = y
+  if (on && card.contains(on)) on.focus({ preventScroll: true })
 }
 input.onPause = () => { if (state === 'play') show('pause') }
 input.onRestart = () => { if (place === 'mine') own(dropped); else begin(false) }
@@ -299,23 +331,22 @@ function edit(id: string, at = false) {
   mine = id; place = 'mine'; bot = rival = null; racer.group.visible = false
   if (built !== 'mine') { run = new Run(compile(p).world, true); build('void'); built = 'mine' }
   body.arms.visible = body.legs.visible = ghost.visible = false
-  editor.trail = path; back.length = 0; card.innerHTML = ''
+  editor.trail = path; back.length = 0; here = () => show('title'); card.innerHTML = ''
   show('edit'); editor.on(at ? spot : undefined)
 }
 editor.onTest = (from) => own(from)
 editor.onSave = (p, moved) => { if (moved && save.records[`mine-${p.id}`]) { delete save.records[`mine-${p.id}`]; keep() } shelf.put(p); if (!shelf.kept) editor.say('This browser would not save that. Copy the course as text to keep it') }
-editor.onQuit = () => { editor.off(); body.arms.visible = body.legs.visible = true; keep(); place = 'one'; begin(true); back.push(card.innerHTML); shelfCard() }
+editor.onQuit = () => { editor.off(); body.arms.visible = body.legs.visible = true; keep(); place = 'one'; begin(true); open(shelfCard) }
 addEventListener('keydown', (e) => { if (e.code === 'KeyT' && !e.repeat && place === 'mine' && (state === 'play' || state === 'pause' || state === 'over')) { e.stopImmediatePropagation(); edit(mine, true) } }, true)
-function shelfCard(note = '') {
-  card.innerHTML = `<section><h2>Course builder</h2><p>${note || 'Plain shapes in a void. Put them down, press T to drop in and try them. Everything is kept in this browser.'}</p>
+function shelfCard(note: unknown = '') {
+  card.innerHTML = `<section>${head('Course builder')}<p>${note || 'Plain shapes in a void. Put them down, press T to drop in and try them. Everything is kept in this browser.'}</p>
     <div class="go"><button type="button" data-own="new">New course</button>${shelf.plans.map((p) => { const b = save.records[`mine-${p.id}`]?.best; return `<div class="own"><button type="button" data-own="edit" data-id="${p.id}">${p.name} <small>${b ? time(b) : `${p.pieces.length} pieces`}</small></button><button type="button" data-own="run" data-id="${p.id}">Run</button><button type="button" data-own="drop" data-id="${p.id}" aria-label="Delete ${p.name}">Delete</button></div>` }).join('')}</div>
     <details><summary>Start from one of ours</summary><div class="go">${COURSES.map((c) => `<button type="button" data-own="copy" data-id="${c.id}">${c.name}</button>`).join('')}</div></details>
-    <details><summary>Open one from text</summary><div><textarea id="paste" rows="4" aria-label="A course as text" placeholder="Paste a course here"></textarea><div class="go"><button type="button" data-own="paste">Open it</button></div></div></details>
-    <div class="go"><button type="button" data-go="back">Back</button></div></section>`
+    <details><summary>Open one from text</summary><div><textarea id="paste" rows="4" aria-label="A course as text" placeholder="Paste a course here"></textarea><div class="go"><button type="button" data-own="paste">Open it</button></div></div></details></section>`
 }
 /** Clicks on the list of your own courses. True if it was one. */
 function mineClick(t: HTMLElement) {
-  if (t.closest('[data-go=shelf]')) { sound.start(); back.push(card.innerHTML); shelfCard(); return true }
+  if (t.closest('[data-go=shelf]')) { open(shelfCard); return true }
   if (t.closest('[data-go=edit]')) { edit(mine, true); return true }
   const b = t.closest<HTMLElement>('[data-own]'); if (!b) return false
   const id = b.dataset.id ?? '', does = b.dataset.own
@@ -500,7 +531,7 @@ function frame(now: number) {
       if (falling <= 0 && run instanceof Chase) { falling = 0; short = run.dist < 150 ? short + 1 : 0; ended(run) }
       else if (falling <= 0) { falling = 0; const fell = !run.caught; run.respawn(); if (fell) tripped(); if (run instanceof Heist && run.over) robbed(run); left = 0; fade = 1; bot?.resume(p.pos.x, p.pos.z, p.pos.y) }
     } else fade = Math.max(0, fade - dt * (place === 'four' ? 5 : 3.2))
-    if (bot && run.done && run.player.speed < 0.5) begin(true)
+    if (bot && run.done && run.player.speed < 0.5) encore()
   }
   if (run instanceof Chase && live) { if (run.tend()) guide.more(); stage.follow(run.dist); stage.build(touch ? 2 : 1.5) }
   draw(state === 'pause' || state === 'over' ? 0 : dt)
