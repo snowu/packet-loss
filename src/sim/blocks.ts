@@ -62,21 +62,21 @@ export class Plan {
     for (const k of [-1, 1]) this.box(k > 0 ? r + half : r - half - 1.4, k > 0 ? r + half + 1.4 : r - half, f, f + 1.5, y, y + 2.6)
   }
 
-  /** The way over the alley between two roofs that face each other, both ways. `at`: how far along the edge. */
-  join(an: string, bn: string, at: number) {
+  /** The way over the alley between two roofs that face each other, both ways. `at`: how far along the edge; `most`: how much room there is on the second. */
+  join(an: string, bn: string, at: number, most = 14, turned = false) {
     const a = this.roofs.get(an)!, b = this.roofs.get(bn)!
-    if (a.y > b.y) { this.join(bn, an, at); return } // a is the lower
+    if (a.y > b.y) { this.join(bn, an, at, most, true); return } // a is the lower
     const side = b.r0 >= a.r1 || b.r1 <= a.r0, dir = side ? (b.r0 >= a.r1 ? 1 : -1) : b.f0 >= a.f1 ? 1 : -1
     const edge = side ? (dir > 0 ? a.r1 : a.r0) : dir > 0 ? a.f1 : a.f0, far = side ? (dir > 0 ? b.r0 : b.r1) : dir > 0 ? b.f0 : b.f1
     const g = Math.abs(far - edge), up = b.y - a.y, deep = side ? [a.r1 - a.r0, b.r1 - b.r0] : [a.f1 - a.f0, b.f1 - b.f0]
     const deg = side ? (dir > 0 ? -90 : 90) : dir > 0 ? 0 : 180
     const o = side ? this.from(edge, at, deg, a.y) : this.from(at, edge, deg, a.y), back = side ? this.from(far, at, deg + 180, b.y) : this.from(at, far, deg + 180, b.y)
-    const run = (n: number) => -Math.min(14, deep[n] - 2)
+    const tight = turned ? 0 : 1, run = (n: number) => -Math.min(n === tight ? most : 14, deep[n] - 2), on = Math.min(6, turned ? 6 : most - 1.6), home = turned ? Math.min(6, most - 1.6) : 6
     if (up > 6) throw new Error(`${an} ${bn}: ${up} is too high for a leap or a pad`)
     if (up > 1.5) o.box(-1.6, 1.6, g - 0.06, g + 0.1, up - 3, up - 0.1, 'red')
-    if (up > 2.7) { o.pad(0, -2.6, 0); o.way(an, bn, [0, run(0)], [0, -3.2, 0, 'jump'], [0, g + 2.5, up], [0, g + 6, up]) }
-    else o.way(an, bn, [0, run(0)], [0, -0.7, 0, 'jump'], [0, g + 2.5, up], [0, g + 6, up])
-    back.way(bn, an, [0, run(1)], [0, -0.7, 0, 'jump'], [0, g + (up > 3.2 ? 4 : 2.5), -up, up > 3.2 ? 'roll' : 'run'], [0, g + Math.min(-run(0), up > 3.2 ? 9 : 6), -up])
+    if (up > 2.7) { o.pad(0, -2.6, 0); o.way(an, bn, [0, run(0)], [0, -3.2, 0, 'jump'], [0, g + 2.5, up], [0, g + on, up]) }
+    else o.way(an, bn, [0, run(0)], [0, -0.7, 0, 'jump'], [0, g + 2.5, up], [0, g + on, up])
+    back.way(bn, an, [0, run(1)], [0, -0.7, 0, 'jump'], [0, g + (up > 3.2 ? 4 : 2.5), -up, up > 3.2 ? 'roll' : 'run'], [0, g + Math.min(-run(0), up > 3.2 ? 9 : home), -up])
   }
 
   /** Up between two faces, kicking from one to the other: 10.6 to the top. From the foot of the building ahead. */
@@ -94,9 +94,38 @@ export class Plan {
   dive(a: string, b: string, g: number, down: number) {
     this.box(-3, 3, 0.02, 0.2, -2.5, -0.1, 'red'); this.way(a, b, [0, -12], [0, -0.7, 0, 'jump'], [0, 13, -down, 'roll'], [0, Math.max(g + 8, 16), -down])
   }
-  cable(a: string, b: string, l: number, y0: number, y1: number, down: number) {
+  cable(a: string, b: string, l: number, y0: number, y1: number, down: number, run = 13) {
     this.zip(0, -6, y0, 0, l, y1); this.post(0, -6.2, 0, y0 + 0.3); this.post(0, l + 0.3, down, y1 + 0.3)
-    this.way(a, b, [0, -13], [0, -2.4, 0, 'jump'], [0, l - 1, down], [0, l + 4, down])
+    this.way(a, b, [0, -run], [0, -2.4, 0, 'jump'], [0, l - 1, down], [0, l + 4, down])
+  }
+  /** Up on to the next storey, where one building stands against another: 2 to 3.6. And back down. */
+  storey(a: string, b: string, up: number, run = 6, on = 4) {
+    this.box(-1.5, 1.5, -0.06, 0.1, Math.max(0, up - 3), up - 0.1, 'red')
+    this.way(a, b, [0, -run], [0, -1.2, 0, 'jump'], [0, 1.6, up], [0, on, up]); this.way(b, a, [0, on, up], [0, 0.6, up], [0, -2.6, 0], [0, -run, 0])
+  }
+  /** A wall too high for that, with a ramp at its foot: 4.4 to 6. */
+  scale(a: string, b: string, up: number, run = 10) {
+    this.box(-2.4, 2.4, -5, 0, -0.5, 0.7, 'slope', 1.4); this.box(-1.4, 1.4, -0.06, 0.1, 1.4, up - 0.1, 'red')
+    this.way(a, b, [0, -run], [0, -1.4, 1, 'jump'], [0, 3, up], [0, 6, up])
+  }
+  /** Off an edge and down, rolling out of it. */
+  plunge(a: string, b: string, down: number, run = 8, at = 9, on = 14) { this.way(a, b, [0, -run], [0, -0.7, 0, 'jump'], [0, at, -down, 'roll'], [0, on, -down]) }
+  /** A pitched roof of tiles, its ridge running across: up one side, and it slides you down the other. */
+  tiled(name: string, r0: number, r1: number, f0: number, f1: number, eave: number, ridge: number) {
+    const mid = (f0 + f1) / 2, rise = ridge - eave
+    this.roofs.set(name, { r0, r1, f0, f1, y: eave }); this.box(r0, r1, f0, f1, -60 - this.y, eave - 0.01, 'tower')
+    this.box(r0 - 0.3, r1 + 0.3, f0, mid, eave - 0.2, eave + rise / 2, 'tiles', rise); this.box(r0 - 0.3, r1 + 0.3, mid, f1, eave - 0.2, eave + rise / 2, 'tiles', -rise)
+  }
+  /** A round tank, near enough: eight sides, `a` from the middle to each. */
+  tank(name: string, r: number, f: number, a: number, y: number) {
+    for (let k = 0; k < 4; k++) { const o = this.from(r, f, k * 45); o.box(-a * 0.4142, a * 0.4142, -a, a, -60 - this.y, y - k * 0.004, 'wall') }
+    this.roofs.set(name, { r0: r - a, r1: r + a, f0: f - a, f1: f + a, y })
+  }
+  /** A water butt up on legs, as old roofs have. */
+  butt(r: number, f: number, y: number) {
+    for (const a of [-1, 1]) for (const b of [-1, 1]) this.box(r + a * 0.95 - 0.1, r + a * 0.95 + 0.1, f + b * 0.95 - 0.1, f + b * 0.95 + 0.1, y, y + 2.4, 'duct')
+    for (let k = 0; k < 4; k++) { const o = this.from(r, f, k * 45, y); o.box(-0.62, 0.62, -1.5, 1.5, 2.4, 5 - k * 0.004, 'prop') }
+    for (let k = 0; k < 4; k++) { const o = this.from(r, f, k * 45, y); o.box(-0.42, 0.42, -1, 1, 5, 5.5 - k * 0.004, 'duct') }
   }
 }
 
@@ -231,6 +260,165 @@ export const BLOCKS: Block[] = [
     p.box(-9.6, -7, -3, -0.4, 0, 2.4); p.box(-36, -33, -36, -32, 1.2, 3.6)
     p.packet(8, -2, 0); p.packet(-20, 20, -2); p.packet(34, 34, -1); p.packet(20, -33, 1.6); p.ring(-20, -33, 1.2, 0)
   } },
+  { name: 'The spire', at: 'core', make(p) { // the tallest there is: two chimneys up, and one very long way down
+    ports(p, 16, 19, 16, 22); corners(p, 2, 1, -2, 1.4)
+    p.roof('d', -19, -4, -9, 9, 10.6); p.roof('t', -4, 10, -9, 9, 21.2)
+    p.from(-19, 0, -90).chimney('w', 'd'); p.from(-4, 0, -90, 10.6).chimney('d', 't')
+    p.from(10, 0, -90, 21.2).dive('t', 'e', 12, 21.2); p.from(-4, -5.4, 90, 21.2).plunge('t', 'd', 10.6, 12, 11, 13)
+    p.from(-7.3, 9, 0, 10.6).dive('d', 'n', 7, 10.6); p.from(-7.3, -9, 180, 10.6).dive('d', 's', 7, 10.6)
+    p.box(6, 9, 5, 8.4, 21.2, 23.8); p.box(-16, -13, 5.6, 8.4, 10.6, 13)
+    p.packet(5.6, -6.6, 21.2); p.packet(-16, -6.6, 10.6); p.packet(34, 34, 1.4); p.packet(-34, -34, 1); p.ring(-33, 33, 2, 180)
+  } },
+  { name: 'The pit', at: 'works', make(p) { // dug out for something that was never built: glass down one side, and a chimney up the other
+    ports(p, 22, 22, 15, 22); corners(p, 1.4, -1.8, 1, -1)
+    p.roof('g', -12, 12, 2, 22, -10.6); p.roof('a', 12, 22, -2, 15, -5.3); p.roof('b', -22, -12, -2, 15, -5.3)
+    const o = p.from(0, -15, 0); o.box(-4, 4, 0, 17, -46, -4, 'slope', -8)
+    o.way('s', 'g', [0, -12], [0, -1, 0, 'slide'], [0, 15.6, -7.4], [0, 23, -10.6], [0, 28, -10.6])
+    p.from(-3, 22, 0, -10.6).chimney('g', 'n')
+    p.from(12, 10, -90, -10.6).scale('g', 'a', 5.3); p.from(-12, 10, 90, -10.6).scale('g', 'b', 5.3)
+    p.from(22, 4, -90, -5.3).scale('a', 'e', 5.3, 8); p.from(-22, 4, 90, -5.3).scale('b', 'w', 5.3, 8)
+    p.from(22, 9, 90).plunge('e', 'a', 5.3, 9, 7, 9); p.from(-22, 9, -90).plunge('w', 'b', 5.3, 9, 7, 9)
+    p.box(4.6, 7, 17.6, 20.6, -10.6, -8.2); p.box(17, 20, 11.6, 14, -5.3, -2.7)
+    p.packet(8.6, 6, -10.6); p.packet(13.6, 0, -5.3); p.packet(-17, 13, -5.3); p.packet(34, -34, 1); p.ring(-33, 33, 1.4, 180)
+  } },
+  { name: 'The sawtooth', at: 'works', make(p) { // a factory lit from the north: up each tooth and off it, or over them one by one the other way
+    ports(p); corners(p, -1.4, 1, 1.4, -2)
+    p.roof('c', -17, 17, -17, 17, -0.4)
+    for (let k = 0; k < 4; k++) p.box(-7.4, 7.4, -12 + k * 6.6, -5.4 + k * 6.6, -0.5, 0.23, 'slope', 1.22)
+    p.way('s', 'n', [0, -34], [0, -22.7, 0, 'jump'], [0, -10], [0, 0], [0, 9], [0, 13.8, 0.7, 'jump'], [0, 25], [0, 29])
+    p.way('n', 's', [0, 34], [0, 22.7, 0, 'jump'], [0, 16.2, -0.4], [0, 16, -0.4, 'hop'], [0, 9.4, -0.4, 'hop'], [0, 2.8, -0.4, 'hop'], [0, -3.8, -0.4, 'hop'], [0, -11], [0, -16.3, -0.4, 'jump'], [0, -25], [0, -29])
+    p.join('w', 'c', 0, 7); p.join('e', 'c', 0, 7)
+    p.join('n', 'c', -8.9); p.join('s', 'c', 8.9)
+    p.box(-16.4, -13.6, 12, 16.4, -0.4, 2.2)
+    p.packet(-13, -14, -0.4); p.packet(13, -14.6, -0.4); p.packet(34, 34, -2); p.packet(-34, -34, 1); p.ring(33, -33, 1.4, 0)
+  } },
+  { name: 'The ziggurat', at: 'core', make(p) { // up it from any side, storey by storey, and a cable off the top
+    ports(p); corners(p, -2, 2.4, -1, 3)
+    p.roof('1', -17, 17, -17, 17, 2.4); p.roof('2', -11, 11, -11, 11, 4.9); p.roof('3', -5, 5, -5, 5, 7.4)
+    SIDES.forEach((a, k) => { p.join(a, '1', k % 2 ? 5 : -5, 5.4); p.from(0, 0, k * 90 + 180).from(0, -17, 0, 2.4).from(0, 6, 0).storey('1', '2', 2.5, 5.4, 4.6); p.from(0, 0, k * 90).from(3, -11, 0, 4.9).from(0, 6, 0).storey('2', '3', 2.5, 5.4, 4) })
+    p.from(0, 0, 45, 7.4).from(0, 5, 0).cable('3', 'nw', 31, 3.3, -6.1, -9.4, 9.6)
+    p.packet(-3.4, -3.4, 7.4); p.packet(8, 8, 4.9); p.packet(-14.4, 14.4, 2.4); p.packet(34, -34, -1); p.ring(33, 33, 3, 180)
+  } },
+  { name: 'The skyway', at: 'core', make(p) { // two slabs and a bridge between them, over a street with roofs of its own
+    ports(p); corners(p, 2, -1, 1, -2)
+    p.roof('a', -17, -4, -17, 17, 4.9); p.roof('b', 4, 17, -17, 17, 4.9); p.roof('u', -4, 4, -17, 17, -4.8)
+    p.box(-4.6, 4.6, -1.3, 1.3, 4.55, 4.9, 'roof'); p.walk('a', 'b', [-11, 0, 4.9], [-5, 0, 4.9], [5, 0, 4.9], [11, 0, 4.9])
+    p.join('a', 'b', 12)
+    p.join('n', 'a', -8); p.join('s', 'a', -8); p.join('n', 'b', 8); p.join('s', 'b', 8); p.join('n', 'u', 0); p.join('s', 'u', 0)
+    p.join('w', 'a', -6); p.join('e', 'b', 6)
+    p.box(-16.4, -13.6, 8, 11, 4.9, 7.5); p.box(13.6, 16.4, -11, -8, 4.9, 7.5); p.butt(-14.6, -14.6, 4.9)
+    p.packet(14.4, 14.4, 4.9); p.packet(3.4, 0, -4.8); p.packet(-34, 34, 2); p.packet(34, 34, -2); p.ring(-33, -33, -1, 0)
+  } },
+  { name: 'The car park', at: 'works', make(p) { // round and up by the ramps, or straight up the inside of them
+    ports(p); corners(p, 1, -1.4, 2, -1)
+    const q = [['1', -17, 0, -17, 0], ['2', 0, 17, -17, 0], ['3', 0, 17, 0, 17], ['4', -17, 0, 0, 17]] as const
+    q.forEach(([n, r0, r1, f0, f1], k) => p.roof(n, r0, r1, f0, f1, k * 2.6))
+    for (let k = 0; k < 3; k++) {
+      const o = p.from(0, 0, -90 + 90 * k, k * 2.6), a = `${k + 1}`, b = `${k + 2}`
+      o.box(5, 9, -11, 0, -0.1, 1.3, 'slope', 2.6); o.walk(a, b, [7, -13], [7, -10.8], [7, 0.4, 2.6], [7, 3.6, 2.6])
+      o.from(13, 0, 0).storey(a, b, 2.6, 8, 5)
+      o.box(1, 4.6, -16.4, -14.6, 0, 1.3); o.box(9.8, 13.2, -16.4, -14.6, 0, 1.3) // parked
+    }
+    p.join('w', '1', -8.5, 7); p.join('s', '1', -5, 7); p.join('s', '2', 8.5, 7); p.join('e', '2', -5, 7); p.join('n', '3', 5, 7); p.join('e', '3', 8.5, 7)
+    p.from(-7, 17, 0, 7.8).plunge('4', 'n', 7.8, 12, 11, 16); p.from(-17, 6, 90, 7.8).plunge('4', 'w', 7.8, 12, 11, 16)
+    p.box(-16.4, -13.6, 0.6, 3.6, 7.8, 10.4)
+    p.packet(-14, 14.4, 7.8); p.packet(11, 14.4, 5.2); p.packet(34, 34, -1); p.packet(-34, -34, -1.4); p.ring(33, -33, 2, 0)
+  } },
+  { name: 'The viaduct', at: 'works', make(p) { // a train that will not be leaving, over low roofs
+    ports(p); corners(p, -1, 1.4, -2, 1)
+    p.roof('u', -17, 17, -17, 17, -4.6)
+    p.box(-19, 19, -2.6, 2.6, 3.8, 4.6, 'roof'); p.roofs.set('v', { r0: -19, r1: 19, f0: -2.6, f1: 2.6, y: 4.6 })
+    for (const r of [-14, 0, 14]) { p.box(r - 0.8, r + 0.8, -1.6, 1.6, -4.6, 3.8, 'duct') }
+    for (const r of [-12.4, -3.9, 4.6]) p.box(r, r + 7.8, -1.5, 1.5, 4.6, 7.2, 'wall')
+    p.roofs.set('z', { r0: -12.4, r1: 12.4, f0: -1.5, f1: 1.5, y: 7.2 })
+    p.join('n', 'u', -8.5); p.join('s', 'u', 8.5); p.join('w', 'u', 8); p.join('e', 'u', -8)
+    p.join('w', 'v', 0, 6); p.join('e', 'v', 0, 6)
+    for (const [d, a] of [[-90, 'e'], [90, 'w']] as const) {
+      const o = p.from(0, 0, d, 4.6)
+      o.box(-1.4, 1.4, -12.46, -12.3, 0, 2.5, 'red')
+      o.way('v', 'z', [0, -18.4], [0, -13.7, 0, 'jump'], [0, -10.5, 2.6], [0, -8, 2.6]); o.way('z', a, [0, -11, 2.6], [0, -4.4, 2.6, 'jump'], [0, 0, 2.6], [0, 4, 2.6, 'jump'], [0, 8, 2.6], [0, 12, 2.6, 'jump'], [0, 24, -4.6, 'roll'], [0, 29, -4.6])
+    }
+    p.walk('v', 'v', [-18, 2.1, 4.6], [18, 2.1, 4.6])
+    p.box(6, 10, 9, 13, -4.6, -3.4); p.box(-12, -8, -14, -10, -4.6, -2)
+    p.packet(0, 0, 7.2); p.packet(-8, 8, -4.6); p.packet(8, -8, -4.6); p.packet(34, 34, 1); p.ring(-33, -33, 1.4, 0)
+  } },
+  { name: 'Tile row', at: 'old', make(p) { // over the old houses: up one side, down the other, and off the eaves
+    ports(p); corners(p, 1.4, -1, 2, -1.6)
+    for (const [r, n] of [[-9.5, 'a'], [9.5, 'c']] as const) {
+      p.tiled(n, r - 7, r + 7, -17.4, -2.4, -0.6, 1.9); p.tiled(n + '2', r - 7, r + 7, 2.4, 17.4, -0.6, 1.9)
+      p.box(r + (r > 0 ? 3.6 : -5), r + (r > 0 ? 5 : -3.6), -10.8, -9, 0, 3.8); p.box(r + (r > 0 ? 3.6 : -5), r + (r > 0 ? 5 : -3.6), 9, 10.8, 0, 3.8) // chimneys
+    }
+    const lane = 5.6
+    for (const [d, k] of [[0, 1], [0, -1], [180, 1], [180, -1]] as const) {
+      const o = p.from(0, 0, d), row = (k > 0) === (d === 0) ? 'c' : 'a', first = row + (d ? '2' : ''), second = row + (d ? '' : '2')
+      o.way(d ? 'n' : 's', first, [lane * k, -34], [lane * k, -22.7, 0, 'jump'], [lane * k, -13.6, 0.7], [lane * k, -9.9, 1.9])
+      o.way(first, second, [lane * k, -16.6, -0.4], [lane * k, -9.9, 1.9], [lane * k, -3, -0.5, 'jump'], [lane * k, 6.6, 0.8], [lane * k, 9.9, 1.9])
+      o.way(second, d ? 's' : 'n', [lane * k, 3.4, -0.4], [lane * k, 9.9, 1.9], [lane * k, 16.8, -0.5, 'jump'], [lane * k, 26, 0], [lane * k, 30, 0])
+    }
+    p.box(-2, 2, -17, -4, -60 - p.y, -4, 'tower'); p.box(-2, 2, 4, 17, -60 - p.y, -4, 'tower')
+    p.butt(34, 34, -1.6); p.butt(-34, 34, 1.4)
+    p.packet(-34, -34, -1); p.packet(19, 34, -1.6); p.packet(34, -34, 2); p.packet(-20, 34, 1.4); p.ring(-20, -33, -1, 0)
+  } },
+  { name: 'The church', at: 'old', make(p) { // over the nave from side to side, or along the ridge and up the bell tower
+    ports(p, 20, 16, 20, 16); corners(p, -1.4, 1, -1, 2)
+    const o = p.from(0, 0, -90) // across it
+    p.box(-10, 10, -16.4, 16, -60 - p.y, 0.39, 'tower')
+    o.box(-16, 16.4, -10.3, -1, 0.2, 2.7, 'tiles', 4.6); o.box(-16, 16.4, 1, 10.3, 0.2, 2.7, 'tiles', -4.6)
+    p.box(-1, 1, -16.4, 16, 0.4, 5, 'wall'); p.roofs.set('r', { r0: -1, r1: 1, f0: -16.4, f1: 8, y: 5 })
+    for (const [d, a, b] of [[-90, 'w', 'e'], [90, 'e', 'w']] as const) p.from(0, 0, d).way(a, b, [-6, -30], [-6, -16.7, 0, 'jump'], [-6, -6, 2.5], [-6, 0, 5], [-6, 9.8, 0.7, 'jump'], [-6, 21, 0], [-6, 26, 0])
+    p.join('s', 'r', 0); p.roof('t', -3.6, 3.6, 8, 16, 9.6)
+    p.from(0, 8, 0, 5).climb('r', 't', 4.6); p.from(0, 16, 0, 9.6).plunge('t', 'n', 9.6, 6, 10, 16); p.from(0, 8, 180, 9.6).plunge('t', 'r', 4.6, 5, 6, 12)
+    p.box(-2.8, -1.8, 9, 10, 9.6, 12.6, 'duct'); p.box(1.8, 2.8, 9, 10, 9.6, 12.6, 'duct'); p.box(-2.8, -1.8, 14, 15, 9.6, 12.6, 'duct'); p.box(1.8, 2.8, 14, 15, 9.6, 12.6, 'duct'); p.box(-3.1, 3.1, 8.7, 15.3, 12.6, 13, 'duct')
+    p.packet(0, 12, 9.6); p.packet(0, -8, 5); p.packet(34, 34, 2); p.packet(-34, 34, -1.4); p.ring(33, -33, -1, 0)
+  } },
+  { name: 'The arena', at: 'old', make(p) { // down the steps of the stands, over the floor, and up the other side
+    ports(p); corners(p, 2, -1.4, 1, -1)
+    const tier = (n: string, a: number, b: number, y: number) => { p.box(-a, a, b, a, -60 - p.y, y, 'tower'); p.box(-a, a, -a, -b, -60 - p.y, y, 'tower'); p.box(-a, -b, -b, b, -60 - p.y, y, 'tower'); p.box(b, a, -b, b, -60 - p.y, y, 'tower'); p.roofs.set(n, { r0: -a, r1: a, f0: -a, f1: a, y }) }
+    tier('1', 18, 13, -1); tier('2', 13, 8, -2.2); p.roof('0', -8, 8, -8, 8, -3.4)
+    SIDES.forEach((a, k) => {
+      const o = p.from(0, 0, k * 90 + 180), out = SIDES[(k + 2) % 4]
+      o.way(a, '0', [0, -34], [0, -22.7, 0, 'jump'], [0, -11, -2.2], [0, -5, -3.4], [0, 0, -3.4])
+      o.way('0', out, [0, -7, -3.4], [0, 6.6, -3.4, 'hop'], [0, 11.7, -2.2, 'hop'], [0, 17.3, -1, 'jump'], [0, 25, 0], [0, 29, 0])
+    })
+    p.box(-2.6, 2.6, 3, 6, -3.4, -2.2); for (const r of [-3.4, 3]) p.box(r, r + 0.4, 5.4, 5.8, -3.4, 2.6, 'duct'); p.box(-3.4, 3.4, 5.4, 5.8, 2.6, 3, 'duct') // the stage
+    p.packet(0, 4.4, -2.2); p.packet(-5, -5, -3.4); p.packet(34, -34, 1); p.packet(-34, 34, 2); p.ring(33, 33, -1, 180)
+  } },
+  { name: 'The diagonal', at: 'core', make(p) { // one slab laid askew, from corner to corner
+    ports(p); corners(p, -1, 0.6, 1.4, 1)
+    const o = p.from(0, 0, -45); o.box(-4.4, 4.4, -17, 17, -60 - p.y, 0.8, 'tower'); p.roofs.set('d', { r0: -4, r1: 4, f0: -4, f1: 4, y: 0.8 })
+    for (const [d, a, b, ya, yb] of [[-45, 'sw', 'ne', 0.6, 1], [135, 'ne', 'sw', 1, 0.6]] as const) { const k = p.from(0, 0, d); k.way(a, 'd', [0, -36, ya], [0, -22, ya, 'jump'], [0, -12, 0.8], [0, -6, 0.8]); k.way('d', b, [0, -8, 0.8], [0, 16.2, 0.8, 'jump'], [0, 26, yb], [0, 31, yb]) }
+    p.roof('a', -17, -5.4, 5.4, 17, 4.8); p.roof('b', 5.4, 17, -17, -5.4, -4)
+    p.join('n', 'a', -8.5, 10); p.join('w', 'a', 8.5, 10); p.join('s', 'b', 8.5, 9); p.join('e', 'b', -8.5, 9)
+    p.box(-16.4, -13.8, 13.8, 16.4, 4.8, 7.4); p.butt(14.6, -14.6, -4)
+    p.packet(-7.4, 14.4, 4.8); p.packet(8, -14, -4); p.packet(34, -34, 1.4); p.packet(-34, 34, -1); p.ring(-33, -33, 0.6, 0)
+  } },
+  { name: 'The tanks', at: 'works', make(p) { // round ones, of all heights, from one to the next
+    ports(p); corners(p, 1, -2, 1.4, -1)
+    p.tank('a', -9, -9.6, 7, 1.2); p.tank('b', 9.4, -9, 6.6, 3); p.tank('c', 9, 9.4, 7, 4.2); p.tank('d', -9, 9, 6.6, -0.6)
+    p.join('a', 'b', -9.3); p.join('b', 'c', 9.2); p.join('c', 'd', 9.2, 9) ; p.join('a', 'd', -9)
+    p.join('s', 'a', -8.6); p.join('w', 'a', -8.6); p.join('s', 'b', 9); p.join('e', 'c', 9); p.join('n', 'd', -8.6); p.join('w', 'd', 8.6)
+    p.box(-1.4, 1.4, -1.4, 1.4, -60 - p.y, 12, 'duct'); p.box(-1.9, 1.9, -1.9, 1.9, 11, 12.4, 'prop') // a flue
+    p.packet(9, 13, 4.2); p.packet(12, -12, 3); p.packet(-12, 12, -0.6); p.packet(-34, -34, -2); p.ring(33, 33, -1, 180)
+  } },
+  { name: 'The glasshouse', at: 'core', make(p) { // up the back of it, and one long slide down the front
+    ports(p, 22, 22, 25, 22); corners(p, -1.4, 2, 1, 1.4)
+    p.roof('m', -15, 15, 11, 18, 5); p.roof('t', -15, 15, 2, 11, 8.6)
+    p.join('n', 'm', 5); p.from(-5, 11, 180, 5).storey('m', 't', 3.6, 6, 5)
+    const o = p.from(0, 2, 180, 8.6); o.box(-9, 9, 0, 21, -46, -3.6, 'slope', -7.2)
+    o.way('t', 's', [5, -7], [5, -1, 0, 'slide'], [5, 20.4, -7, 'jump'], [5, 33, -8.6], [5, 37, -8.6])
+    for (const k of [-1, 1]) { const e = p.from(k * 15, 6, k > 0 ? -90 : 90, 8.6); e.plunge('t', k > 0 ? 'e' : 'w', 8.6, 12, 11, 15) }
+    p.roof('l', -21.8, -15.2, -12, -1, -2.6); p.roof('k', 15.2, 21.8, -12, -1, -2.6)
+    p.packet(-12, 14, 5); p.packet(12, 4, 8.6); p.packet(-34, 34, -1.4); p.packet(34, -34, 1); p.ring(-33, -33, 2, 0)
+  } },
+  { name: 'The hillside', at: 'old', make(p) { // three rows, each looking over the last
+    ports(p); corners(p, 4, -1, 1, 4.4)
+    p.roof('1', -17, 17, -18, -9, 1.8); p.roof('2', -17, 17, -5.6, 3.4, 4.8); p.roof('3', -17, 17, 6.8, 16.6, 7.8)
+    p.join('s', '1', -5, 7); p.join('1', '2', 5, 7); p.join('2', '3', -5, 7)
+    p.from(6, 16.6, 0, 7.8).plunge('3', 'n', 7.8, 8, 11, 16)
+    p.join('w', '2', 0); p.join('e', '2', 0)
+    p.box(12, 15, -17.6, -15, 1.8, 4.4); p.box(-16, -13, -5, -2.4, 4.8, 7.4); p.butt(14.6, 14, 7.8)
+    p.packet(-14, 14, 7.8); p.packet(14, 1.6, 4.8); p.packet(-14, -12, 1.8); p.packet(34, 34, 4.4); p.ring(-33, -33, -1, 0)
+  } },
 ]
 
 /** What stands in an avenue. Built from the lower side, f = 0 in the middle, `up` metres to climb. `o`: how far to the side. */
@@ -243,23 +431,29 @@ export const CROSSINGS: Crossing[] = [
     p.way(lo, hi, [0, -A - 13], [0, -A - 0.7, 0, 'jump'], [0, 0, y], [0, 2, y, 'jump'], [0, A + 3, up], [0, A + 7, up])
     p.way(hi, lo, [0, A + 13, up], [0, A + 0.7, up, 'jump'], [0, 0, y], [0, -2, y, 'jump'], [0, -A - 3, 0], [0, -A - 7, 0])
   } },
-  { name: 'springs', up: [6], main: true, make(p, up, lo, hi) {
-    p.box(-4, 4, -3.6, 3.6, -60 - p.y, 3, 'tower'); p.pad(0, -A - 1.6, 0); p.pad(0, 1.6, 3)
+  { name: 'springs', up: [6, 9], main: true, make(p, up, lo, hi) {
+    const y = up / 2; p.box(-4, 4, -3.6, 3.6, -60 - p.y, y, 'tower'); p.pad(0, -A - 1.6, 0); p.pad(0, 1.6, y)
+    if (up > 6) p.box(-1.6, 1.6, -3.66, -3.5, y - 3, y - 0.1, 'red')
     p.box(-1.6, 1.6, A - 0.06, A + 0.1, up - 3, up - 0.1, 'red')
-    p.way(lo, hi, [0, -A - 13], [0, -A - 2.2, 0, 'jump'], [0, -1, 3], [0, 1, 3, 'jump'], [0, A + 3, up], [0, A + 7, up])
-    p.way(hi, lo, [0, A + 13, up], [0, A + 0.7, up, 'jump'], [0, 0, 3], [0, -2.9, 3, 'jump'], [0, -A - 3, 0], [0, -A - 7, 0])
+    p.way(lo, hi, [0, -A - 13], [0, -A - 2.2, 0, 'jump'], [0, -1, y], [0, 1, y, 'jump'], [0, A + 3, up], [0, A + 7, up])
+    if (up > 6) p.way(hi, lo, [2.8, A + 13, up], [2.8, A + 0.7, up, 'jump'], [2.8, 0, y, 'roll'], [2.8, -A - 4, 0], [2.8, -A - 9, 0]) // and just run off the far side
+    else p.way(hi, lo, [0, A + 13, up], [0, A + 0.7, up, 'jump'], [0, 0, y], [0, -2.9, y, 'jump'], [0, -A - 3, 0], [0, -A - 7, 0])
   } },
   { name: 'screen', up: [0], main: true, make(p, _up, lo, hi) { // a hoarding to run along
     p.box(0, 0.8, -A - 2, A + 2, -11, 7, 'red')
     for (const [d, a, b] of [[0, lo, hi], [180, hi, lo]] as const) { const o = p.from(d ? 0.8 : 0, 0, d); o.way(a, b, [-1.2, -A - 13], [-0.9, -A - 0.7, 0, 'jump'], [-0.4, 0, 1], [-0.6, A - 2.6, 1, 'jump'], [-1, A + 5, 0], [-1, A + 9, 0]) }
   } },
+  { name: 'footbridge', up: [0, 3], make(p, up, lo, hi) { // the plain way: just run
+    p.box(-1.5, 1.5, -A, A, -0.6, up / 2 + 0.01, up ? 'slope' : 'roof', up); for (const f of [-3, 3]) p.box(-1.2, 1.2, f - 0.4, f + 0.4, -60 - p.y, -0.6, 'duct')
+    p.walk(lo, hi, [0, -A - 11], [0, -A, 0], [0, A, up], [0, A + 7, up])
+  } },
   { name: 'pipe', up: [0], make(p, _up, lo, hi) { p.box(-0.7, 0.7, -A - 0.4, A + 0.4, -0.6, 0.3, 'duct'); p.walk(lo, hi, [0, -A - 11], [0, -A, 0.3], [0, A, 0.3], [0, A + 7]) } },
-  { name: 'cable', up: [3, 6], make(p, up, lo, hi) { // only ever down
-    const y0 = up + 3.3, y1 = up > 4 ? 5 : 3.2, l = A + 6.5
+  { name: 'cable', up: [3, 6, 9], make(p, up, lo, hi) { // only ever down
+    const y0 = up + 3.3, y1 = up > 7 ? 6 : up > 4 ? 5 : 3.2, l = A + 6.5
     p.zip(0, A + 3, y0, 0, -l, y1); p.post(0, A + 3.2, up, y0 + 0.3); p.post(0, -l - 0.6, 0, y1 + 0.3)
     p.way(hi, lo, [0, A + 13, up], [0, A + 1.4, up, 'jump'], [0, -l + 1, 0], [0, -l - 3, 0])
   } },
-  { name: 'glass', up: [6], make(p, up, lo, hi) { // slide down, and leap off the end
-    p.box(-2.2, 2.2, -1.5, A, -46, up - 2, 'slope', 4); p.way(hi, lo, [0, A + 13, up], [0, A + 1, up, 'slide'], [0, -1, 2, 'jump'], [0, -A - 5, 0], [0, -A - 9, 0])
+  { name: 'glass', up: [6, 9], make(p, up, lo, hi) { // slide down, and leap off the end
+    const drop = up > 6 ? 6.6 : 4, end = up > 6 ? -2.5 : -1.5; p.box(-2.2, 2.2, end, A, -46, up - drop / 2, 'slope', drop); p.way(hi, lo, [0, A + 13, up], [0, A + 1, up, 'slide'], [0, end + 0.5, up - drop, 'jump'], [0, -A - 5, 0], [0, -A - 9, 0])
   } },
 ]

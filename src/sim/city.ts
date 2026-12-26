@@ -31,11 +31,15 @@ export class Cell extends World {
   }
 }
 
+export interface Bulk { x: number; z: number; hx: number; hz: number; yaw: number; top: number }
+const BULKS = new Map<string, { list: Bulk[]; free: [number, number, number][] }>(), OUT = 34.2, WIDE = 6.6
+
 export class City extends World {
   cells = new Map<string, Cell>()
   private index = new Map<number, Solid[]>()
   private held = new Map<string, { packets: number[]; home: number }>()
   private wave: number[]
+  private known = new Map<number, Block>()
 
   constructor(public seed: number) {
     super()
@@ -52,10 +56,10 @@ export class City extends World {
     return ((h ^ (h >>> 15)) >>> 0) / 4294967296
   }
 
-  /** How high the ground of a block is. It rolls in long waves, so next door is never more than two floors of 3 m away. */
+  /** How high the ground of a block is. It rolls in long waves: whole parts of town lie 60 metres above others, but next door is never more than three floors of 3 m away. */
   level(i: number, j: number) {
     const [a, b, c] = this.wave
-    return 3 * Math.round(2.3 * Math.sin(0.4 * i + a) + 2.3 * Math.sin(0.4 * j + b) + Math.sin(0.35 * (i + j) + c))
+    return 3 * Math.round(4.4 * Math.sin(0.4 * i + a) + 4.4 * Math.sin(0.4 * j + b) + 1.8 * Math.sin(0.35 * (i + j) + c))
   }
   /** Which part of town a block is in. */
   quarter(i: number, j: number) {
@@ -64,6 +68,11 @@ export class City extends World {
   }
   /** What stands on a block. Never the same as any of the eight round it: every second one is settled first, and the rest work round those. */
   what(i: number, j: number): Block {
+    const key = i * 100003 + j; let b = this.known.get(key)
+    if (!b) { if (this.known.size > 6000) this.known.clear(); this.known.set(key, b = this.pick(i, j)) }
+    return b
+  }
+  private pick(i: number, j: number): Block {
     if (!i && !j) return BLOCKS[0]
     const turn = (a: number, b: number) => (a & 1) === (b & 1) ? (a & 1) : 2 + (b & 1), mine = turn(i, j), taken = new Set<Block>()
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if ((a || b) && (turn(i + a, j + b) < mine || (i + a === 0 && j + b === 0))) taken.add(this.what(i + a, j + b))
@@ -74,9 +83,32 @@ export class City extends World {
   /** The tower at the north east corner of a block, if there is one. */
   tall(i: number, j: number) {
     if (this.dice(i, j, 7) > 0.4) return null
-    return { x: i * PITCH + PITCH / 2, z: -j * PITCH - PITCH / 2, w: 7 + 3 * this.dice(i, j, 8), top: this.level(i, j) + 22 + 52 * this.dice(i, j, 9) ** 1.5 }
+    return { x: i * PITCH + PITCH / 2, z: -j * PITCH - PITCH / 2, w: this.quarter(i, j) === 'works' ? 4.4 : 7 + 3 * this.dice(i, j, 8), top: this.level(i, j) + 22 + 52 * this.dice(i, j, 9) ** 1.5 }
   }
 
+  /** What stands on the outer corners of a block, where no way goes and nothing lies: this is what gives the town its outline. */
+  tops(i: number, j: number) {
+    const at = this.quarter(i, j), y = this.level(i, j)
+    return this.shape(i, j).free.flatMap(([a, b, base], k) => { const r = this.dice(i, j, 60 + k), on = this.dice(i, j, 64 + k); return on > 0.75 ? [] : [{ x: a * OUT, z: b * OUT, base: y + base, h: at === 'core' ? 8 + 30 * r * r : at === 'old' ? 4.6 + 6 * r : 5 + 13 * r * r, at }] })
+  }
+  /** The bulk of a block, the way it will stand, to draw it by from far off. */
+  bulk(i: number, j: number) { return this.shape(i, j).list }
+  private shape(i: number, j: number) {
+    const b = this.what(i, j), turn = Math.floor(this.dice(i, j, 3) * 4), m = this.dice(i, j, 4) < 0.5 ? 1 : -1, key = `${b.name} ${turn} ${m}`
+    let list = BULKS.get(key)
+    if (!list) {
+      const w = new World(); const plan = new Plan(w, 'x', 0, 0, 0, turn * 90, m); b.make(plan)
+      const free: [number, number, number][] = [], p = plan, roofs = ['nw', 'sw', 'se', 'ne'].map((n) => { const o = p.roofs.get(n)!, c = p.node([(o.r0 + o.r1) / 2, (o.f0 + o.f1) / 2, o.y]); return c })
+      for (const o of roofs) {
+        const a = Math.sign(o.x), c = Math.sign(o.z), by = (x: number, z: number, m: number) => Math.max(Math.abs(x - a * OUT), Math.abs(z - c * OUT)) < WIDE / 2 + m
+        if (p.spots.some((s) => by(s.x, s.z, 1.5)) || p.rings.some((s) => by(s.x, s.z, 4)) || w.links.some((l) => l.nodes.some((n) => by(n.x, n.z, 0.8)))) continue
+        if (w.zips.some((z) => [0, 0.25, 0.5, 0.75, 1].some((k) => by(z.a.x + (z.b.x - z.a.x) * k, z.a.z + (z.b.z - z.a.z) * k, 4))) || w.pads.some((s) => by(s.x, s.z, 3)) || w.solids.some((s) => s.y > o.y - 1 && by(s.x, s.z, s.r))) continue
+        free.push([a, c, o.y])
+      }
+      BULKS.set(key, list = { free, list: w.solids.filter((s) => s.h > 12 && Math.min(s.hx, s.hz) > 2 && !['glass', 'fence', 'duct'].includes(s.look)).map((s) => ({ x: s.x, z: s.z, hx: s.hx, hz: s.hz, yaw: s.yaw, top: s.y + s.h })) })
+    }
+    return list
+  }
   about(c: Cell) {
     const list: Cell[] = []
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (a || b) { const o = this.cells.get(`${c.i + a},${c.j + b}`); if (o) list.push(o) }
@@ -113,6 +145,10 @@ export class City extends World {
     for (let k = 0; k < 4; k++) for (const r of [-5, 5]) c.links.push({ name: '', nodes: [20, HALF].map((f) => new Plan(c, '', c.x, c.ground, c.z, k * 90).node([r, f])) })
     dress(c, 1 + Math.floor(say(6) * 1e6), 6, 2.4)
     c.links.length = own
+    for (const t of this.tops(i, j)) {
+      c.add(t.x + c.x, -60, t.z + c.z, WIDE, WIDE, 60 + t.base + t.h, 0, 'tower')
+      if (t.at === 'old') for (const e of [-1, 1]) c.add(t.x + c.x, t.base + t.h - 0.1, t.z + c.z + e * WIDE / 4, WIDE + 0.5, WIDE / 2, 1.5, 0, 'tiles', -e * 2.8) // a steep hat
+    }
     // where two avenues meet, sometimes a tall one: something to steer by
     const tall = this.tall(i, j); if (tall) c.add(tall.x, -60, tall.z, tall.w, tall.w, 60 + tall.top, 0, 'tower')
     const corners = ['nw', 'sw', 'se', 'ne'].map((n) => { const o = p.roofs.get(n)!; return p.node([(o.r0 + o.r1) / 2, (o.f0 + o.f1) / 2, o.y + 6.4]) })
