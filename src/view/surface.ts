@@ -180,6 +180,12 @@ export function surface(lights: number, kind: 'plain' | 'bevel' | 'part' = 'plai
           }
           else if (look > 5.5 && look < 6.5) { gAdd += mirror(reflect(eye, n)) * .55 + uLit[1] * .05; base *= .3; gloss = .8; }
           else if (look > 8.5 && look < 9.5) { gAdd += uRim * .6; base *= 0.; } // light strip
+          else if (look > 11.5) { // the blind side of an old building: brick, patched and stained
+            float v = vW.y / .22, row = floor(v), x = u / .62 + mod(row, 2.) * .5; vec2 id = vec2(floor(x), row), f = vec2(fract(x) * .62, fract(v) * .22), m = min(f, vec2(.62, .22) - f);
+            float close = 1. - smoothstep(.02, .09, fw), gap = 1. - smoothstep(.010, .020 + fw * .4, min(m.x, m.y)), own = h21(id), big = vn(vec2(u, vW.y) * .45), run = vn(vec2(u * 2.3, vW.y * .16));
+            base *= mix(1., .66 + .6 * own, close) * (.72 + .5 * big) * (.78 + .34 * run); base = mix(base, base * .42, gap * close); base = mix(base, vec3(.42, .41, .46) * (.8 + .3 * vn(vec2(u, vW.y) * 6.)), smoothstep(.70, .73, vn(vec2(u * .5, vW.y * .7) + 5.)) * .55); // render, fallen away
+            base = mix(base, vec3(1., .045, .02) * .5, uSense * .8); gAdd += vec3(1., .045, .02) * uSense * (.22 + .2 * big) * (1. - gap * close * .6); wet = 0.; gloss = .12;
+          }
           else if (look > 10.5) { // the plates, ribs and tubes of the red walls, told apart by their shade
             float tone = base.r, f = pow(1. - abs(dot(eye, n)), 3.), wear = vn(vec2(u * 2.1, vW.y * .7)) * .6 + vn(vec2(u + vW.y, vW.y) * 11.) * .4, scr = smoothstep(.80, .9, vn(vec2(u * 3. + vW.y * 2., vW.y * 60.))) * smoothstep(.55, .75, vn(vec2(u, vW.y) * 1.3 + 4.));
             vec3 hot = vec3(1., .045, .02), r = mirror(reflect(eye, normalize(n + vec3(0., (vn(vec2(u * 1.3, vW.y * .9)) - .5) * .10, 0.))));

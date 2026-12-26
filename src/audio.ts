@@ -14,6 +14,9 @@ export class Sound {
   private wet!: { g: GainNode; f: BiquadFilterNode }
   /** how hard it is raining, 0 to 1 */
   rain = 0
+  /** and how hard a gust is blowing */
+  gust = 0
+  private squall!: { g: GainNode; f: BiquadFilterNode }
   private next = 0
   private beat = 0
   private flow = 0
@@ -36,7 +39,7 @@ export class Sound {
       return { f, g }
     }
     this.wind = loop('bandpass', 400, 0.6)
-    this.wet = loop('highpass', 1900, 0.3)
+    this.wet = loop('highpass', 1900, 0.3); this.squall = loop('bandpass', 300, 1.4)
     this.scrape = loop('bandpass', 1500, 0.8)
     const o = ac.createOscillator(), g = ac.createGain(), f = ac.createBiquadFilter()
     o.type = 'sawtooth'; f.type = 'bandpass'; f.frequency.value = 1400; f.Q.value = 2; g.gain.value = 0
@@ -138,7 +141,8 @@ export class Sound {
     if (!ac || ac.state !== 'running') return
     const t = ac.currentTime, v = Math.hypot(p.vel.x, p.vel.y, p.vel.z), k = Math.min(1, v / 18)
     this.wind.g.gain.setTargetAtTime(k * k * 0.42, t, 0.12); this.wind.f.frequency.setTargetAtTime(260 + 900 * k, t, 0.12)
-    this.wet.g.gain.setTargetAtTime(this.rain * 0.05, t, 0.5)
+    this.wet.g.gain.setTargetAtTime(this.rain * 0.055 * (1 + this.gust * 0.5), t, 0.3); this.wet.f.frequency.setTargetAtTime(2600 - 1300 * this.rain, t, 0.5) // a downpour is a deeper roar
+    this.squall.g.gain.setTargetAtTime(this.gust * 0.2, t, 0.15); this.squall.f.frequency.setTargetAtTime(240 + 420 * this.gust, t, 0.2)
     this.scrape.g.gain.setTargetAtTime(p.mode === 'slide' ? 0.05 + 0.1 * Math.min(1, p.speed / 12) : 0, t, 0.04)
     this.cable.g.gain.setTargetAtTime(p.mode === 'zip' ? 0.05 : 0, t, 0.04); this.cable.o.frequency.setTargetAtTime(90 + v * 16, t, 0.08)
     const f = Math.floor(stepPhase / Math.PI + 0.5)

@@ -4,7 +4,7 @@ import { Endless, type Part } from '../sim/endless'
 import type { Look, Solid, World } from '../sim/world'
 import { bevelled, lend, Kit } from './kit'
 import { MOODS, type Mood } from './mood'
-import { holo, paint, post, signs, tall, wide as screen } from './signs'
+import { holo, murals, paint, post, signs, tall, wide as screen } from './signs'
 import { setMood, sky, surface, tarmac, U } from './surface'
 import { Weather } from './weather'
 
@@ -59,7 +59,8 @@ function contact() {
 }
 
 /** One stretch of the city: all of it, or a piece of a course that is still being built. */
-interface Block { fronts: { x: number; y: number; z: number; yaw: number; w: number; h: number }[]; part: Part | null; group: THREE.Group; owned: { dispose(): void }[]; kit: Kit; glows: { at: THREE.Vector3; color: THREE.Color; d: number }[]; near: [THREE.InstancedMesh, THREE.InstancedMesh][]; paint: { s: Solid; top: number; k: number; u: number; v: number }[]; work: Generator | null }
+type Put = (s: Solid, ox: number, oz: number, y: number, w: number, h: number, d: number, color: number, look?: number) => void
+interface Block { art: { x: number; y: number; z: number; yaw: number; w: number; h: number; id: number }[]; fronts: { x: number; y: number; z: number; yaw: number; w: number; h: number }[]; part: Part | null; group: THREE.Group; owned: { dispose(): void }[]; kit: Kit; glows: { at: THREE.Vector3; color: THREE.Color; d: number }[]; near: [THREE.InstancedMesh, THREE.InstancedMesh][]; paint: { s: Solid; top: number; k: number; u: number; v: number }[]; work: Generator | null }
 interface Sign { x: number; y: number; z: number; yaw: number; w: number; h: number; uv: [number, number, number, number]; color: string; out: number }
 
 const BOX = new THREE.BoxGeometry(1, 1, 1), SOFT = bevelled()
@@ -108,11 +109,11 @@ export class Scene {
   /** `bare`: only the light and the sky, for a place that is drawn some other way. */
   load(w: World, mood: Mood, bare = false) {
     this.trash.push(...this.owned.splice(0), ...this.blocks.flatMap((b) => b.owned))
-    this.loading = true; this.level.clear(); this.blocks = []; this.lamps = []; this.taken.clear(); this.boards = []; this.whole = w
+    this.loading = true; this.level.clear(); this.blocks = []; this.lamps = []; this.taken.clear(); this.boards = []; this.gables = 0; this.whole = w
     this.mood = mood; setMood(mood)
     const fog = this.scene.fog as THREE.FogExp2; fog.color.setHex(mood.haze); fog.density = mood.thick
     this.dir.set(...mood.keyDir).normalize(); this.key.color.setHex(mood.key); this.fill.color.setHex(mood.over); this.fill.groundColor.setHex(mood.under)
-    this.weather.set(mood.rain, mood.storm)
+    this.weather.set(mood)
     if (bare) { this.cars = null; this.loading = false; return }
     this.street(w)
     // materials last: throwing one away would mean compiling it again for the next place
@@ -125,7 +126,7 @@ export class Scene {
   get busy() { return this.loading && (this.loading = this.blocks.some((b) => b.work)) }
 
   private open(part: Part | null) {
-    const b: Block = { fronts: [], part, group: new THREE.Group(), owned: [], kit: new Kit(), glows: [], near: [], paint: [], work: null }
+    const b: Block = { art: [], fronts: [], part, group: new THREE.Group(), owned: [], kit: new Kit(), glows: [], near: [], paint: [], work: null }
     b.work = this.raise(part ?? this.whole, part?.n ?? 0); this.level.add(b.group); this.blocks.push(b)
     return b
   }
@@ -156,6 +157,7 @@ export class Scene {
     const g = new THREE.BoxGeometry(0.1, 0.1, 0.1), info = new Float32Array(48)
     g.setAttribute('aInfo', new THREE.BufferAttribute(info, 2)); this.owned.push(g)
     for (const mat of [this.slab(), this.red()]) { const m = new THREE.Mesh(g, mat); m.position.y = -90; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.level.add(m) }
+    const pg = new THREE.PlaneGeometry(0.1, 0.1), pm = new THREE.InstancedMesh(pg, this.mural(), 1); pg.setAttribute('aCell', new THREE.InstancedBufferAttribute(new Float32Array(2), 2)); pm.position.y = -90; pm.receiveShadow = true; pm.frustumCulled = false; this.level.add(pm); this.owned.push(pg, pm)
   }
 
   private mat<T extends THREE.Material>(name: string, make: () => T) { let m = this.mats.get(name); if (!m) { m = make(); this.mats.set(name, m) } return m as T }
@@ -163,6 +165,11 @@ export class Scene {
   private worn() { return this.mat('paint', () => { const mat = new THREE.MeshLambertMaterial({ map: paint(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })
     mat.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aCell;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = uv * .25 + aCell;') }
       return mat }) }
+  private mural() { return this.mat('mural', () => { const t = murals(), mat = new THREE.MeshLambertMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.26, color: 0xb8b4c0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })
+    mat.onBeforeCompile = (sh) => { sh.uniforms.uSense = U.uSense; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aCell;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = uv * .5 + aCell; vEmissiveMapUv = vMapUv;')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSense;').replace('#include <map_fragment>', '#include <map_fragment>\n{ float grey = dot(diffuseColor.rgb, vec3(.3, .6, .1)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1., .10, .06) * (.35 + grey), uSense * .85); }')
+        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= diffuseColor.rgb;') }
+    return mat }) }
   private red() { return this.mat('red', () => new THREE.MeshBasicMaterial({ color: this.tint() })) }
   /** Cables and the finish are plain light: red with the instinct, pale without. */
   private tint(c = new THREE.Color()) { return c.setHex(0xaeb6d6).lerp(HOT, U.uSense.value) }
@@ -224,7 +231,7 @@ export class Scene {
       }
       yield
     }
-    this.marks(); yield
+    this.marks(); this.gallery(); yield
     yield* this.now.kit.build(parts, this.now.group, this.now.owned, this.lights > 4)
     // slopes
     for (const s of w.solids) {
@@ -392,6 +399,15 @@ export class Scene {
     }
   }
 
+  /** The murals on the walls of buildings. */
+  private gallery() {
+    const set = this.now.art; if (!set.length) return
+    const g = new THREE.PlaneGeometry(1, 1), cell = new Float32Array(set.length * 2), mesh = new THREE.InstancedMesh(g, this.mural(), set.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0)
+    set.forEach((s, i) => { mesh.setMatrixAt(i, m.compose(new THREE.Vector3(s.x, s.y, s.z), q.setFromAxisAngle(up, s.yaw), new THREE.Vector3(s.w, s.h, 1))); cell[i * 2] = (s.id % 2) / 2; cell[i * 2 + 1] = s.id < 2 ? 0.5 : 0 })
+    g.setAttribute('aCell', new THREE.InstancedBufferAttribute(cell, 2)); mesh.receiveShadow = true; mesh.computeBoundingSphere()
+    this.now.group.add(mesh); this.now.owned.push(g, mesh)
+  }
+
   /** Worn paint on the roofs: numbers, a landing pad, hatching. */
   private marks() {
     const set = this.now.paint.filter(({ s, top }) => s.look === 'tower' && top > -60), g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), uv = new Float32Array(set.length * 2)
@@ -407,7 +423,7 @@ export class Scene {
   }
 
   /** Roofs nobody runs on get the full clutter, and the nearest fronts get their frames. */
-  private furnish(b: Box, rnd: () => number, near: boolean, keep = false) {
+  private furnish(b: Box, rnd: () => number, near: boolean, keep = false, blind?: number) {
     const c = Math.cos(b.yaw), s = Math.sin(b.yaw)
     const kit = this.now.kit, metal = this.mood.prop, spots: [number, number][] = [[-0.26, -0.26], [0.26, -0.26], [0.26, 0.26], [-0.26, 0.26]]
     const put = (p: Parameters<Kit['put']>[0], fx: number, fz: number, scale = 1, yaw = Math.floor(rnd() * 4) * Math.PI / 2, up = 0) => kit.put(p, b.x + fx * b.w * c + fz * b.d * s, b.top + up, b.z - fx * b.w * s + fz * b.d * c, yaw + b.yaw, metal, scale)
@@ -415,7 +431,8 @@ export class Scene {
     else for (const [x, z] of spots) { const k = rnd(); if (k < 0.2) put('tank', x, z); else if (k < 0.38) put('hut', x, z); else if (k < 0.5) put('mast', x, z, 1 + rnd() * 0.6); else if (k < 0.7) { put('fan', x, z, 1.9); put('fan', x * 0.5, z, 1.9) } else if (k < 0.85) put('dish', x, z, 1.5, rnd() * 6) ; if (rnd() < 0.6) put('vent', x * 1.5, z * 0.8, 1.2) }
     if (!near) return
     for (const [lx, lz, half, out] of [[0, 1, b.w / 2, b.d / 2], [0, -1, b.w / 2, b.d / 2], [1, 0, b.d / 2, b.w / 2], [-1, 0, b.d / 2, b.w / 2]]) {
-      const nx = lx * c + lz * s, nz = -lx * s + lz * c, yaw = Math.atan2(nx, nz), tx = -nz, tz = nx, cx = b.x + nx * out, cz = b.z + nz * out, mid = cx * tx + cz * tz
+      const nx = lx * c + lz * s, nz = -lx * s + lz * c, yaw = Math.atan2(nx, nz); if (blind !== undefined && Math.cos(yaw - blind) > 0.9) continue // a side with nothing on it
+      const tx = -nz, tz = nx, cx = b.x + nx * out, cz = b.z + nz * out, mid = cx * tx + cz * tz
       for (let o = -half + 1.2; o <= half - 1.1; o += (half * 2 - 2.4) / Math.max(1, Math.round((half * 2 - 2.4) / 2.4))) kit.put('rail', cx + tx * o - nx * 0.15, b.top, cz + tz * o - nz * 0.15, yaw, metal)
       if (b.look !== 0) continue
       for (let id = Math.ceil((mid - half) / 2.4); (id + 1) * 2.4 <= mid + half; id++) for (let k = 0; k < 4; k++) {
@@ -490,7 +507,39 @@ export class Scene {
   }
 
   /** A wall to run along is a big screen seen from behind. It faces the street, and it stands on something. */
-  private behind(w: World, s: Solid, boxes: Box[], rnd: () => number, put: (s: Solid, ox: number, oz: number, y: number, w: number, h: number, d: number, color: number, look?: number) => void, way: { x: number; z: number }[]) {
+  /** Now and then the wall is the blind side of a building instead, with a mural on it so you know it for a way on. `e`: the side away from the runner. */
+  private gable(w: World, s: Solid, boxes: Box[], rnd: () => number, put: Put, e: number) {
+    const wide = s.hx > s.hz, l = wide ? s.hx : s.hz, t = wide ? s.hz : s.hx, top = s.y + s.h, wx = wide ? e * s.s : e * s.c, wz = wide ? e * s.c : -e * s.s, d = 7
+    const at = (o: number, out: number): [number, number] => [s.x + wx * out - wz * o, s.z + wz * out + wx * o]
+    // the longest stretch behind it with nothing standing there and nobody running through
+    let best = 0, from = 0, run = 0
+    for (let k = -l; k <= l + 0.01; k += 0.5) {
+      const ok = [1, 2.5, 4.5, d].every((q) => { const [x, z] = at(k, q); return !w.all.some((o) => o !== s && w.outside(o, x, z) < 0.35) && (q < 2 || !w.lines.some((line) => line.some((p) => Math.hypot(p.x - x, p.z - z) < 1.6))) })
+      if (ok) { run += 0.5; if (run > best) { best = run; from = k - run + 0.5 } } else run = 0
+    }
+    const span = best - 0.5, mid = from + span / 2
+    if (span < l * 1.4) return false
+    // the first of every three on a course; about half, by where it stands, on an endless one
+    if (w instanceof Endless ? Math.abs(Math.sin(Math.round(s.x) * 12.9 + Math.round(s.z) * 7.3)) * 43.7 % 1 > 0.5 : this.gables++ % 3) return false
+    const yaw = Math.atan2(wx, wz), [bx, bz] = at(mid, d / 2), brick = [0x5e3a40, 0x543c50, 0x64483f][Math.floor(rnd() * 3)]
+    boxes.push({ x: bx, y: (top - 66) / 2, z: bz, w: span, h: top + 66, d, yaw, look: rnd() < 0.5 ? 0 : 0.2, top, color: this.mood.walls[Math.floor(rnd() * 5)] }); this.furnish(boxes[boxes.length - 1], rnd, true, true, yaw + Math.PI)
+    const [cx, cz] = at(mid, 0); boxes.push({ x: cx, y: (s.y - 66) / 2, z: cz, w: span, h: s.y + 66, d: t * 2, yaw, look: 12, top: s.y, color: brick }) // and on down to the street
+    put(s, 0, 0, s.y, s.hx * 2 + 0.03, s.h, s.hz * 2 + 0.03, brick, 12)
+    put(s, 0, 0, top - 0.02, s.hx * 2 + 0.2, 0.16, s.hz * 2 + 0.2, 0x6a6884, 2) // the coping
+    const h = Math.min(l - 0.4, s.h - 1.6), n = Math.max(1, Math.round((l * 2 - 0.6) / (h * 2))), ww = (l * 2 - 0.6) / n, first = Math.floor(rnd() * 4)
+    for (let i = 0; i < n; i++) {
+      const o = -l + 0.3 + (i + 0.5) * ww, [x, z] = at(o, -t - 0.03); this.now.art.push({ x, y: top - 0.8 - h / 2, z, yaw: yaw + Math.PI, w: Math.min(ww, h * 2.3) - 0.2, h, id: (first + i) % 4 })
+      for (const k of [-0.25, 0.25]) { // lamps on arms, shining down on it
+        const side = o + k * ww, [ax, az] = at(side, -t - 0.35), [hx, hz] = at(side, -t - 0.75)
+        boxes.push({ x: ax, y: top + 0.2, z: az, w: 0.05, h: 0.05, d: 0.9, yaw, look: 2, top: top + 0.2, color: 0x23223a }, { x: hx, y: top + 0.14, z: hz, w: 0.7, h: 0.1, d: 0.22, yaw, look: 2, top: top + 0.2, color: 0x23223a }, { x: hx, y: top + 0.08, z: hz, w: 0.62, h: 0.03, d: 0.16, yaw, look: STRIP, top: top + 0.1, color: 0 })
+      }
+      const [gx, gz] = at(o, -t - 1.2); this.now.glows.push({ at: new THREE.Vector3(gx, top - 1.5, gz), color: new THREE.Color(0xffd9a0).multiplyScalar(1.1), d: 0 })
+    }
+    return true
+  }
+  private gables = 0
+
+  private behind(w: World, s: Solid, boxes: Box[], rnd: () => number, put: Put, way: { x: number; z: number }[]) {
     const kit = this.now.kit, wide = s.hx > s.hz, l = wide ? s.hx : s.hz, t = wide ? s.hz : s.hx, top = s.y + s.h, dark = 0x17162c
     // which side do they run on? the one with the way close by
     const near = [Infinity, Infinity]
@@ -499,6 +548,7 @@ export class Scene {
       const along = wide ? ox : oz, off = wide ? oz : ox; if (Math.abs(along) < l + 1) near[off > 0 ? 0 : 1] = Math.min(near[off > 0 ? 0 : 1], Math.abs(off))
     }
     const used = near.map((d) => d < 5), both = used[0] === used[1]
+    if (!both && this.gable(w, s, boxes, rnd, put, used[0] ? -1 : 1)) return
     for (const e of [1, -1]) {
       const wx = wide ? e * s.s : e * s.c, wz = wide ? e * s.c : -e * s.s, yaw = Math.atan2(wx, wz), at = (o: number, out: number) => [s.x + wx * (t + out) - wz * o, s.z + wz * (t + out) + wx * o]
       const open = !w.all.some((o) => { const [x, z] = at(0, 2.5); return o !== s && o.y + o.h > top - 6 && w.outside(o, x, z) < 1.5 })
@@ -653,7 +703,7 @@ export class Scene {
       b.kit.cull(eye, (this.lights > 4 ? 58 : 30) * this.detail)
       for (const [soft, plain] of b.near) { const o = soft.boundingSphere!, close = o.center.distanceTo(eye) - o.radius < 45; soft.visible = close; plain.visible = !close }
     }
-    const f = U.uFlash.value; this.key.intensity = this.mood.keyPower * (1 + f * 1.6); this.fill.intensity = this.mood.fill * (1 + f * 1.1)
+    const f = U.uFlash.value, air = this.weather; (this.scene.fog as THREE.FogExp2).density = this.mood.thick * air.fog; this.key.intensity = this.mood.keyPower * (1 + f * 1.6) * air.light; this.fill.intensity = this.mood.fill * (1 + f * 1.1) * (0.6 + 0.4 * air.light)
     // the nearest signs shine on the roof; the last in line fades out, so none is seen to switch
     if (!this.lamps.length) this.lamps = this.blocks.flatMap((b) => b.work ? [] : b.glows)
     const glows = this.lamps
