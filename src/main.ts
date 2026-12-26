@@ -52,12 +52,12 @@ const COURSES = [ // easiest first
   { id: 'zero', name: 'The way down', make: down, mood: 'dusk', set: 'Easy' },
   { id: 'one', name: 'Rooftops', make: course, mood: 'storm', set: 'Easy' },
   { id: 'five', name: 'The works', make: works, mood: 'dark', set: 'Easy' },
-  { id: 'two', name: 'The towers', make: spire, mood: 'dusk', set: 'Harder' },
-  { id: 'three', name: 'The stack', make: stack, mood: 'acid', set: 'Harder' },
-  { id: 'seven', name: 'The spiral', make: spiral, mood: 'dusk', set: 'Towers' },
-  { id: 'eight', name: 'The beacon', make: beacon, mood: 'dark', set: 'Towers' },
+  { id: 'two', name: 'The towers', make: spire, mood: 'dusk', set: 'Medium' },
+  { id: 'three', name: 'The stack', make: stack, mood: 'acid', set: 'Medium' },
+  { id: 'seven', name: 'The spiral', make: spiral, mood: 'dusk', set: 'Medium' },
+  { id: 'eight', name: 'The beacon', make: beacon, mood: 'dark', set: 'Hard' },
   { id: 'six', name: 'The relay', make: relay, mood: 'storm', set: 'Hard' },
-  { id: 'four', name: 'The needle', make: needle, mood: 'dark', set: 'Hard' }, // for experts: quick to throw you off, and quick to put you back
+  { id: 'four', name: 'The needle', make: needle, mood: 'dark', set: 'Expert' }, // for experts: quick to throw you off, and quick to put you back
 ]
 const save: Save = { rival: 'best', records: {}, sens: 1, fov: 76, motion: 1, volume: 0.8, invert: false, music: true, flashes: !matchMedia('(prefers-reduced-motion: reduce)').matches, guide: matchMedia('(pointer: coarse)').matches, sense: 'stuck', hints: {}, found: [], far: 0, runs: 0, heist: 0, pay: -1, kit: {}, cleared: -1, nights: [] }
 try {
