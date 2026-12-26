@@ -10,7 +10,7 @@ Courses are made by hand, easy to expert, in this order on the menu: The way dow
 
 ## The rival
 
-On every course of ours you can run against your best run, the rival, or nobody. The rival (`src/sim/rival.ts`) is the bot on the way with every cut, worked out afresh when a course opens, so it never goes out of date. Racing, it runs to the clock and the splits compare with it. Showing the way, it stays about a second ahead, waits for you with its feet on the ground, comes back when you fall, and rejoins you if you went another way. It is gold because it keeps gold pace, and must never be red.
+On every course of ours you can run against your best run, the rival, or nobody. The rival (`src/sim/rival.ts`) is the bot on the way with every cut, worked out afresh when a course opens, so it never goes out of date. Racing, it runs to the clock and the splits compare with it. Showing the way, it stays about a second ahead, waits for you with its feet on the ground, comes back when you fall, and rejoins you if you went another way. It wears a yellow courier's jacket because it keeps gold pace, and must never be red. Your best run is the same runner as blue light. The body (`src/view/runner.ts`) is one skin over a skeleton, shaped by formula when first needed; `src/view/figure.ts` poses it from what the runner was really doing (`src/sim/act.ts`). Nobody leaves a trail behind them: the owner thought it looked weird.
 
 ## The course builder
 

@@ -9,6 +9,7 @@
 - The spiral (`src/sim/spiral.ts`) stacks its floors: check what hangs over a spot before you put something there. A way up only counts as a shortcut if it beats going round, and a climb costs about 4 s.
 - When you change the course, move the bot's route (`go`) with it. `npm test` must show the bot finishing with no falls, hard landings or bonks.
 - [docs/LIMITS.md](docs/LIMITS.md) is the measured reach and timing of every move. Build to it: a key press on the expert course (`src/sim/needle.ts`) gets 0.10 to 0.18 s, anywhere else at least 0.2 s. If you change a move or a course, run `npm run limits` and look at what it changed.
+- A new move needs a pose in `src/view/figure.ts` too, or the rival will not show it. `tests/figure.test.ts` checks that no joint snaps.
 - Run `npm test` and `npm run typecheck` before you commit.
 - `version.json` and `sw.js` must stay at the site root: installed copies of the game use them to find new releases.
 - Import three.js add-ons from `three/addons/`.

@@ -21,6 +21,7 @@ import { Shelf } from './edit/shelf'
 import { offline } from './offline'
 import type { Input } from './sim/player'
 import { compile, plan, read, type Spot } from './sim/plan'
+import { note, reading, type Doing } from './sim/act'
 import { Run } from './sim/run'
 import { record as rehearse, Rival, type Trail } from './sim/rival'
 import { Body } from './view/body'
@@ -42,7 +43,7 @@ const time = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStar
 const KEY = 'no-carrier' // the prototype's name; kept so times set on it still load
 /** Runner's instinct: what you can use turns red. */
 type Sense = 'off' | 'stuck' | 'on'
-interface Best { best: number; splits: number[]; ghost: number[] }
+interface Best { best: number; splits: number[]; ghost: number[]; /** what you were doing at each point; runs from before it was kept have none */ acts?: number[] }
 /** Who runs with you on the courses. */
 type Chased = 'best' | 'race' | 'show' | 'none'
 interface Save { rival: Chased; records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; flashes: boolean; guide: boolean; sense: Sense; hints: Record<string, number>; found: number[]; far: number; runs: number; heist: number; pay: number; kit: Owned; cleared: number; nights: number[] }
@@ -89,20 +90,23 @@ const size = () => {
 addEventListener('resize', size); size()
 
 // ---- the best run, as a figure to chase ----
-const figure = new Figure(), ghost = figure.group
+const figure = new Figure({ jacket: 0, trouser: 0, light: 0x1fdcff, ghost: true }), ghost = figure.group
 ghost.visible = false; stage.scene.add(ghost)
-const STREAK = 26, racer = new Figure(0xffb31a, STREAK) // gold, for that is the pace it keeps
-racer.group.visible = racer.behind.visible = false; stage.scene.add(racer.group, racer.behind)
+const racer = new Figure({ jacket: 0xb98f12, trouser: 0x1b1c2a, light: 0xffb42a }) // lit gold, for that is the pace it keeps
+racer.group.visible = false; stage.scene.add(racer.group)
 let rival: Rival | null = null
 const trails = new Map<string, Trail>()
 /** Bring the rival in, or send it home. On a course of your own there is nobody who knows the way. */
 function rivals() {
   const on = !bot && run.timed && COURSES.some((c) => c.id === place) && (save.rival === 'race' || save.rival === 'show')
   if (on && !trails.has(place)) trails.set(place, rehearse(run.world))
+  if (on) racer.make(); else if (!bot && run.timed && save.rival === 'best' && record().ghost.length) figure.make()
+  body.light(); for (const f of [racer, figure]) if (f.group.children.length) post.warm(f.group, stage.scene, cam).catch(() => {}) // so it costs nothing the first time you see it
+  racer.cut(); figure.cut()
   rival = on ? new Rival(trails.get(place)!, save.rival === 'show', run) : null
 }
 const GHOST = 0.1 // seconds between points
-let trail: number[] = []
+let trail: number[] = [], acts: number[] = []
 
 // ---- play ----
 type State = 'title' | 'play' | 'pause' | 'over' | 'edit'
@@ -258,7 +262,7 @@ function begin(demo: boolean) {
   if (bot) bot.led = true // on the menu it runs as a phone player does: it presses, and the automatic look steers
   if (place !== was) short = 0
   was = place; trips = 0; help = place === 'far' && short > 2 ? Infinity : 0; instinct()
-  trail = []; left = 0; falling = 0; fade = 1; splitT = 0; rivals()
+  trail = []; acts = []; left = 0; falling = 0; fade = 1; splitT = 0; rivals()
   run.player.pitch = -0.04
   input.release(); input.dx = input.dy = 0
   show(demo ? 'title' : 'play')
@@ -278,7 +282,7 @@ function own(from: Spot | null) {
   dropped = from; place = 'mine'; run = new Run(c.world, !from); bot = null; rival = null; guide = new Guide(run.world)
   if (built !== 'mine') { build('void'); built = 'mine'; said.clear() }
   plain.show(p, compile(p).world, c.owner, false)
-  trail = []; path = []; pathT = 0; left = 0; falling = 0; fade = 0.6; splitT = 0; trying = true
+  trail = []; acts = []; path = []; pathT = 0; left = 0; falling = 0; fade = 0.6; splitT = 0; trying = true
   run.player.pitch = -0.04; input.release(); input.dx = input.dy = 0
   show('play'); input.lock()
 }
@@ -292,7 +296,7 @@ function edit(id: string, at = false) {
   const p = shelf.find(id); if (!p) return
   const o = run.player, spot = { x: o.pos.x, y: o.pos.y, z: o.pos.z, yaw: o.yaw }
   if (mine !== id || !editor.plan) editor.open(p)
-  mine = id; place = 'mine'; bot = rival = null; racer.group.visible = racer.behind.visible = false
+  mine = id; place = 'mine'; bot = rival = null; racer.group.visible = false
   if (built !== 'mine') { run = new Run(compile(p).world, true); build('void'); built = 'mine' }
   body.arms.visible = body.legs.visible = ghost.visible = false
   editor.trail = path; back.length = 0; card.innerHTML = ''
@@ -395,7 +399,7 @@ function finish() {
     const d = was.splits[i] ? s - was.splits[i] : 0
     return `<tr><td>${run.world.gates[i + 1].name}</td><td>${time(s)}</td><td>${d ? (d > 0 ? '+' : '−') + Math.abs(d).toFixed(2) : ''}</td></tr>`
   }).join('')
-  if (best) { save.records[slot(place)] = { best: t, splits: [...run.splits], ghost: trail.map((n) => Math.round(n * 100) / 100) }; keep() }
+  if (best) { save.records[slot(place)] = { best: t, splits: [...run.splits], ghost: trail.map((n) => Math.round(n * 100) / 100), acts: [...acts] }; keep() }
   const won = place === 'mine' ? { name: '', next: null } : medal(place, t), at = COURSES.findIndex((c) => c.id === place), other = COURSES[at + 1] ?? COURSES[at - 1]
   const gap = rival && !rival.waits ? rival.trail.time - t : 0, duel = gap ? gap > 0 ? ` You beat the rival by ${gap.toFixed(2)} seconds.` : ` The rival was ${(-gap).toFixed(2)} seconds ahead.` : ''
   sound.gate(true)
@@ -463,7 +467,7 @@ function frame(now: number) {
       run.step(i)
       if (trying) follow()
       rival?.step(run)
-      if (run.timed && !bot && run.going && !run.done && run.time >= (trail.length / 3) * GHOST) trail.push(p.pos.x, p.pos.y, p.pos.z)
+      if (run.timed && !bot && run.going && !run.done && run.time >= (trail.length / 3) * GHOST) { trail.push(p.pos.x, p.pos.y, p.pos.z); acts.push(note(p)) }
       for (const e of p.events.splice(0)) {
         if (!bot) sound.play(e)
         if (e.type === 'land') { eye.hit(Math.min(2.6, e.n * 0.17)); body.hit(Math.min(3, e.n * 0.2)) }
@@ -502,6 +506,29 @@ function frame(now: number) {
   draw(state === 'pause' || state === 'over' ? 0 : dt)
 }
 
+const other = { x: 0, y: 0, z: 0 }
+/** Whoever you are running against. */
+function chasing(dt: number) {
+  const seen = (g: THREE.Group) => g.position.distanceToSquared(cam.position) > 3.2, facing = (g: THREE.Group) => Math.atan2(g.position.x - cam.position.x, g.position.z - cam.position.z)
+  const old = record(), g = old.ghost, at = run.time / GHOST, n = Math.floor(at)
+  ghost.visible = save.rival === 'best' && state === 'play' && run.timed && run.going && (n + 2) * 3 <= g.length
+  if (ghost.visible) {
+    const f = at - n, a = n * 3
+    for (const [k, i] of [['x', 0], ['y', 1], ['z', 2]] as const) { ghost.position[k] = g[a + i] + (g[a + 3 + i] - g[a + i]) * f; other[k] = (g[a + 3 + i] - g[a + i]) / GHOST }
+    ghost.visible = seen(ghost)
+    const did: Doing = old.acts?.[n] !== undefined ? reading(old.acts[n]) : { act: Math.abs(other.y) > 2.5 ? 'air' : 'run', side: 1, yaw: Math.atan2(-other.x, -other.z) }
+    figure.update(dt, did, other, facing(ghost))
+  }
+  racer.group.visible = !!rival && state === 'play'
+  if (rival && state === 'play') {
+    const on = rival.rate * left, q = rival.where(on), to = rival.where(on + 0.05)
+    if (racer.group.position.distanceToSquared(spot.set(q.x, q.y, q.z)) > 9) racer.cut() // it went back for you, or caught up
+    racer.group.position.set(q.x, q.y, q.z); racer.group.visible = seen(racer.group)
+    other.x = (to.x - q.x) * rival.rate * 20; other.y = (to.y - q.y) * rival.rate * 20; other.z = (to.z - q.z) * rival.rate * 20
+    racer.update(dt, rival.doing(on), other, facing(racer.group))
+  }
+}
+
 /** The clock on a delivery: how long there is still extra pay for speed. */
 const fast = (r: Heist) => r.cargo?.left ? `${Math.ceil(r.cargo.left)} s for fast pay` : 'No fast pay'
 
@@ -519,21 +546,7 @@ function draw(dt: number) {
   packets?.update(clock, dt, job ? (n) => !!job.cargo || !job.offers.some((o) => o.n === n) : (n) => run.bag.includes(n) || run.found.has(n))
   if (job) goals(job)
   else if (packets && state === 'play') { const t = `<b>${run.bag.length}</b> on you · ${run.found.size} of ${run.world.packets.length} delivered`; if (t !== bagged) { bagged = t; $('#bag').innerHTML = t } }
-  const g = record().ghost, at = run.time / GHOST, n = Math.floor(at)
-  ghost.visible = save.rival === 'best' && state === 'play' && run.timed && run.going && (n + 2) * 3 <= g.length
-  if (ghost.visible) {
-    const f = at - n, a = n * 3
-    ghost.position.set(g[a] + (g[a + 3] - g[a]) * f, g[a + 1] + (g[a + 4] - g[a + 1]) * f, g[a + 2] + (g[a + 5] - g[a + 2]) * f)
-    ghost.visible = ghost.position.distanceToSquared(cam.position) > 2.2
-    figure.update(dt, g[a + 3] - g[a], g[a + 4] - g[a + 1], g[a + 5] - g[a + 2], GHOST)
-  }
-  racer.group.visible = racer.behind.visible = !!rival && state === 'play'
-  if (rival && state === 'play') {
-    const on = rival.rate * left, q = rival.where(on), to = rival.where(on + 0.05), v = rival.rate * GHOST / 0.05
-    racer.group.position.set(q.x, q.y, q.z); racer.group.visible = racer.group.position.distanceToSquared(cam.position) > 4
-    racer.update(dt, (to.x - q.x) * v, (to.y - q.y) * v, (to.z - q.z) * v, GHOST)
-    racer.trail(Array.from({ length: STREAK + 1 }, (_, i) => rival!.where(on - (STREAK - i) * 0.07)), cam.position)
-  }
+  chasing(dt)
   if (state === 'play') {
     hints()
     if (hintT > 0 && (hintT -= dt) <= 0) hint.classList.remove('on')
@@ -621,4 +634,4 @@ run.player.pitch = -0.04
 requestAnimationFrame(frame)
 
 // for the screenshot script
-Object.assign(window, { nc: { gl, editor, get run() { return run }, begin(demo: boolean) { begin(demo); while (stage.busy) stage.build(1000) }, save, place: (p: string) => { place = p }, useBot(short = false) { bot = new Bot(run.world, run.world[short ? 'short' : 'route']) }, draw, cam, stage, post, body, step(n: number) { for (let i = 0; i < n; i++) { if (bot?.led && i % 2 === 0) guide.update(run.player, DT * 2, 0, 0, AHEAD); if (bot) run.step(bot.step(run.player)); rival?.step(run); eye.update(run.player, DT, cam, feet.copy(run.player.pos as THREE.Vector3), save); body.update(run.player, DT, cam, feet, eye.phase); run.player.events.length = 0 } }, stop() { state = 'pause' } } })
+Object.assign(window, { nc: { gl, editor, get run() { return run }, begin(demo: boolean) { begin(demo); while (stage.busy) stage.build(1000) }, save, place: (p: string) => { place = p }, useBot(short = false) { bot = new Bot(run.world, run.world[short ? 'short' : 'route']) }, draw, cam, stage, post, body, racer, Figure, step(n: number) { for (let i = 0; i < n; i++) { if (bot?.led && i % 2 === 0) guide.update(run.player, DT * 2, 0, 0, AHEAD); if (bot) run.step(bot.step(run.player)); rival?.step(run); eye.update(run.player, DT, cam, feet.copy(run.player.pos as THREE.Vector3), save); body.update(run.player, DT, cam, feet, eye.phase); run.player.events.length = 0 } }, stop() { state = 'pause' } } })

@@ -1,20 +1,21 @@
 // Someone to chase: a runner who knows every cut. It either races you, or stays just ahead and shows you the way.
+import { note, reading, type Doing } from './act'
 import { Bot } from './bot'
 import { DT, RIVAL } from './config'
 import { Run } from './run'
 import type { V3, World } from './world'
 
-/** A run, written down: a point every `RIVAL.every` seconds, and whether it could stand still there. */
-export interface Trail { pts: V3[]; rest: boolean[]; splits: number[]; time: number }
+/** A run, written down: a point every `RIVAL.every` seconds, what it was doing (see act.ts), and whether it could stand still there. */
+export interface Trail { pts: V3[]; acts: number[]; rest: boolean[]; splits: number[]; time: number }
 
 export function record(world: World): Trail {
-  const run = new Run(world, true), bot = new Bot(world, world.short), p = run.player, t: Trail = { pts: [], rest: [], splits: [], time: 0 }
+  const run = new Run(world, true), bot = new Bot(world, world.short), p = run.player, t: Trail = { pts: [], acts: [], rest: [], splits: [], time: 0 }
   for (let f = 0, n = 0; f < 150 / DT && !run.done; f++) {
-    if (f * DT >= n * RIVAL.every - 1e-9) { t.pts.push({ ...p.pos }); t.rest.push(p.mode === 'ground'); n++ }
+    if (f * DT >= n * RIVAL.every - 1e-9) { t.pts.push({ ...p.pos }); t.acts.push(note(p)); t.rest.push(p.mode === 'ground'); n++ }
     run.step(bot.step(p)); p.events.length = 0
     if (run.fell) { run.respawn(); bot.resume(p.pos.x, p.pos.z, p.pos.y) }
   }
-  t.pts.push({ ...p.pos }); t.rest.push(true)
+  t.pts.push({ ...p.pos }); t.acts.push(note(p)); t.rest.push(true)
   t.splits = [...run.splits]; t.time = run.time
   return t
 }
@@ -58,6 +59,9 @@ export class Rival {
     this.rate = this.trail.rest[i] ? this.rate + (want - this.rate) * (1 - Math.exp(-9 * DT)) : Math.max(this.rate, 1)
     this.at = Math.min(this.trail.time, this.at + this.rate * DT)
   }
+
+  /** What it is doing there. */
+  doing(on = 0): Doing { return reading(this.trail.acts[Math.max(0, Math.min(this.trail.acts.length - 1, Math.floor((this.at + on) / RIVAL.every)))]) }
 
   /** Where it is, or will be `on` seconds from now. */
   where(on = 0): V3 {

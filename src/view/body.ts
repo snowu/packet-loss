@@ -112,6 +112,7 @@ export class Body {
   private ball = 0 // how far the legs have come round with the view, in a roll
   private wasRolling = false
   private gagT = 0
+  private env?: THREE.Texture
   /** once in a while she comes up out of a roll with a sign for you */
   gag: Gag | null = null
 
@@ -137,7 +138,7 @@ export class Body {
   }
 
   /** The city's light, for things that shine. */
-  light(env: THREE.Texture, power = 1) { for (const m of SHINY) { if (!m.envMap) m.needsUpdate = true; m.envMap = env; m.envMapIntensity = power } }
+  light(env = this.env, power = 1) { if (!env) return; this.env = env; for (const m of SHINY) { if (!m.envMap) m.needsUpdate = true; m.envMap = env; m.envMapIntensity = power } }
   /** A knock from below: arms sink and come back. */
   hit(n: number) { this.dropV -= n * 0.32 }
 
