@@ -25,6 +25,6 @@ self.addEventListener('fetch', (e) => {
     if (path === '' || path === 'index.html') { // the page: newest first
       try { const r = await fetch(e.request); if (r.ok) await cache.put(home, r.clone()); return r } catch { return (await cache.match(home)) ?? Response.error() }
     }
-    return (await cache.match(e.request, { ignoreSearch: true })) ?? fetch(e.request)
+    return (await cache.match(e.request, { ignoreSearch: true, ignoreVary: true })) ?? fetch(e.request)
   })())
 })
