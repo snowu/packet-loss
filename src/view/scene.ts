@@ -13,7 +13,7 @@ import { Weather } from './weather'
 export const RED = 0xff2a1a
 const HOT = new THREE.Color(RED).multiplyScalar(1.05)
 interface Box { x: number; y: number; z: number; w: number; h: number; d: number; yaw: number; look: number; top: number; color: number; far?: boolean }
-const LOOKS: Record<Look, number> = { tower: 0, roof: 0, prop: 1, duct: 2, wall: 3, red: 4, slope: 5, glass: 6, fence: 2 }
+const LOOKS: Record<Look, number> = { tower: 0, roof: 0, prop: 1, duct: 2, wall: 3, red: 4, slope: 5, glass: 6, fence: 2, tiles: 13 }
 const STRIP = 9 // a strip of light
 
 /** Red things with air beneath them are for sliding under. */
@@ -29,6 +29,12 @@ export function form(w: World, s: Solid) {
 }
 /** The long walls to run along, standing free. */
 const screenish = (s: Solid) => s.look === 'red' && s.h > 8 && Math.min(s.hx, s.hz) > 0.3 && Math.min(s.hx, s.hz) < 0.6 && Math.max(s.hx, s.hz) > 2.5
+interface Far { at: number[]; tint: number[]; info: number[]; n: number }
+/** Every part of town is built its own way: small windows in brick, glass, or sheds of ribbed sheet. */
+const FRONTS = { old: [0, 0, 0, 0.2], core: [0.4, 0.2, 0.4, 0.4], works: [0.45, 0.45, 0.2, 0.45] }, SHADES = { old: [0x9a5548, 0x84505a, 0xa87058, 0x6e4a5c, 0x96666a], core: null, works: [0x5f7a78, 0x86705c, 0x54708a, 0x8a7a54, 0x646c7c] }
+const front = (w: World, tone: number) => (w instanceof Cell ? FRONTS[w.block.at] : [0, 0.2, 0, 0.4])[tone % 4]
+const shadeOf = (at: keyof typeof SHADES, tone: number, walls: number[]) => { const own = SHADES[at]; return own ? new THREE.Color(walls[tone % 5]).lerp(new THREE.Color(own[tone % 5]), 0.6).getHex() : walls[tone % 5] }
+const shade = (w: World, tone: number, walls: number[]) => (w instanceof Cell ? shadeOf(w.block.at, tone, walls) : walls[tone % 5])
 /** The bars of a gate: plain red, with nothing hung on them. */
 const slim = (s: Solid) => s.look === 'red' && (Math.max(s.hx, s.hz) < 0.2 || s.h < 0.4 && Math.min(s.hx, s.hz) < 0.15)
 
@@ -71,7 +77,7 @@ const CELL = 34, STREET = -66
 /** How much of an endless course is drawn. The way beyond `ahead` + `side` must be known, or it could run into a building.
     A piece also holds city well ahead of it, so it is kept long after it is passed. */
 /** The same for the endless city, to the middle of a block. */
-const CITY = { seen: 190, gone: 240, plain: 115, line: 480 }
+const CITY = { seen: 190, gone: 240, plain: 115, line: 480, far: 1800 }
 const VIEW = { ahead: 340, behind: 470, side: 235 }
 
 export class Scene {
@@ -201,9 +207,9 @@ export class Scene {
     for (const s of w.solids) {
       if (s.slope || s.look === 'fence' || form(w, s)) continue // modelled, in `trim`
       const top = s.y + s.h
-      const color = s.look === 'tower' ? mood.walls[++tone % 5]
+      const color = s.look === 'tower' ? shade(w, ++tone, mood.walls)
         : s.look === 'red' ? RED : s.look === 'duct' ? 0x23223a : mood.prop
-      boxes.push({ x: s.x, y: s.y + s.h / 2, z: s.z, w: s.hx * 2, h: s.h, d: s.hz * 2, yaw: s.yaw, look: s.look === 'tower' ? [0, 0.2, 0, 0.4][tone % 4] : s.look === 'roof' ? 1 : s.look !== 'red' ? LOOKS[s.look] : slim(s) ? 4 : s.h < 1.35 && Math.min(s.hx, s.hz) < 1 && s.h > 0.9 && !hung(w, s) ? 7 : hung(w, s) ? 8 : 4, top: hung(w, s) ? s.y : top, color })
+      boxes.push({ x: s.x, y: s.y + s.h / 2, z: s.z, w: s.hx * 2, h: s.h, d: s.hz * 2, yaw: s.yaw, look: s.look === 'tower' ? front(w, tone) : s.look === 'roof' ? 1 : s.look !== 'red' ? LOOKS[s.look] : slim(s) ? 4 : s.h < 1.35 && Math.min(s.hx, s.hz) < 1 && s.h > 0.9 && !hung(w, s) ? 7 : hung(w, s) ? 8 : 4, top: hung(w, s) ? s.y : top, color })
       if (s.look === 'roof' && s.h < 1) { // a walkway hung in the air: a beam under each edge, and light along it
         for (const o of [-1, 1]) { const ox = o * (s.hx - 0.35), x = s.x + ox * s.c, z = s.z - ox * s.s; boxes.push({ x, y: s.y - 0.16, z, w: 0.22, h: 0.32, d: s.hz * 2 - 0.1, yaw: s.yaw, look: 2, top: s.y, color: 0x23223a }, { x, y: s.y - 0.34, z, w: 0.08, h: 0.05, d: s.hz * 2 - 0.4, yaw: s.yaw, look: STRIP, top: s.y - 0.3, color: 0 }) }
       }
@@ -260,7 +266,7 @@ export class Scene {
       for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) > 0 ? s.h + s.slope * p.getZ(i) : 0)
       g.computeVertexNormals()
       const info = new Float32Array(p.count * 2)
-      for (let i = 0; i < p.count; i++) { info[i * 2] = 5; info[i * 2 + 1] = s.y + s.h + 8 }
+      for (let i = 0; i < p.count; i++) { info[i * 2] = LOOKS[s.look === 'tiles' ? 'tiles' : 'slope']; info[i * 2 + 1] = s.y + s.h + 8 }
       g.setAttribute('aInfo', new THREE.BufferAttribute(info, 2))
       const mesh = new THREE.Mesh(g, this.slab())
       mesh.position.set(s.x, s.y, s.z); mesh.rotation.y = s.yaw
@@ -373,9 +379,10 @@ export class Scene {
       }
       if (s.look !== 'tower') continue
       put(s, 0, 0, top - 0.24, s.hx * 2 + 0.16, 0.2, s.hz * 2 + 0.16, metal) // folded metal over the edge
-      const kind = tone = tone + 1, look = [0, 0.2, 0, 0.4][kind % 4], wall = mood.walls[kind % 5]
+      const kind = tone = tone + 1, look = front(w, kind), wall = shade(w, kind, mood.walls)
       put(s, 0, 0, top - 0.55, s.hx * 2 + 0.24, 0.16, s.hz * 2 + 0.24, wall) // a cornice, with a smaller one under it
       put(s, 0, 0, top - 1.2, s.hx * 2 + 0.14, 0.1, s.hz * 2 + 0.14, wall)
+      if (w instanceof Cell && w.block.at === 'old') { put(s, 0, 0, top - 0.95, s.hx * 2 + 0.56, 0.22, s.hz * 2 + 0.56, 0xb9a2a0); put(s, 0, 0, top - 4.9, s.hx * 2 + 0.22, 0.2, s.hz * 2 + 0.22, 0xb9a2a0) } // stone bands
       // the four walls, on the same grid the windows are drawn on
       for (const [nx, nz, half, out] of [[0, 1, s.hx, s.hz], [0, -1, s.hx, s.hz], [1, 0, s.hz, s.hx], [-1, 0, s.hz, s.hx]]) {
         const wx = nx * s.c + nz * s.s, wz = -nx * s.s + nz * s.c, tx = -wz, tz = wx, yaw = Math.atan2(wx, wz)
@@ -478,29 +485,40 @@ export class Scene {
   }
 
   /** The city beyond the blocks that are drawn: plain towers about as high as what will stand there, all in one go. */
-  private line: { mesh: THREE.InstancedMesh; info: THREE.InstancedBufferAttribute; key: string } | null = null
+  private line: { mesh: THREE.InstancedMesh; info: THREE.InstancedBufferAttribute; key: string; ready: Map<string, Far>; todo: [number, number][] } | null = null
   private skyline(w: City, x: number, z: number) {
-    const ci = Math.round(x / PITCH), cj = Math.round(-z / PITCH), drawn = new Set(this.blocks.filter((b) => !b.work).map((b) => b.cell!.key)), key = `${ci} ${cj} ${[...drawn].join()}`
-    if (this.line?.key === key) return
+    const ci = Math.round(x / PITCH), cj = Math.round(-z / PITCH), first = !this.line
     if (!this.line) {
-      const g = lend(BOX), info = new THREE.InstancedBufferAttribute(new Float32Array(2000), 2); g.setAttribute('aInfo', info)
-      const mesh = new THREE.InstancedMesh(g, this.mat('far', () => surface(this.lights)), 1000); mesh.setColorAt(0, new THREE.Color()); mesh.frustumCulled = false
-      this.level.add(mesh); this.owned.push(g, mesh); this.line = { mesh, info, key: '' }
+      const g = lend(BOX), info = new THREE.InstancedBufferAttribute(new Float32Array(CITY.far * 2), 2); g.setAttribute('aInfo', info)
+      const mesh = new THREE.InstancedMesh(g, this.mat('far', () => surface(this.lights)), CITY.far); mesh.setColorAt(0, new THREE.Color()); mesh.frustumCulled = false
+      this.level.add(mesh); this.owned.push(g, mesh); this.line = { mesh, info, key: '', ready: new Map(), todo: [] }
     }
-    const { mesh, info } = this.line, m = new THREE.Matrix4(), c = new THREE.Color(), n = Math.ceil(CITY.line / PITCH); let k = 0
-    this.line.key = key
-    const put = (px: number, pz: number, wide: number, deep: number, top: number, look: number, tone: number) => {
-      if (k >= 1000) return
-      mesh.setMatrixAt(k, m.makeScale(wide, top - STREET, deep).setPosition(px, (top + STREET) / 2, pz)); mesh.setColorAt(k, c.setHex(this.mood.walls[tone % 5])); info.setXY(k++, look, top)
-    }
+    const l = this.line, drawn = new Set(this.blocks.filter((b) => !b.work).map((b) => b.cell!.key)), key = `${ci} ${cj} ${[...drawn].join()}`
+    // worked out a block at a time, so that crossing an avenue never costs a frame
+    if (l.key === key) { const next = l.todo.pop(); if (!next) return; l.ready.set(next.join(), this.far(w, ...next)); if (l.todo.length) return }
+    const n = Math.ceil(CITY.line / PITCH), want = new Set<string>(), at = l.mesh.instanceMatrix.array as Float32Array, tint = l.mesh.instanceColor!.array as Float32Array, info = l.info.array as Float32Array; let k = 0
+    l.key = key; l.todo = []
     for (let i = ci - n; i <= ci + n; i++) for (let j = cj - n; j <= cj + n; j++) {
-      const cx = i * PITCH, cz = -j * PITCH
-      if (drawn.has(`${i},${j}`) || Math.hypot(cx - x, cz - z) > CITY.line) continue
-      const y = w.level(i, j), odd = Math.abs(i * 7 + j * 13), t = w.tall(i, j)
-      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const e = Math.abs(a * 5 + b * 3 + odd); put(cx + a * 26, cz + b * 26, a ? 22 : 24, b ? 22 : 24, y + (a || b ? [-1.6, 1.2, 0, 3][e % 4] : odd % 3 ? 1 : 10.6), [0, 0.2, 0, 0.4][e % 4], e) }
-      if (t) { put(t.x, t.z, t.w, t.w, t.top, 0, odd); put(t.x, t.z, t.w * 0.72, t.w * 0.72, t.top + 7, 0, odd) }
+      const id = `${i},${j}`; if (Math.hypot((i - ci) * PITCH, (j - cj) * PITCH) > CITY.line) continue
+      want.add(id); if (first) l.ready.set(id, this.far(w, i, j))
+      const f = l.ready.get(id); if (!f) { l.todo.push([i, j]); continue }
+      if (drawn.has(id) || k + f.n > CITY.far) continue
+      at.set(f.at, k * 16); tint.set(f.tint, k * 3); info.set(f.info, k * 2); k += f.n
     }
-    mesh.count = k; mesh.instanceMatrix.needsUpdate = info.needsUpdate = true; mesh.instanceColor!.needsUpdate = true
+    for (const id of l.ready.keys()) if (!want.has(id)) l.ready.delete(id)
+    l.mesh.count = k; l.mesh.instanceMatrix.needsUpdate = l.info.needsUpdate = true; l.mesh.instanceColor!.needsUpdate = true
+  }
+  /** One block of it: the bulk of what will stand there. */
+  private far(w: City, i: number, j: number): Far {
+    const m = new THREE.Matrix4(), c = new THREE.Color(), size = new THREE.Vector3(), at: number[] = [], tint: number[] = [], info: number[] = []
+    const put = (px: number, pz: number, wide: number, deep: number, top: number, look: number, color: number, yaw = 0) => {
+      m.makeRotationY(yaw); m.scale(size.set(wide, top - STREET, deep)).setPosition(px, (top + STREET) / 2, pz); at.push(...m.elements); c.setHex(color); tint.push(c.r, c.g, c.b); info.push(look, top)
+    }
+    const cx = i * PITCH, cz = -j * PITCH, y = w.level(i, j), odd = Math.abs(i * 7 + j * 13), t = w.tall(i, j), kind = w.what(i, j).at, wall = [0, 1, 2, 3, 4].map((e) => shadeOf(kind, e, this.mood.walls)); let e = odd
+    for (const o of w.bulk(i, j)) { put(cx + o.x, cz + o.z, o.hx * 2, o.hz * 2, y + o.top, FRONTS[kind][e % 4], wall[e % 5], o.yaw); e++ }
+    for (const o of w.tops(i, j)) { put(cx + o.x, cz + o.z, 6.6, 6.6, o.base + o.h + (o.at === 'old' ? 1.5 : 0), FRONTS[kind][e % 4], wall[e % 5]); e++ }
+    if (t) { put(t.x, t.z, t.w, t.w, t.top, 0, wall[odd % 5]); if (t.w > 5) put(t.x, t.z, t.w * 0.72, t.w * 0.72, t.top + 7, 0, wall[odd % 5]) }
+    return { at, tint, info, n: info.length / 2 }
   }
 
   /** The tall ones between the blocks: stepped tops, and screens down their sides. */
@@ -508,7 +526,12 @@ export class Scene {
     for (const s of w.solids) {
       const top = s.y + s.h
       if (s.look !== 'tower' || top < w.ground + 20) continue
-      const color = this.mood.walls[Math.floor(rnd() * 5)]; let wide = s.hx * 2, y = top
+      const color = shade(w, Math.floor(rnd() * 5), this.mood.walls); let wide = s.hx * 2, y = top
+      if (wide < 5) { // a works chimney: hoops, a lip and a ring of lamps
+        for (let h = top - 1.2, k = 0; k < 5; k++, h -= 7) boxes.push({ x: s.x, y: h, z: s.z, w: wide + (k ? 0.3 : 0.7), h: k ? 0.3 : 1.1, d: wide + (k ? 0.3 : 0.7), yaw: 0, look: 2, top: h, color: 0x2c2a44 })
+        for (const h of [top - 2.4, top - 16.4]) boxes.push({ x: s.x, y: h, z: s.z, w: wide + 0.4, h: 0.16, d: wide + 0.4, yaw: 0, look: STRIP, top: h, color: 0 })
+        continue
+      }
       for (let k = 1 + Math.floor(rnd() * 3); k > 0; k--) { wide *= 0.72; const h = 4 + rnd() * 8; boxes.push({ x: s.x, y: y + h / 2, z: s.z, w: wide, h, d: wide, yaw: 0, look: 0, top: y + h, color }); y += h }
       if (rnd() < 0.6) boxes.push({ x: s.x, y: y + 6, z: s.z, w: 0.3, h: 12, d: 0.3, yaw: 0, look: 2, top: y + 12, color: 0x1a1930 })
       const ww = s.hx * 2 - 0.8
@@ -566,7 +589,7 @@ export class Scene {
     for (let i = 0; i < n; i++) {
       const along = rnd() < 0.5, dir = rnd() < 0.5 ? -1 : 1, high = i % 3 === 0
       const gx = Math.floor((x0 - 100 + rnd() * (x1 - x0 + 200)) / cell) * cell + cell / 2, gz = Math.floor((z0 - 100 + rnd() * (z1 - z0 + 200)) / cell) * cell + cell / 2
-      const y = !high ? street + 0.8 + Math.floor(rnd() * 3) * 9 : rnd() < 0.55 ? 34 + rnd() * 26 : -30 + rnd() * 8
+      const y = !high ? street + 0.8 + Math.floor(rnd() * 3) * 9 : w instanceof City ? 66 + rnd() * 34 : rnd() < 0.55 ? 34 + rnd() * 26 : -30 + rnd() * 8
       at.push({ x: along ? gx + rnd() * 400 : gx + dir * 2.2, z: along ? gz + dir * 2.2 : gz + rnd() * 400, along, v: dir * (10 + rnd() * 14), y })
       mesh.setColorAt(i, c.setHex(dir > 0 ? 0xfff0cf : [0xffb03d, this.mood.neon[0], this.mood.neon[4]][i % 3]).multiplyScalar(1.7))
     }

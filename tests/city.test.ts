@@ -48,12 +48,13 @@ test('from any side of a block you can get to any other', () => {
   }
 })
 
-const SEEDS = [3, 77, 1234, 98765]
+const SEEDS = [3, 77, 1234, 98765, 51, 640, 8086, 271828, 2, 15]
 test('put together, every way still works, and nothing is cut off', { timeout: 90000 }, () => {
-  const bad: string[] = []
+  const bad: string[] = [], met = new Set<string>()
   for (const seed of SEEDS) {
     const w = new City(seed), near = [...w.cells.values()].filter((c) => Math.max(Math.abs(c.i), Math.abs(c.j)) <= 1)
     for (const c of near) {
+      met.add(c.block.name)
       if (c.links.some((l) => !l.name)) bad.push('# a nameless way')
       for (const l of c.links) { const r = cross(w, l.nodes); if (r.bad) bad.push(`# ${seed} ${c.block.name} ${l.name}: ${r.log.join('; ')}`) }
       for (const o of w.about(c)) if (o.block === c.block) bad.push(`# ${seed}: two of ${c.block.name} side by side`)
@@ -62,6 +63,7 @@ test('put together, every way still works, and nothing is cut off', { timeout: 9
     for (let k = 0; k < 40; k++) for (const l of names) { const [a, b] = l.name.split(' '); if (on.has(a)) on.add(b) }
     for (const c of near) if (!on.has(c.key + ':n')) bad.push(`# ${seed}: no way to ${c.key}`)
   }
+  expect(met.size).toBe(BLOCKS.length)
   if (bad.length) throw new Error('\n' + bad.join('\n'))
 })
 

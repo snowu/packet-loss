@@ -1,5 +1,5 @@
 // The solid world: boxes that may be turned about the vertical, and may have a sloping top.
-export type Look = 'tower' | 'roof' | 'prop' | 'duct' | 'wall' | 'red' | 'slope' | 'glass' | 'fence'
+export type Look = 'tower' | 'roof' | 'prop' | 'duct' | 'wall' | 'red' | 'slope' | 'glass' | 'fence' | 'tiles'
 
 export interface Solid {
   id: number

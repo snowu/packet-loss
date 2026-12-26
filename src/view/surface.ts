@@ -137,9 +137,10 @@ export function surface(lights: number, kind: 'plain' | 'bevel' | 'part' = 'plai
               vec2 cell = vec2(u / 2.4, (down - 1.4) / 3.4), id = floor(cell), f = fract(cell);
               float k = fwidth(u) / 2.4 + .004, j = fwidth(vW.y) / 3.4 + .004;
               // three kinds of front: set-in windows, ribbons, and sheer glass
-              vec4 g = look < .1 ? vec4(.14, .86, .20, .76) : look < .3 ? vec4(-.1, 1.1, .28, .78) : vec4(.018, .982, .03, .95);
+              vec4 g = look < .1 ? vec4(.14, .86, .20, .76) : look < .3 ? vec4(-.1, 1.1, .28, .78) : look < .42 ? vec4(.018, .982, .03, .95) : vec4(.10, .90, .56, .80);
+              if (look > .42) base *= .8 + .28 * mix(sin(u * 21.) * .5 + .5, .5, clamp(fwidth(u) * 8., 0., 1.)); // a shed: ribbed sheet, and a strip of light under each floor
               float win = smoothstep(g.x, g.x + k, f.x) * (1. - smoothstep(g.y - k, g.y, f.x)) * smoothstep(g.z, g.z + j, f.y) * (1. - smoothstep(g.w - j, g.w, f.y));
-              float cover = look < .1 ? .40 : look < .3 ? .50 : .89;
+              float cover = look < .1 ? .40 : look < .3 ? .50 : look < .42 ? .89 : .19;
               vec2 seed = id + floor(vInfo.y * 7.) * .37 + floor(n.x * 3.1 + .5) * 5.; float h = h21(seed), floorLit = h21(vec2(id.y, floor(vInfo.y)));
               float on = step(1. - uWindows * (look < .3 ? 1. : .62) * (floorLit > .8 ? 1.9 : .9), h);
               float pick = h21(seed + 9.1); vec3 lamp = pick < .16 ? uLit[0] : pick < .34 ? uLit[1] : pick < .72 ? uLit[2] : uLit[3];
@@ -180,6 +181,13 @@ export function surface(lights: number, kind: 'plain' | 'bevel' | 'part' = 'plai
           }
           else if (look > 5.5 && look < 6.5) { gAdd += mirror(reflect(eye, n)) * .55 + uLit[1] * .05; base *= .3; gloss = .8; }
           else if (look > 8.5 && look < 9.5) { gAdd += uRim * .6; base *= 0.; } // light strip
+          else if (look > 12.5) { // an old roof: tiles in courses, darker where they lap, some slipped or patched
+            if (top || n.y > .3) {
+              vec2 dn = normalize(n.xz + 1e-5); float v = dot(vW.xz, dn) / .42, x = dot(vW.xz, vec2(-dn.y, dn.x)) / .34, row = floor(v); x += mod(row, 2.) * .5; vec2 f = vec2(fract(x), fract(v)); float close = 1. - smoothstep(.02, .12, fw), own = h21(vec2(floor(x), row));
+              vec3 clay = mix(vec3(.46, .20, .17), vec3(.30, .17, .24), vn(vW.xz * .35)); base = clay * mix(1., .68 + .5 * own, close) * mix(.88, .55 + .5 * smoothstep(0., .25, f.y) * (1. - .35 * abs(f.x * 2. - 1.)), close);
+              gloss = .5; wet = uWet * .6;
+            } else base *= .8;
+          }
           else if (look > 11.5) { // the blind side of an old building: brick, patched and stained
             float v = vW.y / .22, row = floor(v), x = u / .62 + mod(row, 2.) * .5; vec2 id = vec2(floor(x), row), f = vec2(fract(x) * .62, fract(v) * .22), m = min(f, vec2(.62, .22) - f);
             float close = 1. - smoothstep(.02, .09, fw), gap = 1. - smoothstep(.010, .020 + fw * .4, min(m.x, m.y)), own = h21(id), big = vn(vec2(u, vW.y) * .45), run = vn(vec2(u * 2.3, vW.y * .16));
