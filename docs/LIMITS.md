@@ -104,3 +104,4 @@ How much room each press on the way leaves, sooner and later added up, with ever
 | The relay | 24 | 0 | 0 | jump near The mains 0.23; jump near The plant 0.27; jump near The glass 0.33; jump near The turn 0.33; jump near Both walls 0.35 |
 | The relay, short way | 25 | 0 | 0 | jump near The mains 0.23; jump near The plant 0.27; jump near The corners 0.30; jump near The glass 0.33; jump near The turn 0.33 |
 | The needle | 23 | 0 | 8 | jump near The edge 0.13; jump near The glass 0.13; jump near The dive 0.15; jump near The bar 0.17; jump near The wall 0.17 |
+| Dead air | 39 | 8 | 11 | jump near Four clean 0.07; jump near The stones 0.07; jump near The corners 0.07; jump near Side to side 0.08; let go near Glass and wire 0.08 |

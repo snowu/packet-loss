@@ -73,7 +73,7 @@ export class Figure {
     const at = BONES.length * 3; next[at] = s.hips ?? 0; next[at + 1] = s.tip ?? 0; next[at + 2] = s.lean ?? 0; next[at + 3] = s.x ?? 0; next[at + 4] = s.z ?? 0; next[at + 5] = bank
     const left = 1 - ease(this.t / (d.act === 'roll' ? 0.16 : waits ? 0.42 : 0.26))
     for (let i = 0; i < N.length; i++) {
-      if (i === at && s.hips === undefined) { const h = Math.min(0.99, this.stand(N, speed, waits)); N[i] = this.fresh ? h : N[i] + Math.max(-4.5 * dt, Math.min(4.5 * dt, (h - N[i]) * (1 - Math.exp(-24 * dt)))); O[i] = 0; continue } // stood on the legs as they are by now, and never jolted
+      if (i === at && s.hips === undefined) { const h = Math.min(0.99, this.stand(N, speed, waits)); N[i] = this.fresh ? h : N[i] + Math.max(-4.5 * dt, Math.min(6.5 * dt, (h - N[i]) * (1 - Math.exp(-24 * dt)))); O[i] = 0; continue } // stood on the legs as they are by now, and never jolted
       if (this.fresh) O[i] = 0; else if (Number.isNaN(O[i])) O[i] = N[i] - next[i] // from wherever it was, into the new move
       if (i === at + 1 && Math.abs(O[i]) > 180) O[i] -= Math.sign(O[i]) * 360
       N[i] = i === at + 5 && !this.fresh ? mix(N[i], next[i], 1 - Math.exp(-8 * dt)) : next[i] + O[i] * left

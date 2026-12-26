@@ -1,5 +1,5 @@
 // One attempt at a level: gates, falls, the clock.
-import { DT, PACKET, RUN, TRACE } from './config'
+import { DT, GRAB, PACKET, RUN, TRACE } from './config'
 import { Drone } from './drone'
 import { Player, type Input } from './player'
 import type { World } from './world'
@@ -70,7 +70,7 @@ export class Run {
     if (this.world.homes.length && !this.caught) this.carry()
     if (this.drones.length && !this.caught) this.hunt()
     if (p.pos.y < this.world.gates[this.gate].low) this.fell = true
-    else if (this.world.open && p.mode === 'air' && p.vel.y < -14 && !this.world.below(p.pos, 30)) this.fell = true
+    else if (this.world.open && p.mode === 'air' && p.vel.y < -14 && !this.world.below({ ...p.pos, y: p.pos.y + GRAB.reach }, 30)) this.fell = true
   }
 
   protected carry() {
