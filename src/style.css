@@ -102,7 +102,9 @@ textarea { width: 100%; font: 14px/1.4 ui-monospace, monospace; background: rgb(
 #edit button { appearance: none; border: 0; font: 650 14px/1.2 'Archivo Variable', sans-serif; padding: 8px 14px; background: rgb(150 140 255 / .18); color: #fff; cursor: pointer }
 #edit button:hover { background: rgb(150 140 255 / .4) } #edit button:disabled { opacity: .4; cursor: default } #edit header button:last-child { background: var(--line); color: var(--ink) }
 #edit input { font: inherit; color: #fff; background: rgb(150 140 255 / .12); border: 1px solid rgb(150 140 255 / .4); padding: 5px 8px; -webkit-user-select: text; user-select: text }
-#edit nav { left: 0; top: 48px; width: 178px; max-height: calc(100% - 96px); overflow-y: auto; padding: 8px; display: grid; gap: 3px }
+#edit .tag.far { background: #a3330f }
+#edit nav h3 { grid-column: 1 / 3; padding: 6px 2px 2px; font-size: 14px }
+#edit nav { left: 0; top: 48px; width: 236px; grid-template-columns: 1fr 1fr; max-height: calc(100% - 96px); overflow-y: auto; padding: 8px; display: grid; gap: 3px }
 #edit nav button { display: grid; grid-template-columns: 1fr auto; text-align: left; padding: 6px 10px; gap: 0 6px } #edit nav small { grid-row: 2; font-size: 13px; font-weight: 500; color: #c9c5ea } #edit nav i { grid-row: 1 / 3; grid-column: 2; align-self: center; font-style: normal; color: #c9c5ea }
 #edit nav [aria-pressed=true] { background: var(--line); color: var(--ink) } #edit nav [aria-pressed=true] :is(small, i) { color: var(--ink) }
 #edit aside { right: 0; top: 48px; width: 224px; padding: 14px; display: grid; gap: 8px } #edit h3 { font-size: 18px; font-weight: 760 }
