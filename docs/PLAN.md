@@ -6,7 +6,7 @@ Decided by the owner: movement matters most (smooth, never clunky); Mirror's Edg
 
 ## Courses by hand
 
-Courses are made by hand, easy to expert, in this order on the menu: The way down (`src/sim/down.ts`, every basic move once, every press at least a third of a second), Rooftops, The works (`src/sim/works.ts`, plant on the roofs: a low way through it and a quicker high one over the big units), The towers, The stack, The needle. Endless stays the only generated one. The next gap to fill is between The stack and The needle.
+Courses are made by hand, easy to expert, in this order on the menu: The way down (`src/sim/down.ts`, every basic move once, every press at least a third of a second), Rooftops, The works (`src/sim/works.ts`, plant on the roofs: a low way through it and a quicker high one over the big units), The towers, The stack, The relay (`src/sim/relay.ts`, every move runs straight into the next, presses of a fifth of a second and up, one shortcut), The needle. Endless stays the only generated one.
 
 ## The course builder
 
