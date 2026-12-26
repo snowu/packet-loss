@@ -1,7 +1,10 @@
 // Free run: a city with no edge to it, new every time. It is made of the blocks in `blocks.ts`, turned, mirrored and set at
 // different heights, with a way over every avenue. What stands where follows from the seed alone, so going back finds it as you left it.
 import { AVENUE, BLOCKS, CROSSINGS, HALF, PITCH, Plan, SIDES, type Block } from './blocks'
+import { DT, RACE } from './config'
 import { Drone } from './drone'
+import { home, lay, won, type Race } from './race'
+import type { Input } from './player'
 import { Run } from './run'
 import { World, type Solid } from './world'
 
@@ -49,7 +52,7 @@ export class City extends World {
   }
 
   /** The same number every time for the same place and question. */
-  private dice(i: number, j: number, q: number) {
+  dice(i: number, j: number, q: number) {
     let h = (this.seed ^ Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(q, 2147483647 - 58)) | 0
     h = Math.imul(h ^ (h >>> 13), 1274126177); h = Math.imul(h ^ (h >>> 16), 1597334677)
     return ((h ^ (h >>> 15)) >>> 0) / 4294967296
@@ -196,10 +199,63 @@ export class Roam extends Run {
   /** the one you have just come to for the first time: for whoever asks next */
   entered: Cell | null = null
   private rounds: string[] = []
+  /** the races found so far, by the block they begin on: null where there is none */
+  races = new Map<string, Race | null>()
+  private laying = new Map<string, ReturnType<typeof lay>>()
+  /** the one you are in: standing in its ring, or on the clock */
+  race: Race | null = null
+  /** the last one you ran, to run it again */
+  last: Race | null = null
+  running = false
+  clock = 0
+  /** what happened to it on this step */
+  news: '' | 'ready' | 'go' | 'won' | 'lost' = ''
 
   constructor(seed: number) { super(new City(seed), false); this.tend() }
 
-  override restart() { super.restart(); this.found?.clear(); this.been?.clear(); this.rounds = [] }
+  override restart() { super.restart(); this.found?.clear(); this.been?.clear(); this.rounds = []; this.race = this.last = null; this.running = false }
+
+  override step(i: Input) {
+    super.step(i); this.news = ''
+    const p = this.player, off = (o: { x: number; z: number }) => Math.hypot(o.x - p.pos.x, o.z - p.pos.z)
+    const on = (r: Race) => p.grounded && off(r.start) < RACE.ring && Math.abs(p.pos.y - r.start.y) < 1.5
+    if (!this.race) { for (const r of this.races?.values() ?? []) if (r && on(r)) { this.race = this.last = r; this.running = false; this.clock = 0; this.news = 'ready'; break } return }
+    const r = this.race
+    if (!this.running) { if (off(r.start) > RACE.ring) { this.running = true; this.news = 'go' } return }
+    this.clock += DT
+    if (home(p.pos, r.finish)) { this.news = 'won'; this.race = null; this.running = false }
+    else if (this.clock > r.medals[2] * RACE.over || off(r.finish) > Math.hypot(r.start.x - r.finish.x, r.start.z - r.finish.z) + 120) { this.news = 'lost'; this.race = null; this.running = false }
+    else if (this.clock > 3 && on(r)) { this.running = false; this.clock = 0; this.news = 'ready' } // back in the ring: from the top
+  }
+  /** Drones leave you alone while you are on the clock. */
+  protected override hunt() { if (this.race) for (const d of this.drones) d.dazzle(); super.hunt() }
+
+  /** Back in the ring of the last race, ready to go. */
+  again() {
+    const r = this.last; if (!r) return false
+    this.player.spawn(r.start.x, r.start.y, r.start.z, r.start.yaw); this.race = r; this.running = false; this.clock = 0; this.news = ''
+    for (const d of this.drones) d.dazzle()
+    while (this.tend()); return true
+  }
+  /** Note a time. What it was worth: 0 to 2, or 3 for no medal, and whether it beats your last. */
+  score(r: Race, t: number) { const had = r.best, best = !had || t < had; if (best) r.best = t; return { medal: won(r, t), had, best } }
+
+  /** Look for races close by, a little at a time. */
+  private scout() {
+    const p = this.player.pos, w = this.world
+    const far = (o: Cell) => Math.hypot(o.x - p.x, o.z - p.z), end = performance.now() + RACE.budget
+    const list = [...w.cells.values()].filter((o) => far(o) < RACE.near && !this.races.has(o.key) && ((!o.i && !o.j) || w.dice(o.i, o.j, 6) < RACE.share)).sort((a, b) => far(a) - far(b))
+    for (const o of list) {
+      let g = this.laying.get(o.key); if (!g) this.laying.set(o.key, g = lay(w, o))
+      for (;;) {
+        const r = g.next()
+        if (r.done) { this.races.set(o.key, r.value); this.laying.delete(o.key); break }
+        if (r.value) break // waiting for more of the city: see to the next one
+        if (performance.now() > end) return
+      }
+      if (performance.now() > end) return
+    }
+  }
 
   /** Keep the city round the player. True if a block went up. */
   tend() {
@@ -215,6 +271,7 @@ export class Roam extends Run {
       const far = Math.hypot(o.x - p.x, o.z - p.z)
       if (o.round.length && far > 70 && far < 170 && !this.rounds.includes(o.key)) { this.drones.push(new Drone(w, o.round)); this.rounds.push(o.key); break }
     }
+    if (!grew) this.scout()
     return grew
   }
 
