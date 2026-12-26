@@ -102,7 +102,7 @@ function build(mood: string) {
   if (mood !== 'void') plain.clear()
   stage.load(run.world, m, mood === 'void'); gl.toneMappingExposure = m.exposure; post.strength = m.bloom
   const env = environment(gl, m)
-  body.light(env); sound.rain = m.rain
+  body.light(env)
   hunters.splice(0).forEach((h) => h.remove())
   for (const _ of run.world.patrols) { const h = new DroneView(env); h.add(stage.scene); hunters.push(h) }
   packets?.remove(); packets = run.world.homes.length ? new PacketView(run.world) : null
@@ -491,7 +491,7 @@ function draw(dt: number) {
     eye.update(p, dt, cam, feet, save)
     body.update(p, dt, cam, feet, eye.phase)
   }
-  stage.update(clock, dt, cam.position, vel.set(p.vel.x, p.vel.y, p.vel.z))
+  stage.update(clock, dt, cam.position, vel.set(p.vel.x, p.vel.y, p.vel.z)); sound.rain = stage.weather.rain; sound.gust = stage.weather.gust
   hunted(dt, k)
   if (run instanceof Chase) chased(run, dt)
   const job = run instanceof Heist ? run : null

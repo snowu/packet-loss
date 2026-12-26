@@ -6,6 +6,7 @@ const art = (n: string) => ART[`../art/${n}.png`]
 
 /** Pictures of our own, in the same big pixels: # takes the sign's colour, o is white. */
 const BITS: Record<string, string[]> = {
+  look: ['.....##.....', '.#...##...#.', '..#......#..', '....####....', '..########..', '.###oooo###.', '###oo##oo###', '###oo##oo###', '.###oooo###.', '..########..', '....####....', '............'],
   brain: ['...####.....', '..#o####.##.', '.#o##.#####.', '.###.##.####', '####.###.###', '##.####.####', '###.##.#####', '.####.###.##', '..#######.#.', '....##.##...', '......##....', '.......#....'],
   hand: ['.....##.....', '..##.##.##..', '..##.##.##..', '..##.##.##.#', '..##.##.####', '..#########.', '#.########..', '##########..', '.###oooo##..', '..##o##o#...', '...#oooo#...', '...######...'],
   needle: ['.........##.', '........####', '.......###.#', '......##o#..', '.....##oo#..', '....##oo##..', '...##oo##...', '...#oo##....', '...####.....', '..##........', '.##.........', '#...........'],
@@ -135,6 +136,41 @@ export function paint() {
     g.globalCompositeOperation = 'destination-out'; let n = 9; const r = () => ((n = (n * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff)
     for (let i = 0; i < 5200; i++) { g.globalAlpha = 0.25 + r() * 0.6; const s = r() ** 4 * 16 + 1; g.beginPath(); g.ellipse(r() * 1024, r() * 512, s * (0.5 + r()), s * 0.6, r() * 3, 0, 7); g.fill() }
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; t.needsUpdate = true
+  }
+  draw(); void document.fonts?.load(`850 40px 'Archivo Variable'`).then(draw)
+  return t
+}
+
+let walls: THREE.CanvasTexture | null = null
+/** What the runners paint on the walls you can run along: a 2 by 2 sheet of murals, worn through to the brick. */
+export function murals() {
+  if (walls) return walls
+  const c = document.createElement('canvas'); c.width = 2048; c.height = 1024
+  const g = c.getContext('2d', { willReadFrequently: false })!, t = walls = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8
+  // [the word, picture, ground, picture's colour, shade]
+  const SET: [string, string, string, string, string][] = [['RUN', 'runner', '#f2c230', '#1b1440', '#e07a2a'], ['HOLD ON', 'hand', '#38c6cf', '#f4efdc', '#1b5f8c'], ['LOOK UP', 'look', '#8d6ce0', '#ffe9a8', '#4a2f96'], ['STILL HERE', 'heart', '#efe6cf', '#2aa79b', '#d9a441']]
+  const draw = () => {
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.clearRect(0, 0, 2048, 1024); g.textBaseline = 'middle'; g.textAlign = 'center'
+    SET.forEach(([word, pic, ground, ink, shade], i) => {
+      g.save(); g.translate((i % 2) * 1024, Math.floor(i / 2) * 512); g.beginPath(); g.rect(10, 10, 1004, 492); g.clip()
+      g.fillStyle = ground; g.fillRect(0, 0, 1024, 512)
+      g.fillStyle = shade; for (let k = 0; k < 9; k++) { const y = 26 + k * 56, x = (k * 173) % 420; g.fillRect(x, y, 260 + (k * 97) % 330, 20); g.fillRect(x + 640, y + 26, 300, 9) } // speed, both ways
+      g.beginPath(); g.arc(256, 256, 226, 0, 7); g.fill()
+      const bits = BITS[pic], s = 31
+      for (const [ox, oy, a] of [[12, 12, 1], [0, 0, 0]]) bits.forEach((row, j) => [...row].forEach((ch, x) => { if (ch === '.') return; g.fillStyle = a ? 'rgba(10,8,30,.55)' : ch === 'o' ? '#fff' : ink; g.fillRect(256 - 6 * s + x * s + ox, 256 - (bits.length * s) / 2 + j * s + oy, s + 0.5, s + 0.5) }))
+      const w = word.split(' '), size = Math.min(230, 1020 / Math.max(...w.map((q) => q.length)) * 0.72, 400 / w.length)
+      g.font = `850 ${size}px 'Archivo Variable',sans-serif`
+      w.forEach((q, k) => { const y = 256 + (k - (w.length - 1) / 2) * size * 0.98; g.fillStyle = 'rgba(10,8,30,.6)'; g.fillText(q, 750 + 10, y + 10, 500); g.fillStyle = ink; g.fillText(q, 750, y, 500) })
+      g.restore()
+    })
+    g.globalCompositeOperation = 'destination-out'; let n = 5; const r = () => ((n = (n * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff)
+    for (let i = 0; i < 60; i++) { // flaked off in patches, a chip at a time, thickest in the middle
+      const x = r() * 2048, y = r() * 1024, wide = 20 + r() * 70, tall = 14 + r() * 40
+      for (let k = 0; k < 130; k++) { const a = r() * 6.283, d = r() ** 0.8, s = (1 - d) * 11 + 2; g.globalAlpha = 0.5 + r() * 0.5; g.fillRect(x + Math.cos(a) * d * wide, y + Math.sin(a) * d * tall, s * (0.6 + r() * 1.6), s * (0.4 + r() * 0.7)) }
+    }
+    for (let i = 0; i < 5000; i++) { g.globalAlpha = 0.2 + r() * 0.5; const s = r() ** 3 * 5 + 1; g.fillRect(r() * 2048, r() * 1024, s * 1.6, s) }
+    for (let i = 0; i < 150; i++) { g.globalAlpha = 0.12 + r() * 0.2; g.fillRect(r() * 2048, r() * 1024, 2 + r() * 5, 60 + r() * 200) } // where rain has run down
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; t.needsUpdate = true
   }
   draw(); void document.fonts?.load(`850 40px 'Archivo Variable'`).then(draw)
   return t
