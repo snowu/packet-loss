@@ -5,6 +5,7 @@ import { down } from '../src/sim/down'
 import { course, spire, stack } from '../src/sim/levels'
 import { needle } from '../src/sim/needle'
 import { relay } from '../src/sim/relay'
+import { spiral } from '../src/sim/spiral'
 import { works } from '../src/sim/works'
 import { idle, Player, type Ev, type Input } from '../src/sim/player'
 import { World } from '../src/sim/world'
@@ -167,7 +168,7 @@ export function limits() {
   out.push('', '## The courses, press by press', '', 'How much room each press on the way leaves, sooner and later added up, with everything else done well. Counted up to half a second. These are the tightest.', '')
   row('Course', 'Presses', 'Under 0.1 s', 'Under 0.2 s', 'The five tightest'); row('---', '---', '---', '---', '---')
   const NICE: Record<string, string> = { hop: 'vault', slide: 'slide', jump: 'jump', kick: 'climb and kick', turn: 'turn and kick', let: 'let go' }
-  for (const [name, make, way] of [['The way down', down, 'route'], ['Rooftops', course, 'route'], ['The works', works, 'route'], ['The works, high way', works, 'short'], ['The towers', spire, 'route'], ['The towers, short ways', spire, 'short'], ['The stack', stack, 'route'], ['The relay', relay, 'route'], ['The relay, short way', relay, 'short'], ['The needle', needle, 'route']] as const) {
+  for (const [name, make, way] of [['The way down', down, 'route'], ['Rooftops', course, 'route'], ['The works', works, 'route'], ['The works, high way', works, 'short'], ['The towers', spire, 'route'], ['The towers, short ways', spire, 'short'], ['The stack', stack, 'route'], ['The spiral', spiral, 'route'], ['The spiral, straight up', spiral, 'short'], ['The relay', relay, 'route'], ['The relay, short way', relay, 'short'], ['The needle', needle, 'route']] as const) {
     const w = make(), all = presses(w, w[way]).map((q) => ({ ...q, all: q.soon + q.late })).sort((a, b) => a.all - b.all)
     const near = (n: number) => { const o = w[way][n]; let g = w.gates[0], d = Infinity; for (const q of w.gates) { const e = Math.hypot(q.x - o.x, q.z - o.z) + Math.abs(q.y - o.y); if (e < d) { d = e; g = q } } return g.name }
     row(name, all.length, all.filter((q) => q.all < 0.1).length, all.filter((q) => q.all < 0.2).length, all.slice(0, 5).map((q) => `${NICE[q.act]} near ${near(q.n)} ${s2(q.all)}`).join('; '))

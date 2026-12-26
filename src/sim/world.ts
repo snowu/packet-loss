@@ -52,6 +52,8 @@ export class World {
   start = { x: 0, y: 0, z: 0, yaw: 0 }
   /** nothing below but a drop, and nobody has said how low is lost: a fall is over once there is nothing left to land on */
   open = false
+  /** a climb: any checkpoint further on counts, and takes those before it along. How you got there is your business */
+  climb = false
   /** how many solids were laid by hand, before `dress` added its plant and vents */
   laid = Infinity
 

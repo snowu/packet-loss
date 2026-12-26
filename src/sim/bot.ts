@@ -19,9 +19,9 @@ export class Bot {
   constructor(world: World, private route = world.route) { this.px = world.start.x; this.pz = world.start.z }
 
   /** After a fall: carry on from the first node beyond this spot. */
-  resume(x: number, z: number) {
+  resume(x: number, z: number, y?: number) {
     let best = 0, d = Infinity
-    this.route.forEach((r, i) => { const e = Math.hypot(r.x - x, r.z - z); if (e < d) { d = e; best = i } })
+    this.route.forEach((r, i) => { const e = Math.hypot(r.x - x, r.z - z, y === undefined ? 0 : (r.y - y) * 2); if (e < d) { d = e; best = i } })
     this.n = best; this.px = x; this.pz = z; this.hold = this.low = this.kick = this.flip = 0
   }
 
