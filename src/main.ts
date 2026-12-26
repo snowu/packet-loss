@@ -80,6 +80,7 @@ const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)) } cat
 const canvas = $<HTMLCanvasElement>('#view')
 const touch = matchMedia('(pointer: coarse)').matches
 const gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
+gl.debug.checkShaderErrors = import.meta.env.DEV // asking whether a shader is right means waiting for it
 gl.shadowMap.enabled = true
 gl.shadowMap.type = THREE.PCFShadowMap
 gl.toneMapping = THREE.NeutralToneMapping
@@ -280,6 +281,7 @@ card.addEventListener('input', (e) => {
 
 let was = place
 function begin(demo: boolean) {
+  waking = settling = null
   back.length = 0; here = () => show('title')
   const c = COURSES.find((o) => o.id === place)
   if (place === 'far') { // never the same twice, and a different night each time
@@ -485,12 +487,18 @@ function frame(now: number) {
   input.dx = input.dy = 0
   if (bot?.led && state === 'title' && !stage.busy) guide.update(p, dt, 0, 0, AHEAD)
   if (help > 0 && state === 'play' && (help -= dt) <= 0) { help = 0; trips = 0; instinct() }
+  settling ??= post.settle() // what the light and the sky asked of the graphics card comes first
+  if (!settling.next().done) { dark(); return }
   if (stage.busy) { // put the place up behind the dark, without holding the page still
-    stage.build(12); fade = 1; left = 0; $('#fade').style.opacity = '1'; document.body.classList.add('loading'); frames = slow = 0
-    return
+    stage.build(12); dark(); return
   }
-  document.body.classList.remove('loading')
+  waking ??= post.wake(stage.scene, cam)
+  for (let n = real < 0.022 ? 3 : 1; n; n--) if (!waking.next().done) { // the same dark, until everything in it can be drawn
+    if (n > 1) continue
+    dark(); return
+  } else break
   if (!warmed) warm()
+  document.body.classList.remove('loading')
   if (live) {
     left += dt
     let i: Input | null = null
@@ -639,7 +647,9 @@ function chased(r: Chase, dt: number) {
 let word = '', glare = 0, bagged = ''
 
 /** Things only some places have: get their shaders ready while the menu is up, and keep one of each so they stay ready. */
-let warmed: THREE.Group | null = null
+let warmed: THREE.Group | null = null, waking: Generator | null = null, settling: Generator | null = null
+/** Not ready to be seen yet. */
+function dark() { fade = 1; left = 0; $('#fade').style.opacity = '1'; document.body.classList.add('loading'); frames = slow = 0 }
 function warm() {
   const g = warmed = new THREE.Group(), env = environment(gl, stage.mood), at = { x: 0, y: 0, z: 0, r: 2, yaw: 0 }
   new DroneView(env).add(g)

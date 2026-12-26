@@ -8,6 +8,8 @@ export class Post {
   strength = 0.7
   fast = 0
   private main: THREE.WebGLRenderTarget
+  /** like `main`, and a few pixels big: somewhere to draw things for the first time */
+  private tiny: THREE.WebGLRenderTarget
   private mips: THREE.WebGLRenderTarget[] = []
   private cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
   private quad = new THREE.Mesh(new THREE.BufferGeometry())
@@ -19,6 +21,7 @@ export class Post {
     this.quad.geometry.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); this.quad.frustumCulled = false
     const opt = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }
     this.main = new THREE.WebGLRenderTarget(4, 4, { ...opt, samples: 4 })
+    this.tiny = new THREE.WebGLRenderTarget(4, 4, { ...opt, samples: 4 })
     for (let i = 0; i < 5; i++) this.mips.push(new THREE.WebGLRenderTarget(4, 4, { ...opt, depthBuffer: false }))
     const mat = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string, extra: THREE.ShaderMaterialParameters = {}) => new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader, depthTest: false, depthWrite: false, ...extra })
     this.down = mat({ t: { value: null }, px: { value: new THREE.Vector2() }, first: { value: 0 } }, `varying vec2 uv_; uniform sampler2D t; uniform vec2 px; uniform float first;
@@ -52,6 +55,56 @@ export class Post {
   warm(o: THREE.Object3D, scene: THREE.Scene, cam: THREE.Camera) {
     this.gl.setRenderTarget(this.main); const p = this.gl.compileAsync(o, cam, scene); this.gl.setRenderTarget(null)
     return p
+  }
+
+  private woken = new WeakMap<THREE.Material, Set<string>>()
+  /** What is in the scene that has never been drawn: one thing for each shader it needs. */
+  private asleep(scene: THREE.Scene) {
+    const list: { o: THREE.Mesh; m: THREE.Material; key: string }[] = [], met = new Set<string>()
+    scene.traverse((k) => {
+      const o = k as THREE.Mesh & THREE.InstancedMesh & THREE.Points
+      if (!o.isMesh && !o.isPoints && !(k as THREE.Line).isLine && !(k as THREE.Sprite).isSprite) return
+      const key = [o.isInstancedMesh, !!o.instanceColor, o.castShadow, o.receiveShadow, !!o.geometry.attributes.color].join()
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (!this.woken.get(m)?.has(key) && !met.has(m.uuid + key)) { met.add(m.uuid + key); list.push({ o, m, key }) }
+    })
+    return list
+  }
+
+  /** Get everything ready to be drawn without holding the page still. A shader takes the graphics driver a while to make, and drawing
+      with one that is not ready stops the whole browser: so ask for them all, wait, then draw each thing once, one a step, a few pixels big. */
+  *wake(scene: THREE.Scene, cam: THREE.Camera): Generator {
+    if (!this.asleep(scene).length) return
+    let made = false
+    const end = performance.now() + 15000, done = () => { made = true } // never wait for ever: a slow first picture beats none
+    for (const m of [this.down, this.up, this.out]) { this.quad.material = m; this.gl.setRenderTarget(m === this.out ? null : this.mips[0]); this.gl.compile(this.quad, this.cam) }
+    yield
+    this.warm(scene, scene, cam).then(done, done)
+    while (!made && performance.now() < end) yield
+    const t = this.tiny
+    for (const { o, m, key } of this.asleep(scene)) {
+      const seen = new Map<THREE.Object3D, boolean>(), cull = o.frustumCulled
+      scene.traverse((k) => { if ((k as THREE.Mesh).geometry) { seen.set(k, k.visible); k.visible = false } })
+      for (let k: THREE.Object3D | null = o; k; k = k.parent) { if (!seen.has(k)) seen.set(k, k.visible); k.visible = true }
+      o.frustumCulled = false
+      this.gl.setRenderTarget(t); this.gl.render(scene, cam); this.gl.setRenderTarget(null)
+      o.frustumCulled = cull
+      for (const [k, v] of seen) k.visible = v
+      yield* this.settle(end)
+      const had = this.woken.get(m) ?? new Set(); had.add(key); this.woken.set(m, had)
+    }
+    if (this.ran) return
+    this.ran = true
+    for (const [m, to] of [[this.down, this.mips[1]], [this.up, this.mips[0]], [this.out, null]] as const) { m.uniforms.t.value = this.mips[2].texture; this.pass(m, to); yield* this.settle(end) }
+    this.out.uniforms.t.value = this.main.texture
+  }
+
+  private ran = false;
+  /** Wait for the graphics card to be through with what it was given. Handed more than it can keep up with, it stalls the page. */
+  *settle(end = performance.now() + 5000): Generator {
+    const g = this.gl.getContext() as WebGL2RenderingContext, f = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0)
+    g.flush(); yield
+    while (f && !g.isContextLost() && g.getSyncParameter(f, g.SYNC_STATUS) !== g.SIGNALED && performance.now() < end) yield
+    g.deleteSync(f)
   }
 
   private pass(m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null, clear = true) {
