@@ -342,7 +342,7 @@ export class Player {
     p.y += v.y * DT
     if (v.y > 0) {
       // ceilings
-      for (const s of this.world.solids) {
+      for (const s of this.world.close(p.x, p.z)) {
         if (s.y >= from + this.height - 0.03 && s.y < p.y + this.height && this.world.near(s, p.x, p.z, BODY.radius) && this.world.outside(s, p.x, p.z) < BODY.radius - 0.04) {
           p.y = s.y - this.height; v.y = 0
         }

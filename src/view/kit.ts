@@ -181,8 +181,12 @@ export class Kit {
   }
 
   /** Small things far off are lost in the haze: leave them out. */
-  cull(eye: THREE.Vector3, far: number) {
-    for (const m of this.meshes) { const s = m.boundingSphere!; m.visible = m.userData.way || s.center.distanceTo(eye) - s.radius < (m.userData.big ? far * 2.4 : far) }
+  /** `dim`: how far off the small ones still throw a shadow. */
+  cull(eye: THREE.Vector3, far: number, way = true, dim = Infinity) {
+    for (const m of this.meshes) {
+      const s = m.boundingSphere!, d = s.center.distanceTo(eye) - s.radius; m.visible = m.userData.way && way || d < (m.userData.big ? far * 2.4 : far)
+      if (dim < Infinity) m.castShadow = (m.userData.cast ??= m.castShadow) && d < (m.userData.way ? dim * 2 : dim)
+    }
   }
 }
 

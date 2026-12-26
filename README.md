@@ -6,7 +6,7 @@ First-person rooftop parkour across a neon city in the rain. The movement owes a
 
 - **Ten courses** made by hand, from The way down (easy) to The needle (expert) and Dead air (impossible, but a bot does it by your rules), with medals, splits at each checkpoint and the ghost of your best run. You can also race a rival who knows every cut, or have it run just ahead and show you the way (`src/sim/rival.ts`).
 - **Endless** builds a new course ahead of you as you run, with a swarm behind you.
-- **Free run** is a whole district with no clock: find 24 packets and deliver them while drones look for you.
+- **Free run** is a city with no edge and no clock, new every time: explore it block by block, find packets and deliver them while drones look for you.
 - **Heist** is a night of deliveries with drones on your tail, and upgrades to buy with the pay.
 - **A course builder**, on a computer, to make your own.
 
@@ -44,7 +44,7 @@ On a phone, move your thumb slowly to aim and flick it to turn fast. The view al
 
 ## Work on it
 
-- `src/sim/` is the game: no three.js and no DOM, stepped 120 times a second. `config.ts` holds every number worth tuning, `levels.ts`, `down.ts`, `works.ts`, `spiral.ts`, `beacon.ts`, `relay.ts`, `needle.ts` and `deadair.ts` lay out the courses, and `district.ts` the free-run district.
+- `src/sim/` is the game: no three.js and no DOM, stepped 120 times a second. `config.ts` holds every number worth tuning, `levels.ts`, `down.ts`, `works.ts`, `spiral.ts`, `beacon.ts`, `relay.ts`, `needle.ts` and `deadair.ts` lay out the courses, `blocks.ts` holds the hand-made blocks of the free-run city, `city.ts` joins them up without end, and `district.ts` is where the Heist takes place.
 - `src/view/` draws it. `mood.ts` sets each place's colours and weather, `surface.ts` is the one material the city is made of, `kit.ts` holds the modelled parts, `hand.ts`, `leg.ts` and `body.ts` the runner. `src/audio.ts` makes every sound; there are no audio files.
 - `npm test` has a bot run every way through every course by the player's own rules, again with hurried timing, checks that each shortcut saves time, checks each move, mashes random buttons to look for ways to get stuck, checks that the camera never jolts, and runs the courses with nobody touching the look.
 - `npm run single` packs the game into one file, `dist/packet-loss.html`.

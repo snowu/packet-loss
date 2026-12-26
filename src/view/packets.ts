@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { World } from '../sim/world'
+import { City } from '../sim/city'
 import { RED } from './scene'
 import { U } from './surface'
 
@@ -13,7 +14,8 @@ export class PacketView {
   private cage: THREE.InstancedMesh
   private shaft: THREE.InstancedMesh
   private homes: THREE.InstancedMesh
-  private rings: THREE.Mesh[] = []
+  private rings: THREE.InstancedMesh[] = []
+  private lit: (n: number) => boolean = () => true
   private burst: THREE.Points
   private pop = 9
   private size: number[]
@@ -21,7 +23,7 @@ export class PacketView {
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(); private v = new THREE.Vector3(); private k = new THREE.Vector3()
 
   constructor(private w: World) {
-    const n = w.packets.length, own = <T extends { dispose(): void }>(o: T) => { this.owned.push(o); return o }
+    const vast = w instanceof City, n = vast ? 64 : w.packets.length, own = <T extends { dispose(): void }>(o: T) => { this.owned.push(o); return o }
     this.size = w.packets.map(() => 1)
     const bright = own(new THREE.MeshBasicMaterial({ color: COLOR.clone().multiplyScalar(1.9) })), dark = own(new THREE.MeshLambertMaterial({ color: 0x1b2540, emissive: 0x0c4a58 }))
     // a lit core in a frame of bars, like a crate for something precious
@@ -36,11 +38,9 @@ export class PacketView {
     })), count)
     this.shaft = beam(COLOR, 0.16, 26, 0.55, n)
     const red = new THREE.Color(RED), ring = own(new THREE.RingGeometry(1.75, 2, 56).rotateX(-Math.PI / 2)), dot = own(new THREE.RingGeometry(0.45, 0.62, 40).rotateX(-Math.PI / 2)), paint = own(new THREE.MeshBasicMaterial({ color: red.clone().multiplyScalar(1.3) }))
-    const homes = this.homes = beam(red, 0.5, 44, 0.5, w.homes.length)
-    w.homes.forEach((h, i) => {
-      homes.setMatrixAt(i, this.m.makeTranslation(h.x, h.y + 2.95, h.z))
-      for (const g of [ring, dot]) { const o = new THREE.Mesh(g, paint); o.position.set(h.x, h.y + 0.02, h.z); this.group.add(o); this.rings.push(o) }
-    })
+    const homes = this.homes = beam(red, 0.5, 44, 0.5, vast ? 32 : w.homes.length)
+    for (const g of [ring, dot]) { const o = new THREE.InstancedMesh(g, paint, vast ? 32 : w.homes.length); o.frustumCulled = false; this.group.add(o); this.rings.push(o); this.owned.push(o) }
+    this.place()
     const at = new Float32Array(48 * 3), dir = new Float32Array(48 * 3)
     for (let i = 0; i < 48; i++) { const y = (i + 0.5) / 24 - 1, r = Math.sqrt(1 - y * y), a = i * 2.4; dir.set([Math.cos(a) * r, y, Math.sin(a) * r], i * 3) }
     const bg = own(new THREE.BufferGeometry()); bg.setAttribute('position', new THREE.BufferAttribute(at, 3)); bg.setAttribute('dir', new THREE.BufferAttribute(dir, 3))
@@ -55,22 +55,33 @@ export class PacketView {
 
   /** Light only some of the rings. */
   open(on: (n: number) => boolean) {
+    this.lit = on; this.place()
+  }
+  /** In a city with no end only what is near is drawn. */
+  private far(o: { x: number; z: number }) { return this.w instanceof City && Math.hypot(o.x - this.eye.x, o.z - this.eye.z) > 260 }
+  private eye = { x: 0, z: 0 }
+  private place() {
+    let n = 0
     this.w.homes.forEach((h, i) => {
-      this.homes.setMatrixAt(i, this.m.makeScale(on(i) ? 1 : 0, on(i) ? 1 : 0, on(i) ? 1 : 0).setPosition(h.x, h.y + 2.95, h.z))
-      for (const k of [0, 1]) this.rings[i * 2 + k].visible = on(i)
+      if (!this.lit(i) || this.far(h) || n >= this.homes.instanceMatrix.count) return
+      this.homes.setMatrixAt(n, this.m.makeTranslation(h.x, h.y + 2.95, h.z)); for (const r of this.rings) r.setMatrixAt(n, this.m.makeTranslation(h.x, h.y + 0.02, h.z)); n++
     })
-    this.homes.instanceMatrix.needsUpdate = true
+    for (const o of [this.homes, ...this.rings]) { o.count = n; o.instanceMatrix.needsUpdate = true }
   }
 
-  update(t: number, dt: number, gone: (n: number) => boolean) {
+  update(t: number, dt: number, gone: (n: number) => boolean, eye = this.eye) {
+    let n = 0
+    if (this.w instanceof City && Math.hypot(eye.x - this.eye.x, eye.z - this.eye.z) > 12) { this.eye = { x: eye.x, z: eye.z }; this.place() }
     this.w.packets.forEach((p, i) => {
+      if (this.far(p) || n >= this.core.instanceMatrix.count) return
+      this.size[i] ??= gone(i) ? 0 : 1
       const s = this.size[i] += ((gone(i) ? 0 : 1) - this.size[i]) * (1 - Math.exp(-8 * dt)), k = gone(i) && s < 0.02 ? 0 : s
       this.q.setFromEuler(this.e.set(0.5, t * 0.9 + i, 0.6)); this.v.set(p.x, p.y + 1 + Math.sin(t * 1.7 + i) * 0.09, p.z)
-      this.cage.setMatrixAt(i, this.m.compose(this.v, this.q, this.k.setScalar(k)))
-      this.q.setFromEuler(this.e.set(0, -t * 1.6 + i, 0)); this.core.setMatrixAt(i, this.m.compose(this.v, this.q, this.k))
-      this.shaft.setMatrixAt(i, this.m.compose(this.v, this.q.identity(), this.k))
+      this.cage.setMatrixAt(n, this.m.compose(this.v, this.q, this.k.setScalar(k)))
+      this.q.setFromEuler(this.e.set(0, -t * 1.6 + i, 0)); this.core.setMatrixAt(n, this.m.compose(this.v, this.q, this.k))
+      this.shaft.setMatrixAt(n++, this.m.compose(this.v, this.q.identity(), this.k))
     })
-    for (const o of [this.core, this.cage, this.shaft]) o.instanceMatrix.needsUpdate = true
+    for (const o of [this.core, this.cage, this.shaft]) { o.count = n; o.instanceMatrix.needsUpdate = true }
     this.pop += dt * 2.2; this.burst.visible = this.pop < 1; (this.burst.material as THREE.ShaderMaterial).uniforms.t.value = Math.min(1, this.pop)
   }
 
