@@ -6,7 +6,7 @@ import { Bot } from './sim/bot'
 import { Guide } from './sim/guide'
 import { DT, NIGHTS } from './sim/config'
 import { Chase } from './sim/endless'
-import { district, PACKETS } from './sim/district'
+import { QUARTERS, Roam } from './sim/city'
 import { Heist, TERMS } from './sim/heist'
 import { buy, has, next, UPGRADES, type Owned } from './sim/kit'
 import { course, spire, stack, yard } from './sim/levels'
@@ -48,7 +48,7 @@ type Sense = 'off' | 'stuck' | 'on'
 interface Best { best: number; splits: number[]; ghost: number[]; /** what you were doing at each point; runs from before it was kept have none */ acts?: number[] }
 /** Who runs with you on the courses. */
 type Chased = 'best' | 'race' | 'show' | 'none'
-interface Save { rival: Chased; records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; flashes: boolean; guide: boolean; sense: Sense; hints: Record<string, number>; found: number[]; far: number; runs: number; heist: number; pay: number; kit: Owned; cleared: number; nights: number[] }
+interface Save { rival: Chased; records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; flashes: boolean; guide: boolean; sense: Sense; hints: Record<string, number>; city: { packets: number; blocks: number }; far: number; runs: number; heist: number; pay: number; kit: Owned; cleared: number; nights: number[] }
 const COURSES = [ // easiest first
   { id: 'zero', name: 'The way down', make: down, mood: 'dusk', set: 'Easy' },
   { id: 'one', name: 'Rooftops', make: course, mood: 'storm', set: 'Easy' },
@@ -61,7 +61,7 @@ const COURSES = [ // easiest first
   { id: 'four', name: 'The needle', make: needle, mood: 'dark', set: 'Expert' }, // for experts: quick to throw you off, and quick to put you back
   { id: 'nine', name: 'Dead air', make: deadair, mood: 'storm', set: 'Impossible' },
 ]
-const save: Save = { rival: 'best', records: {}, sens: 1, fov: 76, motion: 1, volume: 0.8, invert: false, music: true, flashes: !matchMedia('(prefers-reduced-motion: reduce)').matches, guide: matchMedia('(pointer: coarse)').matches, sense: 'stuck', hints: {}, found: [], far: 0, runs: 0, heist: 0, pay: -1, kit: {}, cleared: -1, nights: [] }
+const save: Save = { rival: 'best', records: {}, sens: 1, fov: 76, motion: 1, volume: 0.8, invert: false, music: true, flashes: !matchMedia('(prefers-reduced-motion: reduce)').matches, guide: matchMedia('(pointer: coarse)').matches, sense: 'stuck', hints: {}, city: { packets: 0, blocks: 0 }, far: 0, runs: 0, heist: 0, pay: -1, kit: {}, cleared: -1, nights: [] }
 try {
   const { best: _b, splits: _s, ghost: _g, course: _, ...rest } = JSON.parse(localStorage.getItem(KEY) ?? '{}')
   Object.assign(save, rest)
@@ -132,7 +132,7 @@ function build(mood: string) {
   const env = environment(gl, m)
   body.light(env)
   hunters.splice(0).forEach((h) => h.remove())
-  for (const _ of run.world.patrols) { const h = new DroneView(env); h.add(stage.scene); hunters.push(h) }
+  for (let n = run instanceof Roam ? 3 : run.world.patrols.length; n > 0; n--) { const h = new DroneView(env); h.add(stage.scene); hunters.push(h) }
   packets?.remove(); packets = run.world.homes.length ? new PacketView(run.world) : null
   if (packets) stage.scene.add(packets.group)
   aim = ''
@@ -228,14 +228,14 @@ function show(s: State) {
   if (s !== 'edit') editor.off()
   hud.hidden = s !== 'play'; $('#touch').hidden = !(touch && s === 'play')
   const far = run instanceof Chase, job = run instanceof Heist
-  document.body.classList.toggle('heist', job); $('#goals').hidden = !job
-  $('#clock').hidden = !run.timed && !far; $('#trace').hidden = !run.drones.length && !far; document.body.classList.toggle('far', far); $('#trace b').textContent = far ? 'Swarm' : 'Trace'; word = shown = bagged = ''; $('#bag').hidden = !run.world.homes.length
+  document.body.classList.toggle('heist', job); $('#goals').hidden = !job && !(run instanceof Roam)
+  $('#clock').hidden = !run.timed && !far; $('#trace').hidden = !run.drones.length && !far && !(run instanceof Roam); document.body.classList.toggle('far', far); $('#trace b').textContent = far ? 'Swarm' : 'Trace'; word = shown = bagged = ''; $('#bag').hidden = !run.world.homes.length
   if (s !== 'play') { sound.noDrone(); $('#where').hidden = true; $('#lit').style.opacity = '0' }
   if (s !== 'play') { input.unlock(); hint.classList.remove('on') }
   if (s === 'play') card.innerHTML = ''
   if (s === 'title') { const gold = COURSES.filter((c) => medal(c.id, save.records[slot(c.id)]?.best ?? 0).name === 'Gold').length
     card.innerHTML = `<section><h1>Packet Loss</h1><p>You carry what the network can’t. Run the roofs, read the city, and don’t slow down.</p>
-    <div class="go"><button type="button" data-go="courses">Courses <small>${gold ? `${gold} of ${COURSES.length} gold` : `${COURSES.length}, against the clock`}</small></button><button type="button" data-go="far">Endless <small>${save.far ? `Best ${metres(save.far)}` : 'Outrun the swarm'}</small></button><button type="button" data-go="heist">Heist <small>${save.heist ? `Best ${creds(save.heist)}` : 'Deliver, and don’t get caught'}</small></button><button type="button" data-go="free">Free run <small>${save.found.length ? `${save.found.length} of ${PACKETS} packets` : 'Go anywhere'}</small></button>
+    <div class="go"><button type="button" data-go="courses">Courses <small>${gold ? `${gold} of ${COURSES.length} gold` : `${COURSES.length}, against the clock`}</small></button><button type="button" data-go="far">Endless <small>${save.far ? `Best ${metres(save.far)}` : 'Outrun the swarm'}</small></button><button type="button" data-go="heist">Heist <small>${save.heist ? `Best ${creds(save.heist)}` : 'Deliver, and don’t get caught'}</small></button><button type="button" data-go="free">Free run <small>${save.city.packets ? `Best ${count(save.city.packets)}` : 'A new city every time'}</small></button>
     <div class="pair"><button type="button" data-go="practice">Practice</button>${touch ? '' : '<button type="button" data-go="shelf">Course builder</button>'}</div></div>${settings()}</section>` }
   if (s === 'pause') card.innerHTML = `<section><h2>Paused</h2>${COURSES.some((c) => c.id === place) ? against() : ''}<div class="go"><button type="button" data-go="on">Carry on</button>${place === 'mine' ? '<button type="button" data-go="edit">Back to the builder</button>' : ''}${run.timed && run.gate ? '<button type="button" data-go="gate">Last checkpoint</button>' : ''}<button type="button" data-go="again">Restart</button><button type="button" data-go="title">Menu</button></div>${controls()}${settings()}</section>`
 }
@@ -263,11 +263,9 @@ card.addEventListener('click', (e) => {
   if (go === 'back') { (back.pop() ?? (() => show('title')))(); return }
   if (go === 'title') { const list = COURSES.some((c) => c.id === place) && state !== 'title'; trying = false; if (!COURSES.some((c) => c.id === place)) place = 'one'; begin(true); if (list) open(courses); return }
   if (go === 'yard' || go === 'hunt' || go === 'free' || go === 'far' || go === 'heist' || COURSES.some((c) => c.id === go)) {
-    if (go === 'free' && save.found.length >= PACKETS) { save.found = []; keep(); if (built === 'free') built = '' } // all home: hide them again
     trying = false; place = go; begin(false)
   }
   if (go === 'again') { if (place === 'mine') own(null); else begin(false) }
-  if (go === 'fresh') { save.found = []; keep(); built = ''; begin(false) }
   if (go === 'gate') { input.onBack(); show('play') }
   if (go === 'on') show('play')
   input.lock()
@@ -286,7 +284,9 @@ function begin(demo: boolean) {
   const c = COURSES.find((o) => o.id === place)
   if (place === 'far') { // never the same twice, and a different night each time
     run = new Chase((Math.random() * 0x7fffffff) | 0); build(['storm', 'dusk', 'dark', 'acid'][save.runs++ % 4]); built = place; said.clear(); beaten = false; keep()
-  } else if (built !== place) { run = place === 'heist' ? new Heist(Math.random, save.kit, tier) : place === 'free' ? new Run(district(), false, new Set(save.found)) : new Run(c ? c.make() : yard(place === 'hunt'), !!c); build(c ? c.mood : place === 'free' ? 'dark' : place === 'heist' ? 'storm' : 'acid'); built = place; said.clear() } else if (run instanceof Heist) run.wear(save.kit, tier); else run.restart()
+  } else if (place === 'free') { // nor is the city, with whatever weather it has tonight
+    run = new Roam((Math.random() * 0x7fffffff) | 0); build(['dusk', 'dark', 'storm', 'acid'][save.runs++ % 4]); built = place; said.clear(); keep()
+  } else if (built !== place) { run = place === 'heist' ? new Heist(Math.random, save.kit, tier) : new Run(c ? c.make() : yard(place === 'hunt'), !!c); build(c ? c.mood : place === 'heist' ? 'storm' : 'acid'); built = place; said.clear() } else if (run instanceof Heist) run.wear(save.kit, tier); else run.restart()
   if (place === 'heist') said.clear()
   bot = demo ? new Bot(run.world) : null; guide = new Guide(run.world)
   if (bot) bot.led = true // on the menu it runs as a phone player does: it presses, and the automatic look steers
@@ -369,12 +369,15 @@ function mineClick(t: HTMLElement) {
 
 const count = (n: number) => `${n} ${n === 1 ? 'packet' : 'packets'}`
 function deliver(n: number) {
-  const all = run.world.packets.length
-  save.found = [...run.found]; keep()
-  sound.gate(run.found.size === all); tell(`${count(n)} delivered`)
-  if (run.found.size < all) return
-  show('over')
-  card.innerHTML = `<section><h2>All ${all} delivered</h2><p>Every packet in the district, home. ${run.escapes ? `You lost the drones ${run.escapes === 1 ? 'once' : `${run.escapes} times`} on the way.` : ''}</p><div class="go"><button type="button" data-go="on">Keep running</button><button type="button" data-go="fresh">Hide them again</button><button type="button" data-go="title">Menu</button></div></section>`
+  const all = run.found.size, r = run as Roam
+  sound.gate(all % 10 < n); tell(all === n ? `${count(n)} delivered` : `${count(n)} delivered, ${all} in all`)
+  best(r)
+}
+
+/** What you got done in one city, if it is more than ever. */
+function best(r: Roam) {
+  const c = save.city, packets = Math.max(c.packets, r.found.size), blocks = Math.max(c.blocks, r.been.size)
+  if (packets > c.packets || blocks > c.blocks) { save.city = { packets, blocks }; keep() }
 }
 
 function ended(r: Chase) {
@@ -409,21 +412,36 @@ function heist(r: Heist) {
 
 const spot = new THREE.Vector3()
 let aim = ''
-/** Where to go: a tag over each package on offer, or over the ring, held at the edge of the screen when it is out of view. */
-function goals(r: Heist) {
-  const c = r.cargo, w = r.world, to = c ? [w.homes[c.home]] : r.offers.map((o) => w.packets[o.n]), now = c ? `h${c.home}` : 'none'
-  if (now !== aim) { aim = now; packets?.open((n) => c?.home === n) }
+/** A tag over each place to go, held at the edge of the screen when it is out of view. */
+function mark(to: { t: { x: number; y: number; z: number }; text: string; drop: boolean }[]) {
+  const at = run.player.pos
   document.querySelectorAll<HTMLElement>('#goals div').forEach((el, i) => {
-    const t = to[i]; el.hidden = !t || state !== 'play'
+    const g = to[i]; el.hidden = !g || state !== 'play'
     if (el.hidden) return
-    const far = `${Math.round(Math.hypot(t.x - r.player.pos.x, t.z - r.player.pos.z))} m`, text = c ? `Deliver · ${far}` : `${creds(r.offers[i].pay)} · ${far}`
+    const { t, drop } = g, text = `${g.text} · ${Math.round(Math.hypot(t.x - at.x, t.z - at.z))} m`
     if (el.textContent !== text) el.textContent = text
-    el.className = c ? 'drop' : ''
-    spot.set(t.x, t.y + (c ? 3.6 : 2.1), t.z).applyMatrix4(cam.matrixWorldInverse)
+    el.className = drop ? 'drop' : ''
+    spot.set(t.x, t.y + (drop ? 3.6 : 2.1), t.z).applyMatrix4(cam.matrixWorldInverse)
     const behind = spot.z > -0.1, side = spot.x; spot.applyMatrix4(cam.projectionMatrix)
     const W = innerWidth, H = innerHeight, x = behind ? (side < 0 ? 0 : W) : (spot.x * 0.5 + 0.5) * W, y = behind ? H * 0.45 : (0.5 - spot.y * 0.5) * H
     el.style.transform = `translate(${Math.max(70, Math.min(W - (touch ? 170 : 70), x)).toFixed(1)}px, ${Math.max(110, Math.min(H * 0.62, y)).toFixed(1)}px) translate(-50%, -50%)`
   })
+}
+/** In the city: the nearest packet, the nearest ring once you carry something, and the name of a block you had not been to. */
+function roam(r: Roam) {
+  const w = r.world, n = r.next, to = n < 0 ? [] : [{ t: w.packets[n], text: 'Packet', drop: false }]
+  if (r.bag.length) to.unshift({ t: w.homes[r.ring], text: 'Deliver', drop: true })
+  mark(to)
+  if (state !== 'play') return
+  if (r.entered && hintT <= 0) { tell(r.been.size === 1 ? QUARTERS[r.entered.block.at] : r.entered.block.name); r.entered = null; best(r) }
+  const t = `<b>${r.bag.length}</b> on you · ${r.found.size} delivered<small>${r.been.size} ${r.been.size === 1 ? 'block' : 'blocks'} explored</small>`
+  if (t !== bagged) { bagged = t; $('#bag').innerHTML = t }
+}
+/** Where to go: a tag over each package on offer, or over the ring, held at the edge of the screen when it is out of view. */
+function goals(r: Heist) {
+  const c = r.cargo, w = r.world, to = c ? [w.homes[c.home]] : r.offers.map((o) => w.packets[o.n]), now = c ? `h${c.home}` : 'none'
+  if (now !== aim) { aim = now; packets?.open((n) => c?.home === n) }
+  mark(to.map((t, i) => ({ t, text: c ? 'Deliver' : creds(r.offers[i].pay), drop: !!c })))
   if (state !== 'play') return
   $('#clock').hidden = !c
   const t = `<b>${creds(r.cash)}</b> · job ${Math.min(r.night.length, r.jobs + 1)} of ${r.night.length}${r.strikes ? r.chances > 1 ? ` · ${r.chances} chances left` : ' · last chance' : ''}${c ? `<small class="${c.kept ? 'kept' : c.terms === 'shake' ? '' : 'lost'}">${TERMS[c.terms]}</small>` : ''}`
@@ -546,6 +564,7 @@ function frame(now: number) {
     if (bot && run.done && run.player.speed < 0.5) encore()
   }
   if (run instanceof Chase && live) { if (run.tend()) guide.more(); stage.follow(run.dist); stage.build(touch ? 2 : 1.5) }
+  if (run instanceof Roam && live) { run.tend(); stage.round(p.pos.x, p.pos.z); stage.build(touch ? 2 : 1.5) }
   draw(state === 'pause' || state === 'over' ? 0 : dt)
 }
 
@@ -586,9 +605,9 @@ function draw(dt: number) {
   hunted(dt, k)
   if (run instanceof Chase) chased(run, dt)
   const job = run instanceof Heist ? run : null
-  packets?.update(clock, dt, job ? (n) => !!job.cargo || !job.offers.some((o) => o.n === n) : (n) => run.bag.includes(n) || run.found.has(n))
+  packets?.update(clock, dt, job ? (n) => !!job.cargo || !job.offers.some((o) => o.n === n) : (n) => run.bag.includes(n) || run.found.has(n), cam.position)
   if (job) goals(job)
-  else if (packets && state === 'play') { const t = `<b>${run.bag.length}</b> on you · ${run.found.size} of ${run.world.packets.length} delivered`; if (t !== bagged) { bagged = t; $('#bag').innerHTML = t } }
+  else if (run instanceof Roam) roam(run)
   chasing(dt)
   if (state === 'play') {
     hints()

@@ -128,7 +128,7 @@ export class Drone {
     let low = -Infinity
     for (const k of [0, 0.35, 0.7]) {
       const x = p.x + v.x * k, z = p.z + v.z * k
-      for (const s of w.solids) if (w.near(s, x, z, 1.2) && s.y < p.y + 0.6 && w.outside(s, x, z) < 1.1) low = Math.max(low, w.topAt(s, x, z) + 1.2)
+      for (const s of w.close(x, z)) if (w.near(s, x, z, 1.2) && s.y < p.y + 0.6 && w.outside(s, x, z) < 1.1) low = Math.max(low, w.topAt(s, x, z) + 1.2)
     }
     const y = Math.max(to.y, low), climb = clamp((y - p.y) * 3, -D.climb, D.climb), held = low > p.y + 0.4 ? 0.2 : 1
     const dx = to.x - p.x, dz = to.z - p.z, l = Math.hypot(dx, dz) || 1, s = Math.min(top, l * 1.6) * held

@@ -145,13 +145,16 @@ export class World {
   /** The highest floor under a round foot, no higher than `limit`. */
   floor(x: number, z: number, limit: number, r: number): { y: number; solid: Solid } | null {
     let y = -Infinity, solid: Solid | null = null
-    for (const s of this.solids) {
+    for (const s of this.close(x, z)) {
       if (!this.near(s, x, z, r)) continue
       const top = this.topAt(s, x, z)
       if (top <= limit && top > y && this.outside(s, x, z) < r) { y = top; solid = s }
     }
     return solid && { y, solid }
   }
+
+  /** What could matter within some 20 metres of here. In a very big place that is a short list. */
+  close(_x: number, _z: number) { return this.solids }
 
   /** Is there anything under someone falling here that they could still come down on? */
   below(p: V3, far: number) {
@@ -161,7 +164,7 @@ export class World {
 
   /** Is a standing column free of solids between two heights? */
   clear(x: number, z: number, y0: number, y1: number, r: number, skip?: Solid) {
-    for (const s of this.solids) {
+    for (const s of this.close(x, z)) {
       if (s === skip || !this.near(s, x, z, r)) continue
       if (s.y < y1 && this.topAt(s, x, z) > y0 && this.outside(s, x, z) < r) return false
     }
@@ -171,7 +174,7 @@ export class World {
   /** Every wall a flat ray meets at a given height, nearest first. */
   cast(x: number, z: number, dx: number, dz: number, max: number, y0: number, y1 = y0): Hit[] {
     const hits: Hit[] = []
-    for (const s of this.solids) {
+    for (const s of this.close(x, z)) {
       if (!this.near(s, x, z, max) || s.y > y0) continue
       const ox = x - s.x, oz = z - s.z
       const lx = ox * s.c - oz * s.s, lz = ox * s.s + oz * s.c
@@ -196,7 +199,7 @@ export class World {
   sight(a: V3, b: V3) {
     let best = 1
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, flat = dx * dx + dz * dz
-    for (const s of this.solids) {
+    for (const s of this.close((a.x + b.x) / 2, (a.z + b.z) / 2)) {
       const ox = a.x - s.x, oz = a.z - s.z, k = flat ? Math.max(0, Math.min(1, -(ox * dx + oz * dz) / flat)) : 0
       if ((ox + dx * k) ** 2 + (oz + dz * k) ** 2 > s.r * s.r) continue
       const lx = ox * s.c - oz * s.s, lz = ox * s.s + oz * s.c, vx = dx * s.c - dz * s.s, vz = dx * s.s + dz * s.c
@@ -212,7 +215,7 @@ export class World {
 
   /** Push a round body out of anything it overlaps. Calls back with each surface normal. */
   resolve(p: V3, y0: number, y1: number, r: number, skip: Solid | null, on: (nx: number, nz: number, s: Solid) => void) {
-    for (const s of this.solids) {
+    for (const s of this.close(p.x, p.z)) {
       if (s === skip || !this.near(s, p.x, p.z, r) || s.y >= y1) continue
       const dx = p.x - s.x, dz = p.z - s.z
       const lx = dx * s.c - dz * s.s, lz = dx * s.s + dz * s.c

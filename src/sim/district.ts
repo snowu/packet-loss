@@ -1,4 +1,4 @@
-// The free-run district: roofs with streets between, joined up so that there is always another way round.
+// The district the Heist takes place in: roofs with streets between, joined up so that there is always another way round.
 // Every way across is a link: it lays its own red, and says how a bot runs it, so the tests can try them all.
 import { dress } from './levels'
 import { World, type Do, type Look, type Node } from './world'
