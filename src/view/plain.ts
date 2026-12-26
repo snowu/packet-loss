@@ -36,7 +36,7 @@ const EDGES: [number, number, number][] = []
 for (const [a, b] of [[0, 1], [1, 3], [3, 2], [2, 0], [4, 5], [5, 7], [7, 6], [6, 4], [0, 4], [1, 5], [2, 6], [3, 7]]) for (const i of [a, b]) EDGES.push([i & 1 ? 0.5 : -0.5, i & 4 ? 1 : 0, i & 2 ? 0.5 : -0.5])
 
 /** What was clicked on: a piece by its number, or the start (-1). */
-export interface Pick { piece: number; at: THREE.Vector3; up: boolean }
+export interface Pick { piece: number; at: THREE.Vector3; up: boolean; n: THREE.Vector3 }
 
 export class Plain {
   group = new THREE.Group()
@@ -50,6 +50,7 @@ export class Plain {
   private targets: { mesh: THREE.Object3D; piece: (instance: number) => number }[] = []
   private signs = new Map<string, THREE.SpriteMaterial>()
   private ray = new THREE.Raycaster()
+  private at = new THREE.Matrix4()
 
   /** `labels`: say which checkpoint is which, and show the start. */
   show(plan: Plan, w: World, owner: number[], labels: boolean) {
@@ -146,7 +147,8 @@ export class Plain {
         if (skip?.has(piece) || (solid && (t.mesh as THREE.Mesh).material !== this.solid && ![...this.solids.values()].includes((t.mesh as THREE.Mesh).material as THREE.MeshLambertMaterial))) continue
         if (!best || h.distance < best.d) {
           const n = h.face?.normal.clone() ?? UP.clone()
-          best = { d: h.distance, piece, at: h.point.clone(), up: n.transformDirection(t.mesh.matrixWorld).y > 0.6 }
+          if (h.instanceId !== undefined && h.instanceId >= 0 && (t.mesh as THREE.InstancedMesh).isInstancedMesh) { (t.mesh as THREE.InstancedMesh).getMatrixAt(h.instanceId, this.at); const e = this.at.elements; n.set(n.x / (e[0] ** 2 + e[2] ** 2), n.y / e[5] ** 2, n.z / (e[8] ** 2 + e[10] ** 2)).transformDirection(this.at) }
+          n.transformDirection(t.mesh.matrixWorld); best = { d: h.distance, piece, at: h.point.clone(), up: n.y > 0.6, n }
         }
         break
       }

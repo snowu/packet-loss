@@ -14,7 +14,7 @@ On every course of ours you can run against your best run, the rival, or nobody.
 
 ## The course builder
 
-On a computer, the menu has a course builder (`src/edit/`). A course is a list of pieces (`src/sim/plan.ts`), kept in the browser, and `compile` turns it into a world the ordinary rules run in. `src/view/plain.ts` draws it as bare shapes. Any course of ours can be opened in it and changed. **Copy as text** gives the whole course as one line: that is how a course made there gets to be built into the game.
+On a computer, the menu has a course builder (`src/edit/`). A course is a list of pieces (`src/sim/plan.ts`), kept in the browser, and `compile` turns it into a world the ordinary rules run in. `src/view/plain.ts` draws it as bare shapes. `src/edit/snap.ts` lines pieces up with their neighbours, and says whether a gap can be jumped by the numbers in `config.ts`. Any course of ours can be opened in it and changed. **Copy as text** gives the whole course as one line: that is how a course made there gets to be built into the game.
 
 ## The look
 
