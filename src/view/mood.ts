@@ -1,4 +1,4 @@
-// What kind of night it is. Each place has its own: colours, weather and light. The palettes grew out of the 2D game's districts.
+// What kind of night it is. Each place has its own: colours, weather and light.
 
 export interface Mood {
   name: string

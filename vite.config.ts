@@ -12,12 +12,12 @@ export default defineConfig({
   assetsInclude: ['**/*.glb'],
   build: { target: 'es2022', chunkSizeWarningLimit: 900 },
   define: { __BUILD__: JSON.stringify(id) },
-  test: { include: ['tests/**/*.test.ts'] }, // legacy/ has its own
+  test: { include: ['tests/**/*.test.ts'] },
   plugins: [{
     name: 'offline',
     apply: 'build',
     generateBundle(_, bundle) {
-      // version.json keeps the shape the 2D game's update check expects: installed copies still ask for it
+      // installed copies ask for version.json to see whether there is a newer release
       this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ id, version, builtAt }) })
       const files = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', ...Object.keys(bundle).filter((f) => !f.endsWith('.html') && !/latin-ext|vietnamese/.test(f))]
       const sw = readFileSync(new URL('./src/sw.js', import.meta.url), 'utf8')

@@ -194,7 +194,7 @@ export function surface(lights: number, kind: 'plain' | 'bevel' | 'part' = 'plai
             else { gAdd += mix(uRim * .7, vec3(1.5, .30, .18), uSense) * (.85 + .15 * sin(uTime * 2. + u)); base *= 0.; }
           }
           else if (look > 9.5) { base *= .8 + .35 * vn(vW.xz * 4. + vW.y * 3.); gloss = .4; wet = n.y > .5 ? uWet : 0.; vec3 r = mirror(reflect(eye, n)); gAdd += r * base * 1.1 * (.25 + .75 * pow(1. - abs(dot(eye, n)), 3.)) + uRim * .05 * pow(1. - abs(dot(eye, n)), 2.); }
-          // outlines of light on the far towers, as the 2D skyline had
+          // outlines of light on the far towers
           if (look < .5 && vS.y > 0. && fw > .03) { float ed = top ? edge : min(e.y, e.x < e.z ? e.z : e.x); gAdd += uRim * (1. - smoothstep(fw * .5, fw * 1.4 + .08, ed)) * clamp((away - 40.) / 60., 0., 1.) * .55; }
 
           if (wet > 0. && n.y > .5) {

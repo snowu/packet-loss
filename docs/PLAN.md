@@ -1,6 +1,6 @@
-# The rebuild
+# The plan
 
-Packet Loss is now a first-person game. The 2D runner is parked in `legacy/`, still tested, still built, and playable at `/legacy/`. Nothing in `src/` may import from it: carry ideas across and rewrite them.
+Packet Loss is a first-person game. It began as a 2D runner, which was removed on 2026-12-26 at the owner's word; it is still in the git history.
 
 Decided by the owner: movement matters most (smooth, never clunky); Mirror's Edge is the reference; three.js stays, because it has no lag on a phone; environments are simple but must look superb.
 
@@ -12,23 +12,9 @@ Courses are made by hand, easy to expert, in this order on the menu: The way dow
 
 On a computer, the menu has a course builder (`src/edit/`). A course is a list of pieces (`src/sim/plan.ts`), kept in the browser, and `compile` turns it into a world the ordinary rules run in. `src/view/plain.ts` draws it as bare shapes. Any course of ours can be opened in it and changed. **Copy as text** gives the whole course as one line: that is how a course made there gets to be built into the game.
 
-## What carries over, and what is rebuilt
-
-| From the 2D game | In 3D |
-|---|---|
-| Physics, autopilot | **Rebuilt**: `src/sim/player.ts`, `bot.ts` |
-| Trials with ghosts and splits | **Rebuilt**: two courses, with medals. To do: more courses, the daily |
-| Synthesized sound and music | **Rebuilt**: `src/audio.ts` |
-| Installable, offline, self-updating | **Rebuilt**, and takes over from old installs |
-| Heist rules: trace, integrity, routes, contracts, deals, unlocks (`legacy/src/sim/`) | **Rules can carry over** almost as they are: they are plain numbers with no drawing. Hazards need 3D shapes |
-| Chrome upgrades | **Carry over** the ones that change movement, as edits to `config.ts` |
-| Five district palettes | **Rebuilt**: three moods so far in `src/view/mood.ts` (storm, dusk, acid rain) |
-| Course generator | **Rethink**: it lays out a flat strip. Likely hand-made roof pieces joined at random |
-| Pixel art, runner rig, billboards | The adverts are on the city's screens. The rest is not reused |
-
 ## The look
 
-Decided by the owner: not a copy of Mirror's Edge but the 2D game's cyberpunk rooftops, with neon, weather and stormy nights; proper hands, animation and modelled shapes. More detail is wanted still. It must stay free of lag on a phone: about 640,000 triangles and 270 draw calls at worst there now.
+Decided by the owner: not a copy of Mirror's Edge but cyberpunk rooftops, with neon, weather and stormy nights; proper hands, animation and modelled shapes. More detail is wanted still. It must stay free of lag on a phone: about 640,000 triangles and 270 draw calls at worst there now.
 
 ## Precision
 

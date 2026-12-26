@@ -1,6 +1,5 @@
 name: Deploy to GitHub Pages
 
-# The 3D game at the root, the parked 2D game at /legacy/.
 on:
   push:
     branches: [master]
@@ -24,15 +23,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            legacy/package-lock.json
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - run: npm ci && npm test && npm run build
-        working-directory: legacy
-      - run: cp -r legacy/dist dist/legacy
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name == 'push'
         with:
