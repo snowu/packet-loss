@@ -330,7 +330,7 @@ export class Scene {
         else if (k < 0.85) kit.put('fan', s.x, top + 0.04, s.z, s.yaw, metal, [fit, Math.min(1, fit), fit])
         else for (const e of [-0.25, 0.25]) kit.put('cowl', s.x + e * s.hx * 2 * s.c, top, s.z - e * s.hx * 2 * s.s, s.yaw + Math.floor(rnd() * 4) * Math.PI / 2, metal, Math.min(1, fit))
       }
-      if (screenish(s)) { this.behind(w, s, boxes, rnd, put, way); continue }
+      if (screenish(s)) { this.behind(w, s, boxes, rnd, put); continue }
       // red walls are panels on a steel frame, and the frame stands on feet
       if (s.look === 'red' && s.h > 1.6 && Math.min(s.hx, s.hz) < 0.6) {
         const wide = s.hx > s.hz, l = wide ? s.hx : s.hz, t = (wide ? s.hz : s.hx) - 0.05, n = Math.max(2, Math.round(l / 1.5))
@@ -539,7 +539,7 @@ export class Scene {
   }
   private gables = 0
 
-  private behind(w: World, s: Solid, boxes: Box[], rnd: () => number, put: Put, way: { x: number; z: number }[]) {
+  private behind(w: World, s: Solid, boxes: Box[], rnd: () => number, put: Put) {
     const kit = this.now.kit, wide = s.hx > s.hz, l = wide ? s.hx : s.hz, t = wide ? s.hz : s.hx, top = s.y + s.h, dark = 0x17162c
     // which side do they run on? the one with the way close by
     const near = [Infinity, Infinity]

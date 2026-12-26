@@ -1,4 +1,4 @@
-// The signs of the city: the 2D game's brands and its own pixel adverts, shown on LED screens and in neon.
+// The signs of the city: its brands and pixel adverts, shown on LED screens and in neon.
 import * as THREE from 'three'
 
 const ART = import.meta.glob<string>('../art/*.png', { eager: true, query: '?inline', import: 'default' })
