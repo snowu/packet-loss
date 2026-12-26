@@ -144,3 +144,6 @@ export const SWARM = {
   climb: 0.15, // the share of that it keeps up while you go up a wall
   start: 1.5, // it gives you this long to get going
 }
+
+/** The rival (see rival.ts). Showing the way, it starts `lead` seconds ahead, slows down once you are `far` metres behind, waits when you are `lost`, and will not leave on a jump or a cable until you are within `hold`. */
+export const RIVAL = { every: 0.05, lead: 0.9, close: 7, far: 11, hold: 14, lost: 17, near: 6 }

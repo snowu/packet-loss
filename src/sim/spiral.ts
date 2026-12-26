@@ -92,7 +92,7 @@ export function spiral(): World {
 
   // --- last lap, round the mast ---
   const h14 = 38.1, h15 = 41, h16 = 43.4
-  s[14].gate(7, -8, b, 12, h12 - 3, 'The mast')
+  s[14].gate(7, -6.4, b, 12, h12 - 3, 'The mast')
   w.way = 'main'
   block(14, C, B, 3, 9.5, b, h14); s[14].go(8.4, -3, 'run', b); s[14].go(8.4, 0.8, 'jump', b); s[14].go(7.6, 5.6, 'run', h14)
   s[15].go(7, -5, 'run', h14); block(15, C, B, -4.5, 0, b, h14, [C + 1, C + 1.2]); block(15, C, B, 0, 9.5, b, h15); s[15].go(7, -2, 'jump', h14)
