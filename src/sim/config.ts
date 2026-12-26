@@ -153,3 +153,7 @@ export const SWARM = {
 
 /** The rival (see rival.ts). Showing the way, it starts `lead` seconds ahead, slows down once you are `far` metres behind, waits when you are `lost`, and will not leave on a jump or a cable until you are within `hold`. */
 export const RIVAL = { every: 0.05, lead: 0.9, close: 7, far: 11, hold: 14, lost: 17, near: 6 }
+
+/** Races in the city. `medals`: how much longer than the bot you may take, never having seen the way. `chunk`: steps of it worked out at a time. `budget`: milliseconds a frame for that. `least` and `most`:
+ * seconds the bot may need. `share`: of the blocks that have one. `near`: from how far off it is worked out. `over`: it ends by itself at this much more than bronze. */
+export const RACE = { medals: [1.15, 1.4, 1.9], chunk: 15, budget: 0.9, least: 14, most: 50, share: 0.35, near: 130, ring: 2.2, reach: 2.7, over: 1.5 }

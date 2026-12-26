@@ -165,6 +165,14 @@ export class Scene {
     for (const c of all ? next : next.slice(0, 1)) this.open(null, c)
   }
 
+  /** They have been put down somewhere else: what is close by there comes first, behind the dark if it has to be built. */
+  jump(x: number, z: number) {
+    const w = this.whole; if (!(w instanceof City)) return
+    const missing = [...w.cells.values()].filter((c) => Math.hypot(c.x - x, c.z - z) < 110 && c.settled && !this.blocks.some((b) => b.cell === c))
+    for (const c of missing) this.open(null, c)
+    this.loading = missing.length > 0
+  }
+
   /** Get on with whatever is half built, for about this long. */
   build(ms: number) {
     // freeing buffers stalls the graphics card, so what is thrown away goes a few at a time

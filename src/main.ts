@@ -32,6 +32,8 @@ import { Eye } from './view/eye'
 import { environment } from './view/environment'
 import { Figure } from './view/figure'
 import { MOODS } from './view/mood'
+import { MEDAL } from './sim/race'
+import { RaceView } from './view/race'
 import { PacketView } from './view/packets'
 import { Plain } from './view/plain'
 import { Post } from './view/post'
@@ -48,7 +50,7 @@ type Sense = 'off' | 'stuck' | 'on'
 interface Best { best: number; splits: number[]; ghost: number[]; /** what you were doing at each point; runs from before it was kept have none */ acts?: number[] }
 /** Who runs with you on the courses. */
 type Chased = 'best' | 'race' | 'show' | 'none'
-interface Save { rival: Chased; records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; flashes: boolean; guide: boolean; sense: Sense; hints: Record<string, number>; city: { packets: number; blocks: number }; far: number; runs: number; heist: number; pay: number; kit: Owned; cleared: number; nights: number[] }
+interface Save { rival: Chased; records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; flashes: boolean; guide: boolean; sense: Sense; hints: Record<string, number>; city: { packets: number; blocks: number; races?: number; gold?: number }; far: number; runs: number; heist: number; pay: number; kit: Owned; cleared: number; nights: number[] }
 const COURSES = [ // easiest first
   { id: 'zero', name: 'The way down', make: down, mood: 'dusk', set: 'Easy' },
   { id: 'one', name: 'Rooftops', make: course, mood: 'storm', set: 'Easy' },
@@ -121,7 +123,7 @@ let state: State = 'title', place = 'one', built = 'one' // a course id, 'yard',
 let run = new Run(course(), true), bot: Bot | null = new Bot(run.world), guide = new Guide(run.world)
 bot.led = true
 const hunters: DroneView[] = []
-let packets: PacketView | null = null, swarm: Swarm | null = null
+let races: RaceView | null = null, packets: PacketView | null = null, swarm: Swarm | null = null
 const shelf = new Shelf(), plain = new Plain()
 stage.scene.add(plain.group)
 let mine = '', trying = false // your own course being run, and whether it is only being tried from the editor
@@ -135,6 +137,8 @@ function build(mood: string) {
   for (let n = run instanceof Roam ? 3 : run.world.patrols.length; n > 0; n--) { const h = new DroneView(env); h.add(stage.scene); hunters.push(h) }
   packets?.remove(); packets = run.world.homes.length ? new PacketView(run.world) : null
   if (packets) stage.scene.add(packets.group)
+  races?.remove(); races = run instanceof Roam ? new RaceView() : null
+  if (races) stage.scene.add(races.group)
   aim = ''
   swarm?.remove(); swarm = run instanceof Chase ? new Swarm(env) : null
   if (swarm) stage.scene.add(swarm.group)
@@ -228,8 +232,8 @@ function show(s: State) {
   if (s !== 'edit') editor.off()
   hud.hidden = s !== 'play'; $('#touch').hidden = !(touch && s === 'play')
   const far = run instanceof Chase, job = run instanceof Heist
-  document.body.classList.toggle('heist', job); $('#goals').hidden = !job && !(run instanceof Roam)
-  $('#clock').hidden = !run.timed && !far; $('#trace').hidden = !run.drones.length && !far && !(run instanceof Roam); document.body.classList.toggle('far', far); $('#trace b').textContent = far ? 'Swarm' : 'Trace'; word = shown = bagged = ''; $('#bag').hidden = !run.world.homes.length
+  document.body.classList.toggle('heist', job); document.body.classList.toggle('roam', run instanceof Roam); $('#goals').hidden = !job && !(run instanceof Roam)
+  $('#clock').hidden = !run.timed && !far && !(run instanceof Roam && run.running); $('#trace').hidden = !run.drones.length && !far && !(run instanceof Roam); document.body.classList.toggle('far', far); $('#trace b').textContent = far ? 'Swarm' : 'Trace'; word = shown = bagged = ''; $('#bag').hidden = !run.world.homes.length
   if (s !== 'play') { sound.noDrone(); $('#where').hidden = true; $('#lit').style.opacity = '0' }
   if (s !== 'play') { input.unlock(); hint.classList.remove('on') }
   if (s === 'play') card.innerHTML = ''
@@ -237,7 +241,7 @@ function show(s: State) {
     card.innerHTML = `<section><h1>Packet Loss</h1><p>You carry what the network can’t. Run the roofs, read the city, and don’t slow down.</p>
     <div class="go"><button type="button" data-go="courses">Courses <small>${gold ? `${gold} of ${COURSES.length} gold` : `${COURSES.length}, against the clock`}</small></button><button type="button" data-go="far">Endless <small>${save.far ? `Best ${metres(save.far)}` : 'Outrun the swarm'}</small></button><button type="button" data-go="heist">Heist <small>${save.heist ? `Best ${creds(save.heist)}` : 'Deliver, and don’t get caught'}</small></button><button type="button" data-go="free">Free run <small>${save.city.packets ? `Best ${count(save.city.packets)}` : 'A new city every time'}</small></button>
     <div class="pair"><button type="button" data-go="practice">Practice</button>${touch ? '' : '<button type="button" data-go="shelf">Course builder</button>'}</div></div>${settings()}</section>` }
-  if (s === 'pause') card.innerHTML = `<section><h2>Paused</h2>${COURSES.some((c) => c.id === place) ? against() : ''}<div class="go"><button type="button" data-go="on">Carry on</button>${place === 'mine' ? '<button type="button" data-go="edit">Back to the builder</button>' : ''}${run.timed && run.gate ? '<button type="button" data-go="gate">Last checkpoint</button>' : ''}<button type="button" data-go="again">Restart</button><button type="button" data-go="title">Menu</button></div>${controls()}${settings()}</section>`
+  if (s === 'pause') card.innerHTML = `<section><h2>Paused</h2>${COURSES.some((c) => c.id === place) ? against() : ''}<div class="go"><button type="button" data-go="on">Carry on</button>${place === 'mine' ? '<button type="button" data-go="edit">Back to the builder</button>' : ''}${run.timed && run.gate ? '<button type="button" data-go="gate">Last checkpoint</button>' : ''}${run instanceof Roam && run.last ? '<button type="button" data-go="rerun">Run the race again</button>' : ''}<button type="button" data-go="again">${place === 'free' ? 'New city' : 'Restart'}</button><button type="button" data-go="title">Menu</button></div>${controls()}${settings()}</section>`
 }
 
 card.addEventListener('click', (e) => {
@@ -266,6 +270,7 @@ card.addEventListener('click', (e) => {
     trying = false; place = go; begin(false)
   }
   if (go === 'again') { if (place === 'mine') own(null); else begin(false) }
+  if (go === 'rerun') { rerun(); show('play') }
   if (go === 'gate') { input.onBack(); show('play') }
   if (go === 'on') show('play')
   input.lock()
@@ -306,7 +311,7 @@ function encore() {
   if (on && card.contains(on)) on.focus({ preventScroll: true })
 }
 input.onPause = () => { if (state === 'play') show('pause') }
-input.onRestart = () => { if (place === 'mine') own(dropped); else begin(false) }
+input.onRestart = () => { if (run instanceof Roam && (run.race || clock < ran)) rerun(); else if (place === 'mine') own(dropped); else begin(false) }
 input.onBack = () => { if (!run.done && !run.over && !falling) { run.respawn(); tripped(); fade = 0.8; falling = 0 } }
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') show('pause'); sound.pause(document.hidden) })
 
@@ -377,7 +382,7 @@ function deliver(n: number) {
 /** What you got done in one city, if it is more than ever. */
 function best(r: Roam) {
   const c = save.city, packets = Math.max(c.packets, r.found.size), blocks = Math.max(c.blocks, r.been.size)
-  if (packets > c.packets || blocks > c.blocks) { save.city = { packets, blocks }; keep() }
+  if (packets > c.packets || blocks > c.blocks) { save.city = { ...c, packets, blocks }; keep() }
 }
 
 function ended(r: Chase) {
@@ -413,28 +418,55 @@ function heist(r: Heist) {
 const spot = new THREE.Vector3()
 let aim = ''
 /** A tag over each place to go, held at the edge of the screen when it is out of view. */
-function mark(to: { t: { x: number; y: number; z: number }; text: string; drop: boolean }[]) {
+interface Goal { t: { x: number; y: number; z: number }; text: string; drop: boolean; race?: boolean }
+function mark(to: Goal[]) {
   const at = run.player.pos
   document.querySelectorAll<HTMLElement>('#goals div').forEach((el, i) => {
     const g = to[i]; el.hidden = !g || state !== 'play'
     if (el.hidden) return
     const { t, drop } = g, text = `${g.text} · ${Math.round(Math.hypot(t.x - at.x, t.z - at.z))} m`
     if (el.textContent !== text) el.textContent = text
-    el.className = drop ? 'drop' : ''
+    el.className = g.race ? 'race' : drop ? 'drop' : ''
     spot.set(t.x, t.y + (drop ? 3.6 : 2.1), t.z).applyMatrix4(cam.matrixWorldInverse)
     const behind = spot.z > -0.1, side = spot.x; spot.applyMatrix4(cam.projectionMatrix)
     const W = innerWidth, H = innerHeight, x = behind ? (side < 0 ? 0 : W) : (spot.x * 0.5 + 0.5) * W, y = behind ? H * 0.45 : (0.5 - spot.y * 0.5) * H
     el.style.transform = `translate(${Math.max(70, Math.min(W - (touch ? 170 : 70), x)).toFixed(1)}px, ${Math.max(110, Math.min(H * 0.62, y)).toFixed(1)}px) translate(-50%, -50%)`
   })
 }
+let ran = 0 // until when R means the race you just ran
+/** Back in the ring of the last race. */
+function rerun() {
+  if (!(run instanceof Roam) || !run.again()) return
+  const p = run.player; ran = 0; left = 0; falling = 0; fade = 1; p.pitch = -0.04; stage.jump(p.pos.x, p.pos.z); hint.classList.remove('on')
+}
+/** What a race says as it goes. */
+function racing(r: Roam) {
+  const q = r.last!, m = q.medals
+  if (r.news === 'ready') { sound.pick(); tell(q.best ? `Race again. Your best is ${time(q.best)}` : `Race to the green hoop, by any way you like. ${MEDAL[0]} ${time(m[0])}`) }
+  if (r.news === 'go') sound.gate(false)
+  if (r.news === 'lost') { sound.lost(); ran = clock + 8; tell(`Race over.${touch ? '' : ' <kbd>R</kbd> to try it again'}`) }
+  if (r.news !== 'won') return
+  const s = r.score(q, r.clock), c = save.city; ran = clock + 8; sound.gate(s.best && s.medal < 3)
+  if (!s.had) c.races = (c.races ?? 0) + 1
+  if (s.medal === 0 && !(s.had && s.had <= m[0])) c.gold = (c.gold ?? 0) + 1
+  keep()
+  tell(`<b>${s.medal < 3 ? MEDAL[s.medal] : 'Made it'}, ${time(r.clock)}</b>${s.had ? s.best ? `, ${(s.had - r.clock).toFixed(2)} faster` : `, best ${time(s.had)}` : ''}${s.medal > 0 ? `. ${MEDAL[s.medal - 1]} is ${time(m[s.medal - 1])}` : ''}${touch ? '' : '. <kbd>R</kbd> to run it again'}`); hintT = 5
+}
 /** In the city: the nearest packet, the nearest ring once you carry something, and the name of a block you had not been to. */
 function roam(r: Roam) {
-  const w = r.world, n = r.next, to = n < 0 ? [] : [{ t: w.packets[n], text: 'Packet', drop: false }]
-  if (r.bag.length) to.unshift({ t: w.homes[r.ring], text: 'Deliver', drop: true })
+  const w = r.world, n = r.next, to: Goal[] = n < 0 ? [] : [{ t: w.packets[n], text: 'Packet', drop: false }], p = r.player.pos
+  if (r.race) to.splice(0, 9, { t: r.race.finish, text: 'Finish', drop: false, race: true }) // nothing else matters now
+  else {
+    const q = [...r.races.values()].filter((o) => o && o !== r.last).map((o) => ({ o: o!, d: Math.hypot(o!.start.x - p.x, o!.start.z - p.z) })).sort((a, b) => a.d - b.d)[0]
+    if (q && q.d < 170) to.push({ t: q.o.start, text: 'Race', drop: false, race: true })
+  }
+  if (r.bag.length && !r.race) to.unshift({ t: w.homes[r.ring], text: 'Deliver', drop: true })
   mark(to)
   if (state !== 'play') return
   if (r.entered && hintT <= 0) { tell(r.been.size === 1 ? QUARTERS[r.entered.block.at] : r.entered.block.name); r.entered = null; best(r) }
-  const t = `<b>${r.bag.length}</b> on you · ${r.found.size} delivered<small>${r.been.size} ${r.been.size === 1 ? 'block' : 'blocks'} explored</small>`
+  const done = [...r.races.values()].filter((o) => o?.best), ends = done.length, golds = done.filter((o) => o!.best <= o!.medals[0]).length
+  $('#clock').hidden = !r.running; $('#trace').hidden = r.running
+  const t = `<b>${r.bag.length}</b> on you · ${r.found.size} delivered<small>${r.been.size} ${r.been.size === 1 ? 'block' : 'blocks'} explored${ends ? ` · ${ends} ${ends === 1 ? 'race' : 'races'}${golds ? `, ${golds} gold` : ''}` : ''}</small>`
   if (t !== bagged) { bagged = t; $('#bag').innerHTML = t }
 }
 /** Where to go: a tag over each package on offer, or over the ring, held at the edge of the screen when it is out of view. */
@@ -550,6 +582,7 @@ function frame(now: number) {
       if (run.caught && !falling) { falling = 0.5; sound.caught(); tell(run instanceof Heist ? run.chances <= 1 ? 'Caught again' : `Caught${run.cargo ? '. Package lost' : ''}. ${run.chances > 2 ? 'Twice more' : 'Once more'} and it’s over` : run.bag.length ? `Caught. ${count(run.bag.length)} lost` : run.world.homes.length ? 'Caught' : 'Caught. Back to the start') }
       if (run instanceof Heist) { if (heist(run)) break }
       else if (run.took !== null) { packets?.took(run.took); sound.pick(); say('packet', 'Take packets to a red ring to deliver them') }
+      if (run instanceof Roam && run.news) racing(run)
       if (run.gave && !(run instanceof Heist)) { deliver(run.gave); if (state !== 'play') break }
       for (const d of run.drones) for (const e of d.events.splice(0)) {
         if (e === 'spot') { sound.spotted(); say('spot', 'Spotted! Break its line of sight or outrun it') }
@@ -605,6 +638,7 @@ function draw(dt: number) {
   hunted(dt, k)
   if (run instanceof Chase) chased(run, dt)
   const job = run instanceof Heist ? run : null
+  if (run instanceof Roam) races?.update(run, cam.position)
   packets?.update(clock, dt, job ? (n) => !!job.cargo || !job.offers.some((o) => o.n === n) : (n) => run.bag.includes(n) || run.found.has(n), cam.position)
   if (job) goals(job)
   else if (run instanceof Roam) roam(run)
@@ -613,11 +647,13 @@ function draw(dt: number) {
     hints()
     if (hintT > 0 && (hintT -= dt) <= 0) hint.classList.remove('on')
     splitT -= dt
-    const text = (run instanceof Chase ? metres(run.dist) : job ? fast(job) : time(run.time)) + (splitT > 0 ? splitText : '')
+    const out = run instanceof Roam && run.race ? run : null, next = out ? out.race!.medals.findIndex((m) => out.clock <= m) : -1 // on a race: the medal still to be had
+    const says = run instanceof Chase ? metres(run.dist) : job ? fast(job) : time(out ? out.clock : run.time), side = out ? next < 0 ? 'No medal' : `${MEDAL[next]} ${time(out.race!.medals[next])}` : splitT > 0 ? splitText : ''
+    const text = says + side
     if (text !== shown) {
       shown = text
-      $('#clock b').textContent = run instanceof Chase ? metres(run.dist) : job ? fast(job) : time(run.time)
-      const s = $('#clock span'); s.textContent = splitT > 0 ? splitText : ''; s.className = splitGood ? 'good' : 'bad'
+      $('#clock b').textContent = says
+      const s = $('#clock span'); s.textContent = side; s.className = (out ? next === 0 : splitGood) ? 'good' : out && next > 0 ? '' : 'bad'
     }
     // coming up to a leap that needs it: how fast you have to be, and whether you are
     const need = run.world.fasts.find((q) => Math.hypot(q.x - p.pos.x, q.z - p.pos.z) < q.r && Math.abs(q.y - p.pos.y) < 4)?.speed ?? 0, kmh = Math.round(p.speed * 3.6)
