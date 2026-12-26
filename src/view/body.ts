@@ -1,6 +1,6 @@
 // The runner's own arms and legs, posed from what the sim says they are doing.
 import * as THREE from 'three'
-import { ZIP } from '../sim/config'
+import { LAND, ZIP } from '../sim/config'
 import type { Player } from '../sim/player'
 import { Hand } from './hand'
 import { Leg, SHIN, THIGH, torso, type Stuff } from './leg'
@@ -86,6 +86,10 @@ const FIST = [1.05, 1.42, 1.45, 1.45, 1.42], LOOSE = [0.55, 0.62, 0.78, 0.9, 0.9
 const between = (a: number[], b: number[], k: number) => a.map((x, i) => mix(x, b[i], k))
 const UPPER = 0.27, FORE = 0.235, BENDS = 0.55, PRESSED = 1.05 // how far a wrist will go: held free, and with weight on it
 
+/** Very rare, and only for show. */
+export type Gag = 'heart' | 'thumb' | 'peace' | 'luck'
+const GAGS: Gag[] = ['heart', 'thumb', 'peace', 'luck'], RARE = 0.02
+
 export class Body {
   arms = new THREE.Group() // in camera space
   legs = new THREE.Group() // follows heading, not pitch
@@ -93,12 +97,16 @@ export class Body {
   private L: Leg[] = []
   private trunk: THREE.Group
   private feet = [v(0, -1.6, 0), v(0, -1.6, 0)]
-  private show = 1
   private sway = new THREE.Vector2()
   private last = new THREE.Vector2()
   private drop = 0
   private dropV = 0
   private knees = 0
+  private ball = 0 // how far the legs have come round with the view, in a roll
+  private wasRolling = false
+  private gagT = 0
+  /** once in a while she comes up out of a roll with a sign for you */
+  gag: Gag | null = null
 
   constructor() {
     const stuff: Stuff = { cloth: trouser, dark, plate, shoe, rubber, light: cyan }
@@ -126,6 +134,8 @@ export class Body {
   /** A knock from below: arms sink and come back. */
   hit(n: number) { this.dropV -= n * 0.32 }
 
+  sign(g: Gag) { this.gag = g; this.gagT = 1.15 }
+
   /** `cam` must already be placed. */
   update(p: Player, dt: number, cam: THREE.Object3D, feetPos: THREE.Vector3, phase: number) {
     const run = Math.min(1, p.speed / 10), s = Math.sin(phase), world = (x: number, y: number, z: number) => cam.worldToLocal(v(x, y, z))
@@ -135,7 +145,11 @@ export class Body {
     const settle = Math.exp(-9 * dt)
     this.sway.set(Math.max(-0.075, Math.min(0.075, this.sway.x * settle + dy * 0.09)), Math.max(-0.06, Math.min(0.06, this.sway.y * settle - dp * 0.09)))
     this.dropV += (-this.drop * 150 - this.dropV * 17) * dt; this.drop += this.dropV * dt
-    const mode = p.rollT > 0 ? 'roll' : p.mode
+    const mode = p.rollT > 0 ? 'roll' : p.mode, turned = 1 - p.rollT / LAND.roll
+    if (mode === 'roll' && !this.wasRolling && Math.random() < RARE) this.sign(GAGS[Math.floor(Math.random() * GAGS.length)])
+    this.wasRolling = mode === 'roll'
+    if (this.gag && (mode === 'ground' || mode === 'roll' && turned > 0.6 ? (this.gagT -= dt) <= 0 : mode !== 'roll')) this.gag = null
+    const showing = this.gag && (mode === 'ground' || turned > 0.6) ? this.gag : null
     for (const a of this.A) {
       const q = a.side, sw = s * q
       let o: Pose, tied = false // tied hands hold on to the world, so they do not sway
@@ -186,9 +200,13 @@ export class Body {
         case 'slide': // one hand skims the roof behind, the other balances
           o = q > 0 ? P(v(0.37, -0.17, -0.42), [0.5, -0.35, -0.6], REACH, 0.6) : P(v(-0.42, -0.36, -0.2), [-0.15, 0.7, 0.35], OPEN, 0.9)
           break
-        default: // roll: arms make the wheel
-          o = P(v(q * 0.13, -0.2, -0.27), [0.55, q * 1.05, q * -0.2], LOOSE, 0.1, 22)
+        default: // roll: palms go down to the roof, arms fold in over the knees, and one hand pushes off again
+          if (turned < 0.34) o = P(v(q * 0.2, mix(-0.24, -0.1, turned / 0.34), -0.43), [1.2, q * 0.3, 0], OPEN, 0.9, 30)
+          else if (turned < 0.74) o = P(v(q * 0.24, -0.33 - (q > 0 ? 0.03 : 0), -0.3), [0.7, q * 0.55, q * -1.25], FIST, 0, 20)
+          else o = q < 0 ? P(v(-0.31, -0.37, -0.36), [0.1, 0.25, 0.1], OPEN, 0.8, 20) : P(v(0.27, -0.33, -0.36), [0.5, 0.35, -1.1], LOOSE, 0.2)
       }
+      if (showing === 'heart') o = P(v(q * 0.13, -0.15, -0.34), [0.55, q * 1.05, q * -0.2], LOOSE, 0.1, 18)
+      else if (showing && q > 0) o = showing === 'thumb' ? P(v(0.17, -0.12, -0.4), [0.35, 0.9, -1.57], [0, 1.45, 1.5, 1.5, 1.45], 0.2, 18) : P(v(0.15, -0.13, -0.33), [1.3, 0, 0.15], [1.2, 0, 0, 1.55, 1.55], showing === 'luck' ? 3.2 : -1.7, 18)
       if (mode !== 'climb') a.held = -1
       if (!tied) { o.at.x += this.sway.x; o.at.y += this.sway.y + this.drop }
       const k = 1 - Math.exp(-o.quick * dt)
@@ -203,23 +221,25 @@ export class Body {
       a.limb.set(root, mid, end)
       // a wrist only bends so far: past that the hand follows the arm
       const fore = end.clone().sub(mid).normalize(), aim = AHEAD.clone().applyQuaternion(a.rot), off = aim.angleTo(fore)
-      const turn = new THREE.Quaternion(); const most = tied && mode !== 'wall' ? PRESSED : BENDS
+      const turn = new THREE.Quaternion(); const most = tied && mode !== 'wall' || mode === 'roll' || showing ? PRESSED : BENDS
       if (off > most) turn.setFromUnitVectors(aim, fore).slerp(new THREE.Quaternion(), most / off)
       a.limb.tip.quaternion.copy(turn).multiply(a.rot)
       a.hand.spread = a.spread; a.hand.pose()
     }
 
     // legs: drawn from the hips, below and a touch behind the eye
-    this.legs.position.copy(cam.position); this.legs.rotation.y = p.yaw
-    this.show = mix(this.show, p.rollT > 0 ? 0 : 1, 1 - Math.exp(-20 * dt))
-    this.legs.visible = this.show > 0.5
+    // in a roll they go over with you
+    const over = mode === 'roll'
+    this.ball = mix(this.ball, over && turned < 0.82 ? 1 : 0, 1 - Math.exp(-(over ? 26 : 16) * dt))
+    this.legs.position.copy(cam.position); this.legs.quaternion.setFromAxisAngle(UP, p.yaw)
+    if (this.ball > 0.01) this.legs.quaternion.slerp(cam.quaternion, this.ball)
     const ground = feetPos.y - cam.position.y + 0.085, low = p.mode === 'slide'
-    const hip0 = low ? Math.max(ground + 0.12, -0.55) : ground + (p.crouched ? 0.5 : 0.86)
+    const hip0 = over ? -0.62 : low ? Math.max(ground + 0.12, -0.55) : ground + (p.crouched ? 0.5 : 0.86)
     // legs come up a little for a jump, and right up into view when you pull them up. Posed for the eye alone: from outside it would look odd
-    const up = p.tuck ? 1 : p.mode === 'air' && p.t < 3 ? 0.4 * Math.min(1, Math.max(0, (p.vel.y + 5) / 6)) : p.mode === 'vault' ? 0.8 : p.mode === 'grab' ? Math.min(0.85, p.t * 2.6) : 0
+    const up = over ? (turned < 0.78 ? 1 : 0.2) : p.tuck ? 1 : p.mode === 'air' && p.t < 3 ? 0.4 * Math.min(1, Math.max(0, (p.vel.y + 5) / 6)) : p.mode === 'vault' ? 0.8 : p.mode === 'grab' ? Math.min(0.85, p.t * 2.6) : 0
     this.knees = mix(this.knees, up, 1 - Math.exp(-(up > this.knees ? 16 : 9) * dt)); const K = this.knees
     // the trunk leans into a run, and back in a slide
-    const hip = mix(hip0, Math.max(hip0, -0.5), K), seat = low ? 0.06 : mix(0.19, 0.08, K), waist = v(0, hip + 0.03, seat), chest = v(0, Math.max(hip + 0.3, -0.36), low ? 0.42 : mix(0.3 - run * 0.02, 0.36, K))
+    const hip = over ? -0.62 : mix(hip0, Math.max(hip0, -0.5), K), seat = low ? 0.06 : mix(0.19, 0.08, K), waist = v(0, hip + 0.03, seat), chest = v(0, Math.max(hip + 0.3, -0.36), low ? 0.42 : mix(0.3 - run * 0.02, 0.36, K))
     this.trunk.position.copy(waist); this.trunk.quaternion.setFromUnitVectors(UP, chest.sub(waist).normalize()); this.trunk.visible = p.mode !== 'grab' && p.mode !== 'climb'
     this.L.forEach((leg, i) => {
       // a stride: heel down in front, over it, off the toe, then the heel flicks up and the knee drives through

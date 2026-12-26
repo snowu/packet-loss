@@ -8,6 +8,8 @@ export class Bot {
   n = 0
   /** seconds too soon it presses things, or too late if below 0: a stand-in for a hurried hand */
   early = 0
+  /** set, it only presses the buttons, and something else turns the view: the automatic look, as on a phone */
+  led = false
   private hold = 0
   private low = 0
   private flip = 0 // counting down from the turn to the kick, off a wall run
@@ -24,6 +26,12 @@ export class Bot {
   }
 
   step(p: Player): Input {
+    const yaw = p.yaw, pitch = p.pitch, i = this.press(p)
+    if (this.led) { p.yaw = yaw; p.pitch = pitch }
+    return i
+  }
+
+  private press(p: Player): Input {
     const i = idle(), node = this.route[this.n]
     this.hold -= DT; this.low -= DT
     if (this.flip > 0) {

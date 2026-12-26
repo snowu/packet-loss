@@ -33,7 +33,8 @@ On a phone, move your thumb slowly to aim and flick it to turn fast. The view al
 - **Slide.** A burst of speed, then drag. Slopes speed you up. Jumping out keeps it all.
 - **Roll.** After a drop of 5 m or more, press slide just before you land, or land hard and lose two thirds of your speed.
 - **Drones** hunt with a searchlight. In it, your trace fills, slower the faster you run. Get something between you or outrun it, and it gives up.
-- **Red pads** spring you up when you jump on them. **Red cables** are caught by jumping near them.
+- **Pads** spring you up when you jump on them. **Cables** are caught by jumping near them.
+- **Runner’s instinct** paints everything you can use red. It comes on by itself when you keep falling at the same place, or always, or never: it is in Settings.
 
 ## Work on it
 

@@ -38,6 +38,9 @@ const slab = (p: [number, number][], d: number, tone: number) => {
 /** A pipe lying along x inside a unit cell: how thick up and down, how thick across, and where. */
 const pipe = (ry: number, rz: number, y: number, z: number, tone: number, l = 1, x = 0, n = 20) => at(rod(1, l, n).rotateZ(Math.PI / 2).scale(1, ry, rz), tone, x, y, z)
 
+/** A length of square duct, lit along the edge you slide beneath. */
+const duct = (): G[] => [at(box(1, 0.92, 0.9), 1, 0, 0.49), at(box(0.05, 1, 0.99), 0.3, 0.475, 0.5), ...[-1, 1].flatMap((e) => [at(box(1, 0.03, 0.03), 2, 0, 0.045, e * 0.46), at(box(0.9, 0.02, 0.01), 0.75, -0.02, 0.5, e * 0.452)]), at(box(0.92, 0.012, 0.04), 2, 0, 0.026)]
+
 /** Every part. Wall parts have their back at z = 0 and face +z; standing parts have their foot at y = 0. */
 const PARTS = {
   // a window's surround: jambs, a head, a sill that sticks out, and glazing bars
@@ -92,11 +95,18 @@ const PARTS = {
     at(box(0.2, 0.34, 0.012), 0.8, 0.31, 0.6, e * 0.466), at(box(0.1, 0.05, 0.02), 2, 0.31, 0.32, e * 0.466), at(box(0.93, 0.02, 0.015), 2, 0, 0.9, e * 0.488)]),
     at(rod(0.36, 0.012, 26), 0.3, 0, 0.989), ...[0.36, 0.25, 0.13].map((r) => at(ring(r, 0.012, 26, 5), 1, 0, 0.99, 0, Math.PI / 2)), ...many(3, (i) => at(box(0.72, 0.012, 0.03), 1, 0, 0.99, 0, 0, i * 1.0472))],
   // to slide under: a square duct, a round one, and a bridge of pipes. Lit along the edge you go beneath
-  air: () => [at(box(1, 0.92, 0.9), 1, 0, 0.49), ...[-0.48, 0, 0.48].map((x) => at(box(0.05, 1, 0.99), 0.3, x, 0.5)), ...[-1, 1].flatMap((e) => [at(box(1, 0.03, 0.03), 2, 0, 0.045, e * 0.46), ...[-0.24, 0.24].map((x) => slab([[x - 0.17, -0.34], [x + 0.17, -0.34], [x + 0.17, 0.34], [x - 0.17, 0.34]], 0.02, 0.3).applyMatrix4(new THREE.Matrix4().makeRotationY(e > 0 ? 0 : Math.PI).setPosition(0, 0.52, e * 0.45))), ...[-0.24, 0.24].flatMap((x) => many(6, (i) => at(box(0.33, 0.045, 0.05), 1, x, 0.26 + i * 0.104, e * 0.465, e * 0.6)))]),
-    at(box(0.92, 0.012, 0.04), 2, 0, 0.026), ...[-0.24, 0.24].map((x) => at(box(0.36, 0.014, 0.66), 0.3, x, 0.03))],
+  air: duct,
+  // the one length in a few that has a grille in it
+  grille: () => [...duct(), ...[-1, 1].flatMap((e) => [at(box(0.52, 0.62, 0.012), 0.3, -0.03, 0.5, e * 0.456), ...many(6, (i) => at(box(0.5, 0.045, 0.05), 1, -0.03, 0.26 + i * 0.096, e * 0.468, e * 0.6))])],
+  // a duct lying along the roof on low feet: what a vent unit feeds
+  trunk: () => [at(box(1, 0.8, 0.84), 1, 0, 0.56), at(box(0.045, 0.88, 0.92), 0.7, 0.475, 0.56), at(box(0.12, 0.16, 0.8), 0.3, -0.25, 0.08), at(box(0.2, 0.03, 0.95), 0.3, -0.25, 0.015), at(box(0.9, 0.012, 0.03), 0.75, -0.03, 0.963), ...[-1, 1].map((e) => at(box(1, 0.02, 0.02), 2, 0, 0.955, e * 0.42))],
   spiral: () => [pipe(0.46, 0.46, 0.5, 0, 1, 1, 0, 28), ...many(8, (i) => pipe(0.478, 0.478, 0.5, 0, 0.75, 0.022, -0.4375 + i * 0.125, 28)), pipe(0.5, 0.5, 0.5, 0, 0.3, 0.05, 0.475, 28), ...[-0.2, 0, 0.2].map((z) => at(box(1, 0.02, 0.03), 2, 0, z ? 0.075 : 0.03, z))],
   bridge: () => [...[-0.33, 0, 0.33].map((z, i) => pipe(0.17, 0.145, 0.27, z, i === 1 ? 0.75 : 1, 1, 0, 14)), pipe(0.24, 0.21, 0.72, -0.24, 1, 1, 0, 18), pipe(0.17, 0.15, 0.65, 0.18, 0.75, 1, 0, 14), pipe(0.1, 0.09, 0.57, 0.41, 1, 1, 0, 10), pipe(0.26, 0.235, 0.72, -0.24, 0.6, 0.06, 0.1, 18),
     ...[-0.46, 0.46].flatMap((x) => [at(box(0.07, 0.07, 1), 0.3, x, 0.045), at(box(0.05, 0.05, 0.96), 0.3, x, 0.46), ...[-0.48, 0.48].map((z) => at(box(0.05, 1, 0.04), 0.3, x, 0.5, z))]), ...[-0.485, 0.485].map((z) => at(box(1, 0.03, 0.03), 2, 0, 0.05, z))],
+  // a big rooftop chiller, one bay of it: finned coils on every side, a deck of fans to run across
+  chiller: () => [at(box(0.94, 0.9, 0.94), 0.3, 0, 0.5), at(box(1, 0.06, 1), 1, 0, 0.955), at(box(1, 0.09, 1), 1, 0, 0.075), ...[-1, 1].flatMap((e) => [...many(11, (i) => at(box(0.022, 0.8, 0.03), 0.85, -0.42 + i * 0.084, 0.52, e * 0.478)), ...many(11, (i) => at(box(0.03, 0.8, 0.022), 0.85, e * 0.478, 0.52, -0.42 + i * 0.084)),
+    at(box(1, 0.05, 0.05), 1, 0, 0.62, e * 0.475), at(box(0.05, 0.05, 1), 1, e * 0.475, 0.62, 0), at(box(1, 0.018, 0.02), 2, 0, 0.955, e * 0.496), at(box(0.02, 0.018, 1), 2, e * 0.496, 0.955, 0), ...[-1, 1].map((k) => at(box(0.05, 0.9, 0.05), 1, e * 0.475, 0.5, k * 0.475))]),
+    at(rod(0.4, 0.008, 30), 0.3, 0, 0.984), ...[0.41, 0.28, 0.12].map((r) => at(ring(r, 0.011, 30, 5), 0.85, 0, 0.987, 0, Math.PI / 2)), ...many(4, (i) => at(box(0.8, 0.008, 0.022), 0.85, 0, 0.987, 0, 0, i * 0.785))],
   // a stretch of security fence, one metre each way before stretching
   fence: () => [...many(9, (i) => at(box(0.035, 0.95, 0.02), 1, -0.444 + i * 0.111, 0.5)), ...many(9, (i) => at(new THREE.ConeGeometry(0.024, 0.04, 4), 1, -0.444 + i * 0.111, 0.985)), ...[0.12, 0.5, 0.86].map((y) => at(box(1, 0.025, 0.06), 0.7, 0, y)), at(box(0.05, 1, 0.12), 0.6, -0.5, 0.5), at(box(0.12, 0.01, 0.3), 0.6, -0.5, 0.005)],
   // for the edges of a roof: two pipes on blocks, and a bent vent
@@ -119,8 +129,8 @@ export type Part = keyof typeof PARTS
 /** Big enough to matter from a long way off. */
 const BIG: Part[] = ['tank', 'mast', 'hut', 'truss', 'fan', 'dish', 'plate', 'rungs', 'flank']
 /** What is run at: always drawn, from however far. */
-const WAY: Part[] = ['main', 'lines', 'unit', 'air', 'spiral', 'bridge', 'fence']
-const CLAD: Part[] = ['plate', 'rungs', 'flank', 'main', 'lines', 'unit', 'air', 'spiral', 'bridge']
+const WAY: Part[] = ['main', 'lines', 'unit', 'trunk', 'air', 'grille', 'spiral', 'bridge', 'fence', 'chiller']
+const CLAD: Part[] = ['plate', 'rungs', 'flank', 'main', 'lines', 'unit', 'trunk', 'air', 'grille', 'spiral', 'bridge', 'chiller']
 const made = new Map<Part, G>()
 const part = (p: Part) => { let g = made.get(p); if (!g) { g = mergeGeometries(PARTS[p]()) as G; made.set(p, g) } return g }
 

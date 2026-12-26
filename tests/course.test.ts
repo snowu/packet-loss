@@ -4,6 +4,7 @@ import { down } from '../src/sim/down'
 import { course, spire, stack } from '../src/sim/levels'
 import { MEDALS } from '../src/sim/medals'
 import { needle } from '../src/sim/needle'
+import { works } from '../src/sim/works'
 import { Run } from '../src/sim/run'
 import { presses } from './lab'
 
@@ -22,7 +23,7 @@ function go(level: () => ReturnType<typeof course>, way: 'route' | 'short', earl
 }
 
 test('every way through every course can be run clean', () => {
-  for (const r of [go(down, 'route'), go(course, 'route'), go(spire, 'route'), go(spire, 'short'), go(stack, 'route'), go(needle, 'route')]) {
+  for (const r of [go(down, 'route'), go(course, 'route'), go(spire, 'route'), go(spire, 'short'), go(works, 'route'), go(works, 'short'), go(stack, 'route'), go(needle, 'route')]) {
     expect(r.run.done).toBe(true)
     expect(r.bad).toEqual([])
   }
@@ -48,8 +49,15 @@ test('medals are earned, and can be', () => {
 })
 
 test('a hurried hand still gets across', () => {
-  for (const early of [0.03, 0.06, 0.09]) for (const level of [down, course, spire]) {
+  for (const early of [0.03, 0.06, 0.09]) for (const level of [down, course, works, spire]) {
     const r = go(level, 'route', early)
     expect(r.bad.filter((l) => l === 'FELL'), `${level.name} ${early}`).toEqual([])
   }
+})
+
+test('the works: the high way is the quick one, gold asks for it, and neither way asks for a tight press', () => {
+  const low = go(works, 'route'), high = go(works, 'short')
+  low.legs.forEach((t, i) => expect(t, low.run.world.gates[i + 1].name).toBeGreaterThan(high.legs[i]))
+  expect(high.run.time).toBeLessThan(MEDALS.five[0] - 1); expect(low.run.time).toBeGreaterThan(MEDALS.five[0]); expect(low.run.time).toBeLessThan(MEDALS.five[1] - 1)
+  for (const way of ['route', 'short'] as const) for (const q of presses(works(), works()[way])) expect(q.soon + q.late, `${way} ${q.act} at ${q.f}`).toBeGreaterThan(0.25)
 })
