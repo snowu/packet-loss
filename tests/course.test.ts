@@ -1,9 +1,11 @@
 import { expect, test } from 'vitest'
 import { Bot } from '../src/sim/bot'
+import { down } from '../src/sim/down'
 import { course, spire, stack } from '../src/sim/levels'
 import { MEDALS } from '../src/sim/medals'
 import { needle } from '../src/sim/needle'
 import { Run } from '../src/sim/run'
+import { presses } from './lab'
 
 function go(level: () => ReturnType<typeof course>, way: 'route' | 'short', early = 0) {
   const w = level(), run = new Run(w, true), bot = new Bot(w, w[way]), log: string[] = []
@@ -20,10 +22,14 @@ function go(level: () => ReturnType<typeof course>, way: 'route' | 'short', earl
 }
 
 test('every way through every course can be run clean', () => {
-  for (const r of [go(course, 'route'), go(spire, 'route'), go(spire, 'short'), go(stack, 'route'), go(needle, 'route')]) {
+  for (const r of [go(down, 'route'), go(course, 'route'), go(spire, 'route'), go(spire, 'short'), go(stack, 'route'), go(needle, 'route')]) {
     expect(r.run.done).toBe(true)
     expect(r.bad).toEqual([])
   }
+})
+
+test('the first course gives every press a third of a second or more', () => {
+  for (const q of presses(down(), down().route)) expect(q.soon + q.late, `${q.act} at ${q.f}`).toBeGreaterThan(0.33)
 })
 
 test('every shortcut is one (the last two legs have none)', () => {
@@ -33,6 +39,8 @@ test('every shortcut is one (the last two legs have none)', () => {
 
 test('medals are earned, and can be', () => {
   const [one, two] = [MEDALS.one, MEDALS.two]
+  const z = go(down, 'route').run.time
+  expect(z).toBeLessThan(MEDALS.zero[0]); expect(z).toBeGreaterThan(MEDALS.zero[0] - 4)
   const a = go(course, 'route').run.time, b = go(spire, 'route').run.time, c = go(spire, 'short').run.time
   expect(a).toBeLessThan(one[0])
   expect(b).toBeLessThan(two[1]); expect(b).toBeGreaterThan(two[0]) // gold takes shortcuts
@@ -40,7 +48,7 @@ test('medals are earned, and can be', () => {
 })
 
 test('a hurried hand still gets across', () => {
-  for (const early of [0.03, 0.06, 0.09]) for (const level of [course, spire]) {
+  for (const early of [0.03, 0.06, 0.09]) for (const level of [down, course, spire]) {
     const r = go(level, 'route', early)
     expect(r.bad.filter((l) => l === 'FELL'), `${level.name} ${early}`).toEqual([])
   }

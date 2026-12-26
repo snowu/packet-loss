@@ -10,6 +10,7 @@ import { district, PACKETS } from './sim/district'
 import { Heist, TERMS } from './sim/heist'
 import { buy, has, next, UPGRADES, type Owned } from './sim/kit'
 import { course, spire, stack, yard } from './sim/levels'
+import { down } from './sim/down'
 import { needle } from './sim/needle'
 import { medal, MEDALS } from './sim/medals'
 import { Editor } from './edit/editor'
@@ -37,7 +38,8 @@ const time = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStar
 const KEY = 'no-carrier' // the prototype's name; kept so times set on it still load
 interface Best { best: number; splits: number[]; ghost: number[] }
 interface Save { records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; flashes: boolean; guide: boolean; hints: Record<string, number>; found: number[]; far: number; runs: number; heist: number; pay: number; kit: Owned; cleared: number; nights: number[] }
-const COURSES = [
+const COURSES = [ // easiest first
+  { id: 'zero', name: 'The way down', make: down, mood: 'dusk' },
   { id: 'one', name: 'Rooftops', make: course, mood: 'storm' },
   { id: 'two', name: 'The towers', make: spire, mood: 'dusk' },
   { id: 'three', name: 'The stack', make: stack, mood: 'acid' },
@@ -134,7 +136,7 @@ const creds = (n: number) => `¢${n.toLocaleString('en')}`
 const metres = (n: number) => `${Math.floor(n).toLocaleString('en')} m`
 const entry = (c: { id: string; name: string }) => {
   const b = save.records[slot(c.id)]?.best ?? 0, m = medal(c.id, b).name
-  return `<button type="button" data-go="${c.id}">${c.name} <small>${b ? `${time(b)}${m ? `, ${m.toLowerCase()}` : ''}` : `${c.id === 'four' ? 'Expert, gold' : 'Gold'} ${time(MEDALS[c.id][0])}`}</small></button>`
+  return `<button type="button" data-go="${c.id}">${c.name} <small>${b ? `${time(b)}${m ? `, ${m.toLowerCase()}` : ''}` : `${c.id === 'four' ? 'Expert, gold' : c.id === 'zero' ? 'Start here, gold' : 'Gold'} ${time(MEDALS[c.id][0])}`}</small></button>`
 }
 
 /** The way into the shop, and what there is to spend. */
@@ -356,7 +358,7 @@ function finish() {
     return `<tr><td>${run.world.gates[i + 1].name}</td><td>${time(s)}</td><td>${d ? (d > 0 ? '+' : '−') + Math.abs(d).toFixed(2) : ''}</td></tr>`
   }).join('')
   if (best) { save.records[slot(place)] = { best: t, splits: [...run.splits], ghost: trail.map((n) => Math.round(n * 100) / 100) }; keep() }
-  const won = place === 'mine' ? { name: '', next: null } : medal(place, t), other = COURSES.find((c) => c.id !== place)!
+  const won = place === 'mine' ? { name: '', next: null } : medal(place, t), at = COURSES.findIndex((c) => c.id === place), other = COURSES[at + 1] ?? COURSES[at - 1]
   sound.gate(true)
   show('over')
   card.innerHTML = `<section><h2>${time(t)}</h2>${won.name ? `<p class="medal ${won.name.toLowerCase()}">${won.name}</p>` : ''}<p>${best ? (old ? `New best, by ${(old - t).toFixed(2)} seconds.` : 'Your first time across. Now chase it.') : `${(t - old).toFixed(2)} seconds off your best.`} Top speed ${Math.round(run.tops * 3.6)} km/h, ${run.falls === 0 ? 'no falls' : run.falls === 1 ? 'one fall' : `${run.falls} falls`}.${won.next ? ` ${won.next.name} is ${time(won.next.time)}.` : ''}</p>

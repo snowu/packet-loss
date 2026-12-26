@@ -90,6 +90,7 @@ How much room each press on the way leaves, sooner and later added up, with ever
 
 | Course | Presses | Under 0.1 s | Under 0.2 s | The five tightest |
 | --- | --- | --- | --- | --- |
+| The way down | 11 | 0 | 0 | jump near The wall 0.37; slide near The cable 0.45; slide near The gap 0.47; jump near The gap 0.48; jump near The wall 0.48 |
 | Rooftops | 36 | 0 | 0 | jump near Two walls 0.22; jump near Glass 0.33; jump near Long drop 0.33; jump near Climb 0.35; jump near Corner 0.37 |
 | The towers | 26 | 0 | 0 | jump near Long roof 0.33; jump near Start 0.33; jump near Long roof 0.37; jump near Crown 0.37; jump near Crown 0.38 |
 | The towers, short ways | 12 | 0 | 2 | jump near Shelf 0.17; jump near Shelf 0.20; jump near Long roof 0.33; jump near Shelf 0.35; climb and kick near Shelf 0.38 |

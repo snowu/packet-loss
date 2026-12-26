@@ -4,6 +4,10 @@ Packet Loss is now a first-person game. The 2D runner is parked in `legacy/`, st
 
 Decided by the owner: movement matters most (smooth, never clunky); Mirror's Edge is the reference; three.js stays, because it has no lag on a phone; environments are simple but must look superb.
 
+## Courses by hand
+
+Courses are made by hand, easy to expert, in this order on the menu: The way down (`src/sim/down.ts`, every basic move once, every press at least a third of a second), Rooftops, The towers, The stack, The needle. Endless stays the only generated one. The next gap to fill is between The stack and The needle.
+
 ## The course builder
 
 On a computer, the menu has a course builder (`src/edit/`). A course is a list of pieces (`src/sim/plan.ts`), kept in the browser, and `compile` turns it into a world the ordinary rules run in. `src/view/plain.ts` draws it as bare shapes. Any course of ours can be opened in it and changed. **Copy as text** gives the whole course as one line: that is how a course made there gets to be built into the game.
