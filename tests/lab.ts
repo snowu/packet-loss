@@ -116,11 +116,11 @@ function then(state: string, key: 'jump' | 'down' | 'turn') {
 // ---- the courses, press by press ----
 const copy = <T extends object>(o: T): T => { const c = Object.assign(Object.create(Object.getPrototypeOf(o)), o); for (const k of ['pos', 'prev', 'vel', 'wall', 'script', 'hold', 'zipOff', 'bend'] as const) { const v = (c as Record<string, unknown>)[k]; if (v && typeof v === 'object') (c as Record<string, unknown>)[k] = { ...v } } c.events = []; return c }
 /** For each press the bot makes on a course: how much sooner and later it could have come, up to a quarter of a second. */
-export function presses(w: World, way: World['route']) {
+export function presses(w: World, way: World['route'], long = 120) {
   const p = new Player(w), bot = new Bot(w, way), out: { n: number; act: string; soon: number; late: number; f: string }[] = []
   p.spawn(w.start.x, w.start.y, w.start.z, w.start.yaw)
   const back: { p: Player; b: Bot; n: number }[] = []
-  for (let t = 0, i = 0; t < 120 && bot.n < way.length; t += DT, i++) {
+  for (let t = 0, i = 0; t < long && bot.n < way.length; t += DT, i++) {
     if (i % 6 === 0) { back.push({ p: copy(p), b: copy(bot), n: bot.n }); if (back.length > 14) back.shift() }
     const n = bot.n; p.step(bot.step(p)); p.events.length = 0
     if (bot.n === n || !/jump|hop|slide|kick|turn|let/.test(way[n].act)) continue
