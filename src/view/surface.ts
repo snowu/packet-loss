@@ -250,9 +250,16 @@ export function sky() {
     fragmentShader: `varying vec3 d; uniform float uTime, uFlash, uClouds, uStars, uHalo; uniform vec3 uSky[4], uCloud[2], uHaze, uDiscCol, uFlashAt; uniform vec4 uDisc;
       ${NOISE}
       float fbm(vec2 p){ float a = 0., s = .5; for (int i = 0; i < 5; i++) { a += s * vn(p); p = p * 2.07 + 3.1; s *= .5; } return a; }
+      // scattered on the faces of a cube: laid out by compass and height they would crowd into rings overhead
+      vec3 stars(vec3 v){
+        vec3 a = abs(v); vec2 q = a.y > a.x && a.y > a.z ? v.xz / a.y : a.x > a.z ? v.zy / a.x + vec2(sign(v.x) * 7., 0.) : v.xy / a.z + vec2(sign(v.z) * 15., 0.);
+        q = q * 27. + 500.; vec2 id = floor(q), f = fract(q); float h = h21(id), g = h21(id + 31.7);
+        float far = length(f - .15 - .7 * vec2(h21(id + 7.3), h21(id + 19.1))), big = mix(.035, .085, g * g * g);
+        return step(.66, h) * (1. - smoothstep(big * .5, big * 1.3, far)) * (.25 + 1.0 * g * g) * (.85 + .15 * sin(uTime * (1. + 2. * g) + h * 40.)) * mix(vec3(1., .86, .74), vec3(.74, .84, 1.), h21(id + 3.9));
+      }
       void main(){ vec3 v = normalize(d); float y = max(v.y, 0.);
         vec3 c = mix(mix(mix(uSky[0], uSky[1], smoothstep(0., .16, y)), uSky[2], smoothstep(.12, .42, y)), uSky[3], smoothstep(.36, .9, y));
-        float st = h21(floor(vec2(atan(v.x, v.z) * 330., v.y * 350.))); c += step(.9988, st) * uStars * smoothstep(.1, .4, y) * vec3(.8, .85, 1.);
+        c += stars(v) * uStars * smoothstep(.1, .4, y);
         float s = max(dot(v, uDisc.xyz), 0.), disc = smoothstep(uDisc.w, uDisc.w * .9, acos(min(s, 1.))) * step(.001, uDisc.w);
         float crater = .62 + .38 * smoothstep(.3, .6, vn(v.xy * 70.)); c = mix(c, uDiscCol * 1.05 * crater, disc);
         c += uDiscCol * uHalo * (pow(s, 60.) * .35 + pow(s, 9.) * .16);
