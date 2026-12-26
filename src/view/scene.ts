@@ -89,13 +89,15 @@ export class Scene {
     l.shadow.bias = -0.0004; l.shadow.normalBias = 0.06
   }
 
-  load(w: World, mood: Mood) {
+  /** `bare`: only the light and the sky, for a place that is drawn some other way. */
+  load(w: World, mood: Mood, bare = false) {
     this.trash.push(...this.owned.splice(0), ...this.blocks.flatMap((b) => b.owned))
     this.loading = true; this.level.clear(); this.blocks = []; this.lamps = []; this.taken.clear(); this.boards = []; this.whole = w
     this.mood = mood; setMood(mood)
     const fog = this.scene.fog as THREE.FogExp2; fog.color.setHex(mood.haze); fog.density = mood.thick
     this.dir.set(...mood.keyDir).normalize(); this.key.color.setHex(mood.key); this.fill.color.setHex(mood.over); this.fill.groundColor.setHex(mood.under)
     this.weather.set(mood.rain, mood.storm)
+    if (bare) { this.cars = null; this.loading = false; return }
     this.street(w)
     // materials last: throwing one away would mean compiling it again for the next place
     this.slab().color.setHex(mood.prop); this.worn().color.setHex(mood.prop).lerp(new THREE.Color(0xffffff), 0.2)

@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import { Bot } from '../src/sim/bot'
 import { DT, GUIDE } from '../src/sim/config'
 import { Guide, steady } from '../src/sim/guide'
+import { down } from '../src/sim/down'
 import { course, spire, stack } from '../src/sim/levels'
 import { needle } from '../src/sim/needle'
 import { wrap, type Player } from '../src/sim/player'
@@ -34,7 +35,7 @@ function play(make: typeof course, way: 'route' | 'short', secs: number, hand: H
 }
 
 test('every course can be run without ever touching the look', () => {
-  for (const make of [course, spire, stack, needle]) {
+  for (const make of [down, course, spire, stack, needle]) {
     const r = play(make, 'route', 90)
     expect(r.log, make.name).toEqual([])
     expect(r.run.done).toBe(true)
@@ -42,7 +43,7 @@ test('every course can be run without ever touching the look', () => {
 })
 
 test('nor does it take a straight thumb, or a fast phone', () => {
-  for (const make of [course, spire]) for (const [x, frame] of [[0.25, 2], [-0.25, 2], [0, 4], [0, 6]]) {
+  for (const make of [down, course, spire]) for (const [x, frame] of [[0.25, 2], [-0.25, 2], [0, 4], [0, 6]]) {
     const r = play(make, 'route', 90, () => ({ x, y: 1 }), frame)
     expect(r.log.filter((l) => l.includes('fell')), `${make.name}, thumb ${x}, ${120 / frame} frames`).toEqual([])
     expect(r.run.done).toBe(true)
@@ -50,7 +51,7 @@ test('nor does it take a straight thumb, or a fast phone', () => {
 })
 
 test('the view turns softly: never fast, never with a jerk', () => {
-  for (const make of [course, spire]) {
+  for (const make of [down, course, spire]) {
     const { rates } = play(make, 'route', 90)
     expect(Math.max(...rates.map(Math.abs))).toBeLessThanOrEqual(GUIDE.turn + 1e-6)
     expect(Math.max(...rates.slice(1).map((r, i) => Math.abs(r - rates[i])))).toBeLessThan(0.5)

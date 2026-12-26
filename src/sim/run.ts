@@ -68,6 +68,7 @@ export class Run {
     if (this.world.homes.length && !this.caught) this.carry()
     if (this.drones.length && !this.caught) this.hunt()
     if (p.pos.y < this.world.gates[this.gate].low) this.fell = true
+    else if (this.world.open && p.mode === 'air' && p.vel.y < -14 && !this.world.below(p.pos, 30)) this.fell = true
   }
 
   protected carry() {

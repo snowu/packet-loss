@@ -53,6 +53,17 @@ export const MOODS: Record<string, Mood> = {
     neon: [0x29f3ff, 0x8f7bff, 0xffd23d, 0x5aa2ff, 0xd98bff], rim: 0x6fa0ff,
     rain: 0.35, storm: 0, wet: 0.9, bloom: 0.75, exposure: 1.2,
   },
+  /** Nowhere at all: where courses are made */
+  void: {
+    name: 'Void', sky: [0x2a2d62, 0x1b1d48, 0x11122f, 0x0a0a1e], cloud: [0x2a2d62, 0x11122f], clouds: 0,
+    haze: 0x1d1f4a, thick: 0.0042, deep: 0x1d1f4a,
+    key: 0xdfe6ff, keyPower: 2.4, keyDir: [0.45, 0.8, 0.4], over: 0x8d96e8, under: 0x4a4488, fill: 2.3,
+    disc: { at: [0.4, 0.4, -0.8], size: 0, color: 0xffffff, halo: 0 }, stars: 0.35,
+    walls: [0x5c62a0, 0x5c62a0, 0x5c62a0, 0x5c62a0, 0x5c62a0], roof: 0x5c62a0, prop: 0x8b86bd,
+    lit: [0xffffff, 0xffffff, 0xffffff, 0xffffff], windows: 0,
+    neon: [0x29f3ff, 0x8f7bff, 0xffd23d, 0x5aa2ff, 0xd98bff], rim: 0x2fe9f5,
+    rain: 0, storm: 0, wet: 0, bloom: 0.35, exposure: 1.1,
+  },
   /** Acid Rain */
   acid: {
     name: 'Acid rain', sky: [0x5d9a55, 0x2f6a50, 0x174038, 0x0a1f20], cloud: [0x6fae66, 0x0f2a24], clouds: 1,

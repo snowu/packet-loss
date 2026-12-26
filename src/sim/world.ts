@@ -50,6 +50,10 @@ export class World {
   /** the rounds drones fly */
   patrols: V3[][] = []
   start = { x: 0, y: 0, z: 0, yaw: 0 }
+  /** nothing below but a drop, and nobody has said how low is lost: a fall is over once there is nothing left to land on */
+  open = false
+  /** how many solids were laid by hand, before `dress` added its plant and vents */
+  laid = Infinity
 
   add(x: number, y: number, z: number, w: number, d: number, h: number, yaw = 0, look: Look = 'prop', rise = 0) {
     const s: Solid = {
@@ -138,6 +142,12 @@ export class World {
       if (top <= limit && top > y && this.outside(s, x, z) < r) { y = top; solid = s }
     }
     return solid && { y, solid }
+  }
+
+  /** Is there anything under someone falling here that they could still come down on? */
+  below(p: V3, far: number) {
+    return this.solids.some((s) => this.near(s, p.x, p.z, far) && this.outside(s, p.x, p.z) < far && this.topAt(s, p.x, p.z) < p.y + 0.5)
+      || this.zips.some((q) => { const t = Math.max(0, Math.min(1, ((p.x - q.a.x) * (q.b.x - q.a.x) + (p.z - q.a.z) * (q.b.z - q.a.z)) / ((q.b.x - q.a.x) ** 2 + (q.b.z - q.a.z) ** 2 || 1))); return Math.min(q.a.y, q.b.y) < p.y + 2.5 && Math.hypot(q.a.x + (q.b.x - q.a.x) * t - p.x, q.a.z + (q.b.z - q.a.z) * t - p.z) < far })
   }
 
   /** Is a standing column free of solids between two heights? */
