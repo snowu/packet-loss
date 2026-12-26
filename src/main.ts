@@ -12,6 +12,7 @@ import { buy, has, next, UPGRADES, type Owned } from './sim/kit'
 import { course, spire, stack, yard } from './sim/levels'
 import { down } from './sim/down'
 import { needle } from './sim/needle'
+import { relay } from './sim/relay'
 import { works } from './sim/works'
 import { medal, MEDALS } from './sim/medals'
 import { Editor } from './edit/editor'
@@ -47,6 +48,7 @@ const COURSES = [ // easiest first
   { id: 'five', name: 'The works', make: works, mood: 'dark' },
   { id: 'two', name: 'The towers', make: spire, mood: 'dusk' },
   { id: 'three', name: 'The stack', make: stack, mood: 'acid' },
+  { id: 'six', name: 'The relay', make: relay, mood: 'storm' },
   { id: 'four', name: 'The needle', make: needle, mood: 'dark' }, // for experts: quick to throw you off, and quick to put you back
 ]
 const save: Save = { records: {}, sens: 1, fov: 76, motion: 1, volume: 0.8, invert: false, music: true, flashes: !matchMedia('(prefers-reduced-motion: reduce)').matches, guide: matchMedia('(pointer: coarse)').matches, sense: 'stuck', hints: {}, found: [], far: 0, runs: 0, heist: 0, pay: -1, kit: {}, cleared: -1, nights: [] }

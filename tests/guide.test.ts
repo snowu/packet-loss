@@ -5,6 +5,7 @@ import { Guide, steady } from '../src/sim/guide'
 import { down } from '../src/sim/down'
 import { course, spire, stack } from '../src/sim/levels'
 import { needle } from '../src/sim/needle'
+import { relay } from '../src/sim/relay'
 import { works } from '../src/sim/works'
 import { wrap, type Player } from '../src/sim/player'
 import { Run } from '../src/sim/run'
@@ -36,7 +37,7 @@ function play(make: typeof course, way: 'route' | 'short', secs: number, hand: H
 }
 
 test('every course can be run without ever touching the look', () => {
-  for (const make of [down, course, works, spire, stack, needle]) {
+  for (const make of [down, course, works, spire, stack, relay, needle]) {
     const r = play(make, 'route', 90)
     expect(r.log, make.name).toEqual([])
     expect(r.run.done).toBe(true)
