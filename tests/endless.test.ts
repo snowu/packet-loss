@@ -27,6 +27,9 @@ function run(seed: number, { far = 2600, early = 0, guided = false, halt = 0, de
   return { r, log, least, most, pace: r.dist / r.time }
 }
 
+// the moves that make you turn round are the player's own to make
+const HANDS_FREE = ALL.filter((m) => m !== 'back' && m !== 'chimney' && m !== 'across' && m !== 'switch')
+
 for (let set = 0; set < 3; set++) for (const early of [0, 0.06]) test(`whatever it builds can be run clean, and the swarm never gets near (${set}, ${early} s early)`, { timeout: 60000 }, () => {
   for (let k = 1; k <= 5; k++) {
     const seed = (set * 5 + k) * 7919, a = run(seed, { early })
@@ -37,8 +40,24 @@ for (let set = 0; set < 3; set++) for (const early of [0, 0.06]) test(`whatever 
   }
 })
 
-// the moves that make you turn round are the player's own to make
-const HANDS_FREE = ALL.filter((m) => m !== 'back' && m !== 'chimney' && m !== 'across')
+test('far past where it stops getting harder quickly, it is still fair', { timeout: 60000 }, () => {
+  for (const [seed, early] of [[15485863, 0], [30971726, 0.06], [92915178, -0.05]]) {
+    const a = run(seed, { early, far: 6200 })
+    expect(a.log, `seed ${seed}, ${early} s early`).toEqual([]); expect(a.least).toBeGreaterThan(0.35)
+  }
+  expect(run(46457589, { guided: true, far: 6200, deal: HANDS_FREE }).log).toEqual([])
+})
+
+test('the further you get, the more of it is hard moves run together', () => {
+  const linked = new Set<Move>(['plant', 'bounce', 'whip', 'switch', 'pillars', 'plunge', 'weave', 'wire']), n = [0, 0, 0], all = [0, 0, 0]
+  for (let k = 1; k <= 12; k++) {
+    const w = new Chase(k * 7919).world
+    while (w.length < 6500) w.grow(w.length + 1)
+    for (const d of w.dealt) { const i = d.at < 600 ? 0 : d.at < 1800 ? 1 : d.at > 4500 ? 2 : -1; if (i < 0) continue; all[i]++; if (linked.has(d.move)) n[i]++ }
+  }
+  expect(n[0] / all[0]).toBeLessThan(0.08); expect(n[1] / all[1]).toBeGreaterThan(0.18); expect(n[2] / all[2]).toBeGreaterThan(n[1] / all[1] + 0.06)
+})
+
 test('the automatic look can follow it', { timeout: 60000 }, () => {
   const out: string[] = []
   for (let k = 1; k <= 8; k++) for (const l of run(k * 1299709, { guided: true, far: 2000, deal: HANDS_FREE }).log) out.push(`${k}: ${l}`)
