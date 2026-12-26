@@ -86,6 +86,7 @@ export class Sound {
       case 'hard': this.thump(62, 0.9, 0.28); this.puff(260, 0.7, 0.55, 0.2, 'lowpass'); break
       case 'bonk': this.thump(80, 0.5, 0.14); break
       case 'zip': this.puff(2600, 3, 0.22, 0.12); this.thump(210, 0.18, 0.1); break
+      case 'fan': this.puff(320, 0.6, 0.34, 1.3, 'bandpass', 1500); this.thump(70, 0.25, 0.4); break
       case 'zipoff': this.puff(900, 0.7, 0.14, 0.25); break
       case 'turn': this.puff(600, 0.7, 0.09, 0.16, 'bandpass', 1400); break
     }

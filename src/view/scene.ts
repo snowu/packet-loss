@@ -1,5 +1,6 @@
 // Draws the world: every box in one instanced mesh, slopes, cables, the far city and the sky.
 import * as THREE from 'three'
+import { air, blades, lifts, lines, rises } from './lifts'
 import { Endless, type Part } from '../sim/endless'
 import type { Look, Solid, World } from '../sim/world'
 import { bevelled, lend, Kit } from './kit'
@@ -178,7 +179,7 @@ export class Scene {
   private warm() {
     const g = new THREE.BoxGeometry(0.1, 0.1, 0.1), info = new Float32Array(48)
     g.setAttribute('aInfo', new THREE.BufferAttribute(info, 2)); this.owned.push(g)
-    for (const mat of [this.slab(), this.red()]) { const m = new THREE.Mesh(g, mat); m.position.y = -90; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.level.add(m) }
+    for (const mat of [this.slab(), this.red(), ...Object.values(this.lifters())]) { const m = new THREE.Mesh(g, mat); m.position.y = -90; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.level.add(m) }
     const pg = new THREE.PlaneGeometry(0.1, 0.1), pm = new THREE.InstancedMesh(pg, this.mural(), 1); pg.setAttribute('aCell', new THREE.InstancedBufferAttribute(new Float32Array(2), 2)); pm.position.y = -90; pm.receiveShadow = true; pm.frustumCulled = false; this.level.add(pm); this.owned.push(pg, pm)
   }
 
@@ -192,6 +193,7 @@ export class Scene {
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSense;').replace('#include <map_fragment>', '#include <map_fragment>\n{ float grey = dot(diffuseColor.rgb, vec3(.3, .6, .1)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1., .10, .06) * (.35 + grey), uSense * .85); }')
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= diffuseColor.rgb;') }
     return mat }) }
+  private lifters() { return { lines: this.mat('lines', lines), blades: this.mat('blades', blades), air: this.mat('air', air) } }
   private red() { return this.mat('red', () => new THREE.MeshBasicMaterial({ color: this.tint() })) }
   /** Cables and the finish are plain light: red with the instinct, pale without. */
   private tint(c = new THREE.Color()) { return c.setHex(0xaeb6d6).lerp(HOT, U.uSense.value) }
@@ -222,6 +224,9 @@ export class Scene {
     for (const p of w.pads) {
       boxes.push({ x: p.x, y: p.y + 0.05, z: p.z, w: p.w, h: 0.1, d: p.d, yaw: p.yaw, look: 4, top: p.y + 0.1, color: RED })
       boxes.push({ x: p.x, y: p.y + 0.08, z: p.z, w: p.w * 0.7, h: 0.1, d: p.d * 0.5, yaw: p.yaw, look: 4, top: p.y + 0.14, color: 0xff6a4d })
+    }
+    for (const f of w.fans) for (let k = 0; k < 4; k++) { // the rim of a fan
+      const a = f.yaw + k * Math.PI / 2; boxes.push({ x: f.x + Math.sin(a) * f.r, y: f.y + 0.03, z: f.z + Math.cos(a) * f.r, w: f.r * 2 + 0.12, h: 0.12, d: 0.12, yaw: a, look: 4, top: f.y + 0.1, color: RED })
     }
     yield
     this.shade(w); yield
@@ -274,7 +279,9 @@ export class Scene {
       this.now.group.add(mesh); this.now.owned.push(g)
     }
     const red = this.red()
+    lifts(w, this.lifters(), this.now.group, this.now.owned)
     for (const z of w.zips) {
+      if (rises(z)) continue
       const g = new THREE.CylinderGeometry(0.018, 0.018, z.len, 6), mesh = new THREE.Mesh(g, red)
       mesh.position.set((z.a.x + z.b.x) / 2, (z.a.y + z.b.y) / 2, (z.a.z + z.b.z) / 2)
       mesh.quaternion.setFromUnitVectors(up, new THREE.Vector3(z.dir.x, z.dir.y, z.dir.z))

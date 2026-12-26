@@ -102,7 +102,7 @@ export class City extends World {
       for (const o of roofs) {
         const a = Math.sign(o.x), c = Math.sign(o.z), by = (x: number, z: number, m: number) => Math.max(Math.abs(x - a * OUT), Math.abs(z - c * OUT)) < WIDE / 2 + m
         if (p.spots.some((s) => by(s.x, s.z, 1.5)) || p.rings.some((s) => by(s.x, s.z, 4)) || w.links.some((l) => l.nodes.some((n) => by(n.x, n.z, 0.8)))) continue
-        if (w.zips.some((z) => [0, 0.25, 0.5, 0.75, 1].some((k) => by(z.a.x + (z.b.x - z.a.x) * k, z.a.z + (z.b.z - z.a.z) * k, 4))) || w.pads.some((s) => by(s.x, s.z, 3)) || w.solids.some((s) => s.y > o.y - 1 && by(s.x, s.z, s.r))) continue
+        if (w.zips.some((z) => [0, 0.25, 0.5, 0.75, 1].some((k) => by(z.a.x + (z.b.x - z.a.x) * k, z.a.z + (z.b.z - z.a.z) * k, 4))) || w.pads.some((s) => by(s.x, s.z, 3)) || w.fans.some((s) => by(s.x, s.z, 4)) || w.solids.some((s) => s.y > o.y - 1 && by(s.x, s.z, s.r))) continue
         free.push([a, c, o.y])
       }
       BULKS.set(key, list = { free, list: w.solids.filter((s) => s.h > 12 && Math.min(s.hx, s.hz) > 2 && !['glass', 'fence', 'duct'].includes(s.look)).map((s) => ({ x: s.x, z: s.z, hx: s.hx, hz: s.hz, yaw: s.yaw, top: s.y + s.h })) })
@@ -177,7 +177,7 @@ export class City extends World {
   }
   private gather() {
     const all = [...this.cells.values()]
-    this.solids = all.flatMap((c) => c.solids); this.zips = all.flatMap((c) => c.zips); this.pads = all.flatMap((c) => c.pads); this.tips = all.flatMap((c) => c.tips); this.fasts = all.flatMap((c) => c.fasts); this.links = all.flatMap((c) => c.links)
+    this.solids = all.flatMap((c) => c.solids); this.zips = all.flatMap((c) => c.zips); this.pads = all.flatMap((c) => c.pads); this.fans = all.flatMap((c) => c.fans); this.tips = all.flatMap((c) => c.tips); this.fasts = all.flatMap((c) => c.fasts); this.links = all.flatMap((c) => c.links)
   }
 
   private each(s: Solid, on: (k: number) => void) {

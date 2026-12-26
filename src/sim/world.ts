@@ -13,6 +13,8 @@ export interface Solid {
   look: Look
 }
 export interface Zip { a: V3; b: V3; dir: V3; len: number }
+/** A fan in a roof, blowing up: `top` is as high as your feet get */
+export interface Fan { x: number; y: number; z: number; r: number; top: number; yaw: number }
 export interface Pad { x: number; y: number; z: number; yaw: number; w: number; d: number }
 export interface Gate { x: number; y: number; z: number; yaw: number; w: number; low: number; name: string; round?: boolean }
 export interface V3 { x: number; y: number; z: number }
@@ -35,6 +37,7 @@ export class World {
   made = 0
   zips: Zip[] = []
   pads: Pad[] = []
+  fans: Fan[] = []
   gates: Gate[] = []
   route: Node[] = [] // the plain way
   short: Node[] = [] // the way with every shortcut
@@ -99,6 +102,7 @@ export class World {
         const p = at(r, f)
         w.pads.push({ x: p.x, y: y + up, z: p.z, yaw, w: wide, d: deep })
       },
+      fan(r: number, f: number, up: number, half: number, top: number) { w.fans.push({ ...at(r, f), y: y + up, r: half, top: y + top, yaw }) },
       gate(r: number, f: number, up: number, wide: number, low: number, name: string, round = false) {
         const p = at(r, f)
         w.gates.push({ x: p.x, y: y + up, z: p.z, yaw, w: wide, low: y + low, name, round })
@@ -123,6 +127,9 @@ export class World {
   get all() { return this.solids }
   get lines() { return this.ways }
   get cables() { return this.zips }
+
+  /** The fan whose air you are in. */
+  draft(p: V3) { return this.fans.find((f) => p.y > f.y - 0.3 && p.y < f.top + 1 && Math.hypot(p.x - f.x, p.z - f.z) < f.r) }
 
   topAt(s: Solid, x: number, z: number) {
     if (!s.slope) return s.y + s.h

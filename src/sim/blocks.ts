@@ -89,6 +89,27 @@ export class Plan {
     this.tip(0, -13, 0, 'chimney', 'Run up the wall, <kbd>Q</kbd>, <kbd>Space</kbd>, and hold <kbd>Space</kbd> to climb the next. Then again', 'Run up the wall, <b>Turn</b>, <b>Jump</b> and hold it to climb the next. Then again')
     this.way(a, b, [0, -12], [0, -1.6, 0, 'kick'], [0, -4, 5, 'again'], [0, 3, 10.6], [0, 6, 10.6])
   }
+  /** Up a building of 10.6, from its foot, in one of the ways there are. They all fit the same place. */
+  rise(kind: Rise, a: string, b: string) { this[kind](a, b) }
+  /** On a hoist: jump for the line, and it winches you up over the edge. */
+  hoist(a: string, b: string) {
+    this.zip(0, -11, 2.9, 0, 1.9, 14.7); this.post(0, -11.3, 0, 3.2); this.box(-0.55, 0.55, -11.5, -10.8, 3.2, 3.9, 'duct'); this.post(0, 2, 10.6, 15)
+    this.tip(0, -17, 0, 'hoist', 'Jump at the hoist: it pulls you up', 'Jump at the hoist: it pulls you up')
+    this.way(a, b, [0, -17], [0, -11.6, 0, 'jump'], [0, 3, 10.6], [0, 6, 10.6])
+  }
+  /** On the air of a great fan in the roof. */
+  blower(a: string, b: string) {
+    this.s.fan(0, -2.5, 0.3, 2.3, 12.9)
+    this.box(-2.3, 2.3, -4.8, -0.2, 0, 0.3)
+    this.tip(0, -12, 0, 'fan', 'Run on to the fan and keep going: the air carries you up', 'Run on to the fan and keep going: the air carries you up')
+    this.way(a, b, [0, -12], [0, -2.4, 0.3], [0, 3, 10.6], [0, 6, 10.6])
+  }
+  /** On springs, with a ledge half way. */
+  springs(a: string, b: string) {
+    this.box(-2.8, 2.8, -6, 0.05, -0.02, 5.2, 'tower'); this.pad(0, -8.6, 0); this.pad(0, -2.4, 5.2)
+    this.box(-1.6, 1.6, -6.06, -5.9, 2.2, 5.1, 'red'); this.box(-1.6, 1.6, -0.06, 0.1, 7.6, 10.5, 'red')
+    this.way(a, b, [0, -16], [0, -9.2, 0, 'jump'], [0, -4.6, 5.2], [0, -2.6, 5.2, 'jump'], [0, 3, 10.6], [0, 6, 10.6])
+  }
   /** A wall to run straight up. */
   climb(a: string, b: string, up: number) {
     this.box(-1.4, 1.4, -0.06, 0.1, 0, up - 0.1, 'red'); this.way(a, b, [0, -11], [0, -1.4, 0, 'jump'], [0, 3, up], [0, 6, up])
@@ -137,7 +158,8 @@ function ports(p: Plan, n = 22, w = 22, s = 22, e = 22) {
   for (const r of [p.roof('n', -10, 10, n, HALF), p.roof('w', -HALF, -w, -10, 10), p.roof('s', -10, 10, -HALF, -s), p.roof('e', e, HALF, -10, 10)]) p.ports.add(r.id)
 }
 /** What a corner of a block can be. All but `low` and `high` belong to whoever knows a move: no corner is only another roof to hop on to. */
-type Corner = 'well' | 'tower' | 'slide' | 'slide2' | 'bend' | 'bend2' | 'low' | 'high' | 'low*' | 'high*' // *: with a delivery ring
+type Rise = 'chimney' | 'hoist' | 'blower' | 'springs'
+type Corner = 'well' | 'well2' | 'tower2' | 'tower' | 'slide' | 'slide2' | 'bend' | 'bend2' | 'low' | 'high' | 'low*' | 'high*' // *: with a delivery ring
 /** The four corners, from the north west round by the south. Each joins the two sides next to it. */
 function corners(p: Plan, ...kinds: [Corner, Corner, Corner, Corner]) {
   const names = ['nw', 'sw', 'se', 'ne'], from = ['w', 's', 'e', 'n'], to = ['n', 'w', 's', 'e']
@@ -149,18 +171,19 @@ function corner(p: Plan, kind: Corner, name: string, a: string, b: string, whole
   // the same from either side: a lane out of `a`, and its mirror image out of `b`
   const lanes = (go: (o: Plan, side: string, s: 1 | -1) => void, d: number) => { go(p.from(10 + d, 30, -90), a, 1); go(p.from(30, 10 + d, 0), b, -1) }
   const L = (o: Plan, r: number, s: 1 | -1) => o.from(r * s, 0, 0) // r: towards the outside of town is minus
-  if (kind === 'well') { // a yard ten metres down: drop in, and climb out by either chimney
+  const [up1, up2]: [Rise, Rise] = kind === 'well' ? ['hoist', 'blower'] : kind === 'well2' ? ['springs', 'chimney'] : kind === 'tower' ? ['blower', 'springs'] : ['chimney', 'hoist']
+  if (kind === 'well' || kind === 'well2') { // a yard ten metres down: drop in, and climb out by either chimney
     set(-10.5); p.box(10, HALF, 15, HALF, -60 - p.y, -10.5, 'tower'); p.box(15, HALF, 10, 15, -60 - p.y, -10.5, 'tower')
-    lanes((o, side, s) => { L(o, -4.6, s).dive(side, n, 6, 10.5); o.from(2.6 * s, 0, 180, -10.5).chimney(n, side) }, 0)
+    lanes((o, side, s) => { L(o, -4.6, s).dive(side, n, 6, 10.5); o.from(2.6 * s, 0, 180, -10.5).rise(s > 0 ? up1 : up2, n, side) }, 0)
     p.packet(33, 33, -10.5)
-  } else if (kind === 'tower') { // ten metres up by a chimney, and a dive off it
+  } else if (kind === 'tower' || kind === 'tower2') { // ten metres up by a chimney, and a dive off it
     set(10.6); p.box(10, 24, 22.5, HALF, -60 - p.y, 0, 'tower'); p.box(22.5, HALF, 10, 24, -60 - p.y, 0, 'tower'); p.box(24, HALF, 24, HALF, -60 - p.y, 10.6, 'tower')
-    lanes((o, side, s) => { L(o, 2, s).chimney(side, n); L(o, -4.6, s).from(0, 0, 180, 10.6).plunge(n, side, 10.6, 9.6, 12, 17) }, 14)
+    lanes((o, side, s) => { L(o, 2, s).rise(s > 0 ? up1 : up2, side, n); L(o, -4.6, s).from(0, 0, 180, 10.6).plunge(n, side, 10.6, 9.6, 12, 17) }, 14)
     p.packet(28, 28, 10.6)
   } else if (kind === 'slide' || kind === 'slide2') { // up a chimney on one side, and the whole height of it down a glass roof on the other
     set(10.6); const o = kind === 'slide' ? p : new Mirrored(p), [x, y] = kind === 'slide' ? [a, b] : [b, a]
     o.box(10, 24, 22.5, HALF, -60 - p.y, 0, 'tower'); o.box(24, HALF, 30, HALF, -60 - p.y, 10.6, 'tower')
-    o.from(24, 33.4, -90).chimney(x, n)
+    o.from(24, 33.4, -90).rise(kind === 'slide' ? 'hoist' : 'blower', x, n)
     const g = o.from(30.4, 30, 180, 10.6); g.box(-4.6, 4.6, 0, 20, -10.7, -5.3, 'slope', -10.6); g.box(-4.6, 4.6, 0, 20, -70.6 - p.y, -10.65, 'tower')
     g.way(n, y, [-2, -5], [0, -1, 0, 'slide'], [0, 10, -5.3], [0, 21, -10.6], [0, 28, -10.6])
     o.packet(27, 36, 10.6)
@@ -195,7 +218,7 @@ export const BLOCKS: Block[] = [
     p.packet(-4.4, 4.4, 3); p.packet(15.4, -4.6, 3);
   } },
   { name: 'The garden', at: 'old', make(p) { // a sunken court: easy to drop into, springs to get out
-    ports(p); corners(p, 'tower', 'low', 'bend', 'high*')
+    ports(p); corners(p, 'tower2', 'low', 'bend', 'high*')
     p.roof('g', -17, 17, -17, 17, -4.4)
     p.join('n', 'g', -5); p.join('s', 'g', 5); p.join('e', 'g', 5); p.join('w', 'g', -5)
     for (const [r, f] of [[-12.5, 7], [8, 10], [-8.5, -10.5]]) p.box(r - 2.5, r + 2.5, f - 1.5, f + 1.5, -4.4, -3.4) // planters
@@ -203,9 +226,9 @@ export const BLOCKS: Block[] = [
     p.packet(0, 0, -4.4); p.packet(12.6, -11, -4.4);
   } },
   { name: 'The beacon', at: 'core', make(p) { // one tower. Two climbs from the east, or the chimney from the west
-    ports(p, 16, 9, 16, 19); corners(p, 'bend', 'low*', 'well', 'high')
+    ports(p, 16, 9, 16, 19); corners(p, 'bend', 'low*', 'well2', 'high')
     p.roof('t', -9, 9, -9, 9, 10.6); p.roof('m', 9, 19, -9, 9, 6)
-    p.from(-9, 0, -90).chimney('w', 't')
+    p.from(-9, 0, -90).hoist('w', 't')
     for (const [f, up, to, a, b] of [[4, 19, 0, 'e', 'm'], [-4, 9, 6, 'm', 't']] as const) { // a ramp at the foot of each, to start from higher up
       const o = p.from(up, f, 90, to), rise = 1.4
       o.box(-2.4, 2.4, -5, 0, -0.5, rise / 2, 'slope', rise); o.box(-1.4, 1.4, -0.06, 0.1, rise, (b === 't' ? 4.6 : 6) - 0.1, 'red')
@@ -255,16 +278,16 @@ export const BLOCKS: Block[] = [
     p.packet(-3.4, 3.4, -0.3);
   } },
   { name: 'The twins', at: 'core', make(p) { // two towers, a chimney up the side of each, and a leap between the tops
-    ports(p, 16, 17, 16, 17); corners(p, 'low*', 'bend', 'slide2', 'well')
+    ports(p, 16, 17, 16, 17); corners(p, 'low*', 'bend', 'slide2', 'well2')
     p.roof('a', -17, -3, -9, 9, 10.6); p.roof('b', 3, 17, -9, 9, 10.6)
-    p.from(-17, 2, -90).chimney('w', 'a'); p.from(17, -2, 90).chimney('e', 'b')
+    p.from(-17, 2, -90).springs('w', 'a'); p.from(17, -2, 90).chimney('e', 'b')
     p.join('a', 'b', -4)
     p.from(-7, 9, 0, 10.6).dive('a', 'n', 7, 10.6); p.from(7, 9, 0, 10.6).dive('b', 'n', 7, 10.6); p.from(-7, -9, 180, 10.6).dive('a', 's', 7, 10.6); p.from(7, -9, 180, 10.6).dive('b', 's', 7, 10.6)
     p.box(-16.6, -14, 6, 8.6, 10.6, 13); p.box(14, 16.6, -8.6, -6, 10.6, 13)
     p.packet(-14.5, -6.5, 10.6); p.packet(14.5, 6.5, 10.6);
   } },
   { name: 'The freight yard', at: 'works', make(p) { // over the tops of the containers, or round between them
-    ports(p); corners(p, 'slide2', 'low*', 'tower', 'bend')
+    ports(p); corners(p, 'slide2', 'low*', 'tower2', 'bend')
     p.roof('c', -17, 17, -17, 17, -2.4)
     p.join('n', 'c', -8); p.join('w', 'c', -8); p.join('s', 'c', 8); p.join('e', 'c', 8)
     p.box(-1.5, 1.5, -14.6, -2.5, -2.4, 0.2, 'wall'); p.box(-1.5, 1.5, 2.5, 14.6, -2.4, 0.2, 'wall')
@@ -299,7 +322,7 @@ export const BLOCKS: Block[] = [
   { name: 'The spire', at: 'core', make(p) { // the tallest there is: two chimneys up, and one very long way down
     ports(p, 16, 19, 16, 22); corners(p, 'high*', 'slide', 'bend', 'low')
     p.roof('d', -19, -4, -9, 9, 10.6); p.roof('t', -4, 10, -9, 9, 21.2)
-    p.from(-19, 0, -90).chimney('w', 'd'); p.from(-4, 0, -90, 10.6).chimney('d', 't')
+    p.from(-19, 0, -90).blower('w', 'd'); p.from(-4, 0, -90, 10.6).chimney('d', 't')
     p.from(10, 0, -90, 21.2).dive('t', 'e', 12, 21.2); p.from(-4, -5.4, 90, 21.2).plunge('t', 'd', 10.6, 12, 11, 13)
     p.from(-7.3, 9, 0, 10.6).dive('d', 'n', 7, 10.6); p.from(-7.3, -9, 180, 10.6).dive('d', 's', 7, 10.6)
     p.box(6, 9, 5, 8.4, 21.2, 23.8); p.box(-16, -13, 5.6, 8.4, 10.6, 13)
@@ -310,7 +333,7 @@ export const BLOCKS: Block[] = [
     p.roof('g', -12, 12, 2, 22, -10.6); p.roof('a', 12, 22, -2, 15, -5.3); p.roof('b', -22, -12, -2, 15, -5.3)
     const o = p.from(0, -15, 0); o.box(-4, 4, 0, 17, -46, -4, 'slope', -8)
     o.way('s', 'g', [0, -12], [0, -1, 0, 'slide'], [0, 15.6, -7.4], [0, 23, -10.6], [0, 28, -10.6])
-    p.from(-3, 22, 0, -10.6).chimney('g', 'n')
+    p.from(-3, 22, 0, -10.6).blower('g', 'n')
     p.from(12, 10, -90, -10.6).scale('g', 'a', 5.3); p.from(-12, 10, 90, -10.6).scale('g', 'b', 5.3)
     p.from(22, 4, -90, -5.3).scale('a', 'e', 5.3, 8); p.from(-22, 4, 90, -5.3).scale('b', 'w', 5.3, 8)
     p.from(22, 9, 90).plunge('e', 'a', 5.3, 9, 7, 9); p.from(-22, 9, -90).plunge('w', 'b', 5.3, 9, 7, 9)
@@ -318,7 +341,7 @@ export const BLOCKS: Block[] = [
     p.packet(8.6, 6, -10.6); p.packet(13.6, 0, -5.3); p.packet(-17, 13, -5.3);
   } },
   { name: 'The sawtooth', at: 'works', make(p) { // a factory lit from the north: up each tooth and off it, or over them one by one the other way
-    ports(p); corners(p, 'bend', 'tower', 'well', 'high*')
+    ports(p); corners(p, 'bend', 'tower2', 'well2', 'high*')
     p.roof('c', -17, 17, -17, 17, -0.4)
     for (let k = 0; k < 4; k++) p.box(-7.4, 7.4, -12 + k * 6.6, -5.4 + k * 6.6, -0.5, 0.23, 'slope', 1.22)
     p.way('s', 'n', [0, -34], [0, -22.7, 0, 'jump'], [0, -10], [0, 0], [0, 9], [0, 13.8, 0.7, 'jump'], [0, 25], [0, 29])
@@ -336,7 +359,7 @@ export const BLOCKS: Block[] = [
     p.packet(-3.4, -3.4, 7.4); p.packet(8, 8, 4.9); p.packet(-14.4, 14.4, 2.4);
   } },
   { name: 'The skyway', at: 'core', make(p) { // two slabs and a bridge between them, over a street with roofs of its own
-    ports(p); corners(p, 'slide', 'low*', 'bend2', 'well')
+    ports(p); corners(p, 'slide', 'low*', 'bend2', 'well2')
     p.roof('a', -17, -4, -17, 17, 4.9); p.roof('b', 4, 17, -17, 17, 4.9); p.roof('u', -4, 4, -17, 17, -4.8)
     p.box(-4.6, 4.6, -1.3, 1.3, 4.55, 4.9, 'roof'); p.walk('a', 'b', [-11, 0, 4.9], [-5, 0, 4.9], [5, 0, 4.9], [11, 0, 4.9])
     p.join('a', 'b', 12)
@@ -361,7 +384,7 @@ export const BLOCKS: Block[] = [
     p.packet(-14, 14.4, 7.8); p.packet(11, 14.4, 5.2);
   } },
   { name: 'The viaduct', at: 'works', make(p) { // a train that will not be leaving, over low roofs
-    ports(p); corners(p, 'high*', 'well', 'slide', 'tower')
+    ports(p); corners(p, 'high*', 'well2', 'slide', 'tower')
     p.roof('u', -17, 17, -17, 17, -4.6)
     p.box(-19, 19, -2.6, 2.6, 3.8, 4.6, 'roof'); p.roofs.set('v', { r0: -19, r1: 19, f0: -2.6, f1: 2.6, y: 4.6 })
     for (const r of [-14, 0, 14]) { p.box(r - 0.8, r + 0.8, -1.6, 1.6, -4.6, 3.8, 'duct') }
@@ -379,7 +402,7 @@ export const BLOCKS: Block[] = [
     p.packet(0, 0, 7.2); p.packet(-8, 8, -4.6); p.packet(8, -8, -4.6);
   } },
   { name: 'Tile row', at: 'old', make(p) { // over the old houses: up one side, down the other, and off the eaves
-    ports(p); corners(p, 'slide', 'bend', 'tower', 'low*')
+    ports(p); corners(p, 'slide', 'bend', 'tower2', 'low*')
     for (const [r, n] of [[-9.5, 'a'], [9.5, 'c']] as const) {
       p.tiled(n, r - 7, r + 7, -17.4, -2.4, -0.6, 1.9); p.tiled(n + '2', r - 7, r + 7, 2.4, 17.4, -0.6, 1.9)
       p.box(r + (r > 0 ? 3.6 : -5), r + (r > 0 ? 5 : -3.6), -10.8, -9, 0, 3.8); p.box(r + (r > 0 ? 3.6 : -5), r + (r > 0 ? 5 : -3.6), 9, 10.8, 0, 3.8) // chimneys
@@ -420,7 +443,7 @@ export const BLOCKS: Block[] = [
     p.packet(0, 4.4, -2.2); p.packet(-5, -5, -3.4);
   } },
   { name: 'The diagonal', at: 'core', make(p) { // one slab laid askew, from corner to corner
-    ports(p); corners(p, 'well', 'low', 'tower', 'low')
+    ports(p); corners(p, 'well2', 'low', 'tower2', 'low')
     const o = p.from(0, 0, -45); o.box(-4.4, 4.4, -17, 17, -60 - p.y, -0.2, 'tower'); p.roofs.set('d', { r0: -4, r1: 4, f0: -4, f1: 4, y: -0.2 })
     for (const [d, a, b] of [[-45, 'sw', 'ne'], [135, 'ne', 'sw']] as const) { // sprung up on to it, and a long drop off the other end
       const k = p.from(0, 0, d); k.pad(0, -23.8, -5.4); k.box(-1.6, 1.6, -17.06, -16.9, -3.2, -0.3, 'red')
@@ -440,7 +463,7 @@ export const BLOCKS: Block[] = [
     p.packet(9, 13, 4.2); p.packet(12, -12, 3); p.packet(-12, 12, -0.6);
   } },
   { name: 'The glasshouse', at: 'core', make(p) { // up the back of it, and one long slide down the front
-    ports(p, 22, 22, 25, 22); corners(p, 'low*', 'tower', 'bend', 'well')
+    ports(p, 22, 22, 25, 22); corners(p, 'low*', 'tower', 'bend', 'well2')
     p.roof('m', -15, 15, 11, 18, 5); p.roof('t', -15, 15, 2, 11, 8.6)
     p.join('n', 'm', 5); p.from(-5, 11, 180, 5).storey('m', 't', 3.6, 6, 5)
     const o = p.from(0, 2, 180, 8.6); o.box(-9, 9, 0, 21, -46, -3.6, 'slope', -7.2)
