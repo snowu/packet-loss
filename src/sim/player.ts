@@ -1,7 +1,7 @@
 // The runner. Pure rules: no three.js, no DOM, one fixed step at a time.
 import { PLAIN } from './kit'
-import { AIR, BODY, CLIMB, DT, GRAB, LAND, PAD, RUN, SLIDE, VAULT, WALL, ZIP } from './config'
-import type { Hit, Pad, Solid, V3, World, Zip } from './world'
+import { AIR, BODY, CLIMB, DT, FAN, GRAB, HOIST, LAND, PAD, RUN, SLIDE, VAULT, WALL, ZIP } from './config'
+import type { Fan, Hit, Pad, Solid, V3, World, Zip } from './world'
 
 export type Mode = 'ground' | 'air' | 'slide' | 'vault' | 'grab' | 'climb' | 'wall' | 'zip'
 export interface Input {
@@ -17,7 +17,7 @@ export interface Input {
 }
 export const idle = (): Input => ({ x: 0, y: 0, jump: false, down: false, jumpHit: false, downHit: false, turnHit: false })
 
-export type Ev = { type: 'jump' | 'pad' | 'vault' | 'grab' | 'climb' | 'wall' | 'walljump' | 'slide' | 'land' | 'roll' | 'hard' | 'zip' | 'zipoff' | 'turn' | 'bonk'; n: number }
+export type Ev = { type: 'jump' | 'pad' | 'vault' | 'grab' | 'climb' | 'wall' | 'walljump' | 'slide' | 'land' | 'roll' | 'hard' | 'zip' | 'zipoff' | 'fan' | 'turn' | 'bonk'; n: number }
 
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v)
 export const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
@@ -68,6 +68,7 @@ export class Player {
   private script = { x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, time: 1, speed: 0, dx: 0, dz: 0 }
   zip: Zip | null = null
   zipS = 0
+  private blown = false
   private zipV = 0
   private zipLock = 0
   private zipOff: V3 = { x: 0, y: 0, z: 0 }
@@ -166,7 +167,12 @@ export class Player {
   // ---- on foot ----
 
   private ground(i: Input) {
-    const w = this.wish(i), v = this.vel
+    const w = this.wish(i), v = this.vel, fan = this.world.draft(this.pos)
+    if (fan && this.stand()) {
+      v.y = FAN.start; this.rollT = 0; this.jumpBuf = 0; this.coyote = 0; this.jumped = false; this.climbed = false; this.wallUses = 0; this.lockId = -1; this.airT = 0
+      this.to('air')
+      return this.floating(i, fan)
+    }
     // pressed a moment before a spring pad: wait for it
     if (this.jumpBuf > 0 && !this.onPad() && this.onPad(AIR.buffer)) this.jumpBuf = AIR.buffer
     else if (this.jumpBuf > 0 && !this.rolling && this.stand()) {
@@ -317,6 +323,9 @@ export class Player {
   private air(i: Input) {
     const w = this.wish(i), v = this.vel, p = this.pos
     this.airT += DT
+    const fan = this.world.draft(p)
+    if (fan) return this.floating(i, fan)
+    this.blown = false
     this.tuck = i.down || !!i.tuck
     if (this.jumpBuf > 0) {
       if (this.coyote > 0) return this.jump(AIR.jump, i)
@@ -651,6 +660,18 @@ export class Player {
 
   // ---- cables ----
 
+  /** In the air of a fan: carried up, slow to drift, until you are over the lip of whatever it blows up along. */
+  private floating(i: Input, f: Fan) {
+    const w = this.wish(i), v = this.vel, p = this.pos, k = 1 - Math.exp(-FAN.hold * DT)
+    if (!this.blown) this.say('fan')
+    this.blown = true; this.tuck = false; this.climbed = false; this.wall = null
+    const fast = p.y > f.top - FAN.lip ? FAN.out : FAN.drift, up = Math.min(FAN.up, Math.sqrt(2 * AIR.up * Math.max(0, f.top - p.y)))
+    v.x += (w.x * w.m * fast - v.x) * k; v.z += (w.z * w.m * fast - v.z) * k
+    v.y += clamp(up - v.y, -FAN.lift * DT, FAN.lift * DT)
+    this.travel(w)
+    p.y += v.y * DT
+  }
+
   private tryZip() {
     if (this.zipLock > 0) return false
     const p = this.pos, hy = p.y + ZIP.hand
@@ -658,7 +679,7 @@ export class Player {
       const s = clamp((p.x - z.a.x) * z.dir.x + (hy - z.a.y) * z.dir.y + (p.z - z.a.z) * z.dir.z, 0, z.len)
       if (s > z.len - 2.5) continue
       const cx = z.a.x + z.dir.x * s, cy = z.a.y + z.dir.y * s, cz = z.a.z + z.dir.z * s
-      if (Math.hypot(p.x - cx, hy - cy, p.z - cz) > ZIP.catch) continue
+      if (Math.hypot(p.x - cx, hy - cy, p.z - cz) > (z.dir.y > HOIST.steep ? HOIST.catch : ZIP.catch)) continue
       this.zip = z; this.zipS = s
       this.zipV = Math.max(ZIP.min, this.vel.x * z.dir.x + this.vel.y * z.dir.y + this.vel.z * z.dir.z)
       this.zipOff = { x: p.x - cx, y: hy - cy, z: p.z - cz }
@@ -672,7 +693,7 @@ export class Player {
 
   private zipping(i: Input) {
     const z = this.zip!, p = this.pos, k = Math.exp(-12 * DT)
-    this.zipV = Math.min(ZIP.top, this.zipV + ZIP.accel * (0.35 - z.dir.y) * DT)
+    this.zipV = z.dir.y > HOIST.steep ? this.zipV + clamp(HOIST.speed - this.zipV, -HOIST.pull * DT, HOIST.pull * DT) : Math.min(ZIP.top, this.zipV + ZIP.accel * (0.35 - z.dir.y) * DT)
     this.zipS += this.zipV * DT
     const o = this.zipOff
     o.x *= k; o.y *= k; o.z *= k

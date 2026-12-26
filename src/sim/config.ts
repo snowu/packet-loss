@@ -70,6 +70,12 @@ export const LAND = { hard: 16, window: 0.34, roll: 0.55, free: 0.3, stun: 0.5, 
 
 export const ZIP = { catch: 1.15, hand: 2.15, min: 8, top: 17, accel: 9, up: 5.6 }
 
+/** A cable that goes up: a hoist, which winches you at its own pace. */
+export const HOIST = { steep: 0.2, speed: 13, pull: 26, catch: 1.8 }
+
+/** The air over a big fan: how fast it carries you up and how hard it takes hold, how fast you drift in it, and from `lip` under the top of it, out of it. */
+export const FAN = { up: 13, lift: 55, drift: 4.5, out: 9, hold: 7, lip: 2.3, start: 4 }
+
 export const PAD = { up: 11.6, boost: 0.8 }
 
 /** The view turning by itself (see guide.ts). */
