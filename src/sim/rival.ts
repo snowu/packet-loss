@@ -1,0 +1,67 @@
+// Someone to chase: a runner who knows every cut. It either races you, or stays just ahead and shows you the way.
+import { Bot } from './bot'
+import { DT, RIVAL } from './config'
+import { Run } from './run'
+import type { V3, World } from './world'
+
+/** A run, written down: a point every `RIVAL.every` seconds, and whether it could stand still there. */
+export interface Trail { pts: V3[]; rest: boolean[]; splits: number[]; time: number }
+
+export function record(world: World): Trail {
+  const run = new Run(world, true), bot = new Bot(world, world.short), p = run.player, t: Trail = { pts: [], rest: [], splits: [], time: 0 }
+  for (let f = 0, n = 0; f < 150 / DT && !run.done; f++) {
+    if (f * DT >= n * RIVAL.every - 1e-9) { t.pts.push({ ...p.pos }); t.rest.push(p.mode === 'ground'); n++ }
+    run.step(bot.step(p)); p.events.length = 0
+    if (run.fell) { run.respawn(); bot.resume(p.pos.x, p.pos.z, p.pos.y) }
+  }
+  t.pts.push({ ...p.pos }); t.rest.push(true)
+  t.splits = [...run.splits]; t.time = run.time
+  return t
+}
+
+const apart = (a: V3, b: V3) => Math.hypot(a.x - b.x, (a.y - b.y) * 2, a.z - b.z) // a floor up is further than it looks
+
+export class Rival {
+  /** how far through its run it is, in seconds, and how fast it is going through it */
+  at = 0
+  rate = 1
+  private falls = 0
+  private gate = 0
+  private look = 0
+  constructor(readonly trail: Trail, readonly waits: boolean, run: Run) { this.join(run) }
+
+  /** Take it up from wherever they are. */
+  private join(run: Run) {
+    this.falls = run.falls; this.gate = run.gate
+    this.at = this.waits ? this.nearest(run.player.pos).at + RIVAL.lead : run.time
+  }
+
+  private nearest(p: V3) {
+    let at = 0, d = Infinity
+    this.trail.pts.forEach((q, i) => { const e = apart(p, q); if (e < d) { d = e; at = i * RIVAL.every } })
+    return { at, d }
+  }
+
+  step(run: Run) {
+    if (!this.waits) { this.at = run.time; this.rate = run.going ? 1 : 0; return }
+    if (run.falls !== this.falls) return this.join(run) // they fell: come back and show them again
+    let d = apart(run.player.pos, this.where())
+    if (run.gate !== this.gate || d > RIVAL.lost && ++this.look % 12 === 0) { // they went another way: be there when they come back to this one
+      this.gate = run.gate
+      const n = this.nearest(run.player.pos)
+      if (n.d < RIVAL.near && n.at > this.at) { this.at = n.at + RIVAL.lead; d = apart(run.player.pos, this.where()) }
+    }
+    const i = Math.min(this.trail.rest.length - 1, Math.floor(this.at / RIVAL.every))
+    // it can only hang back with its feet on the ground: in the middle of a move it finishes the move
+    const leaving = d > RIVAL.hold && this.trail.rest.slice(i, i + 7).includes(false)
+    const want = !run.going || leaving && this.trail.rest[i] ? 0 : !this.trail.rest[i] ? 1 : d < RIVAL.close ? 1.2 : Math.max(0, Math.min(1, (RIVAL.lost - d) / (RIVAL.lost - RIVAL.far)))
+    this.rate = this.trail.rest[i] ? this.rate + (want - this.rate) * (1 - Math.exp(-9 * DT)) : Math.max(this.rate, 1)
+    this.at = Math.min(this.trail.time, this.at + this.rate * DT)
+  }
+
+  /** Where it is, or will be `on` seconds from now. */
+  where(on = 0): V3 {
+    const P = this.trail.pts, k = Math.max(0, Math.min(P.length - 1, (this.at + on) / RIVAL.every)), i = Math.min(P.length - 2, Math.floor(k)), f = k - i, a = P[i], b = P[i + 1]
+    return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f }
+  }
+}

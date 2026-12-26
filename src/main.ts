@@ -22,6 +22,7 @@ import { offline } from './offline'
 import type { Input } from './sim/player'
 import { compile, plan, read, type Spot } from './sim/plan'
 import { Run } from './sim/run'
+import { record as rehearse, Rival, type Trail } from './sim/rival'
 import { Body } from './view/body'
 import { DroneView } from './view/drone'
 import { Eye } from './view/eye'
@@ -42,7 +43,9 @@ const KEY = 'no-carrier' // the prototype's name; kept so times set on it still 
 /** Runner's instinct: what you can use turns red. */
 type Sense = 'off' | 'stuck' | 'on'
 interface Best { best: number; splits: number[]; ghost: number[] }
-interface Save { records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; flashes: boolean; guide: boolean; sense: Sense; hints: Record<string, number>; found: number[]; far: number; runs: number; heist: number; pay: number; kit: Owned; cleared: number; nights: number[] }
+/** Who runs with you on the courses. */
+type Chased = 'best' | 'race' | 'show' | 'none'
+interface Save { rival: Chased; records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; flashes: boolean; guide: boolean; sense: Sense; hints: Record<string, number>; found: number[]; far: number; runs: number; heist: number; pay: number; kit: Owned; cleared: number; nights: number[] }
 const COURSES = [ // easiest first
   { id: 'zero', name: 'The way down', make: down, mood: 'dusk' },
   { id: 'one', name: 'Rooftops', make: course, mood: 'storm' },
@@ -53,7 +56,7 @@ const COURSES = [ // easiest first
   { id: 'six', name: 'The relay', make: relay, mood: 'storm' },
   { id: 'four', name: 'The needle', make: needle, mood: 'dark' }, // for experts: quick to throw you off, and quick to put you back
 ]
-const save: Save = { records: {}, sens: 1, fov: 76, motion: 1, volume: 0.8, invert: false, music: true, flashes: !matchMedia('(prefers-reduced-motion: reduce)').matches, guide: matchMedia('(pointer: coarse)').matches, sense: 'stuck', hints: {}, found: [], far: 0, runs: 0, heist: 0, pay: -1, kit: {}, cleared: -1, nights: [] }
+const save: Save = { rival: 'best', records: {}, sens: 1, fov: 76, motion: 1, volume: 0.8, invert: false, music: true, flashes: !matchMedia('(prefers-reduced-motion: reduce)').matches, guide: matchMedia('(pointer: coarse)').matches, sense: 'stuck', hints: {}, found: [], far: 0, runs: 0, heist: 0, pay: -1, kit: {}, cleared: -1, nights: [] }
 try {
   const { best: _b, splits: _s, ghost: _g, course: _, ...rest } = JSON.parse(localStorage.getItem(KEY) ?? '{}')
   Object.assign(save, rest)
@@ -88,6 +91,16 @@ addEventListener('resize', size); size()
 // ---- the best run, as a figure to chase ----
 const figure = new Figure(), ghost = figure.group
 ghost.visible = false; stage.scene.add(ghost)
+const STREAK = 26, racer = new Figure(0xffb31a, STREAK) // gold, for that is the pace it keeps
+racer.group.visible = racer.behind.visible = false; stage.scene.add(racer.group, racer.behind)
+let rival: Rival | null = null
+const trails = new Map<string, Trail>()
+/** Bring the rival in, or send it home. On a course of your own there is nobody who knows the way. */
+function rivals() {
+  const on = !bot && run.timed && COURSES.some((c) => c.id === place) && (save.rival === 'race' || save.rival === 'show')
+  if (on && !trails.has(place)) trails.set(place, rehearse(run.world))
+  rival = on ? new Rival(trails.get(place)!, save.rival === 'show', run) : null
+}
 const GHOST = 0.1 // seconds between points
 let trail: number[] = []
 
@@ -149,6 +162,7 @@ const settings = () => `<details><summary>Settings</summary><div>
   <label for="s-music">Music<input id="s-music" type="checkbox" ${save.music ? 'checked' : ''}></label>
   <label for="s-flashes">Lightning flashes<input id="s-flashes" type="checkbox" ${save.flashes ? 'checked' : ''}></label>
   <label for="s-invert">Invert look<input id="s-invert" type="checkbox" ${save.invert ? 'checked' : ''}></label></div></details>`
+const against = () => `<label class="against" for="s-rival">Run against<select id="s-rival">${([['best', 'Your best run'], ['race', 'The rival'], ['show', 'The rival, showing the way'], ['none', 'Nobody']] as const).map(([v, t]) => `<option value="${v}" ${save.rival === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`
 const controls = () => `<dl>${KEYS.filter((k) => !touch || k[2]).map((k) => `<dt>${touch ? k[2] : k[1]}</dt><dd>${k[0]}</dd>`).join('')}</dl>`
 
 const creds = (n: number) => `¢${n.toLocaleString('en')}`
@@ -190,10 +204,10 @@ function show(s: State) {
   if (s !== 'play') { sound.noDrone(); $('#where').hidden = true; $('#lit').style.opacity = '0' }
   if (s !== 'play') { input.unlock(); hint.classList.remove('on') }
   if (s === 'play') card.innerHTML = ''
-  if (s === 'title') card.innerHTML = `<section><h1>Packet Loss</h1><p>You carry what the network can’t. Run the roofs, read the city, and don’t slow down.</p>
+  if (s === 'title') card.innerHTML = `<section><h1>Packet Loss</h1><p>You carry what the network can’t. Run the roofs, read the city, and don’t slow down.</p>${against()}
     <div class="go">${COURSES.map(entry).join('')}<button type="button" data-go="heist">Heist <small>${save.heist ? `Best ${creds(save.heist)}` : 'Deliver, with drones on your tail'}</small></button>${till()}<button type="button" data-go="far">Endless <small>${save.far ? `Best ${metres(save.far)}` : 'Outrun the swarm'}</small></button><button type="button" data-go="free">Free run <small>${save.found.length ? `${save.found.length} of ${PACKETS} packets` : 'Packets and drones'}</small></button>
     <div class="pair"><button type="button" data-go="yard">Practice yard</button><button type="button" data-go="hunt">Shake the drone</button></div>${touch ? '' : `<button type="button" data-go="shelf">Course builder <small>${shelf.plans.length ? `${shelf.plans.length} of your own` : 'Make your own'}</small></button>`}</div>${controls()}${settings()}</section>`
-  if (s === 'pause') card.innerHTML = `<section><h2>Paused</h2><div class="go"><button type="button" data-go="on">Carry on</button>${place === 'mine' ? '<button type="button" data-go="edit">Back to the builder</button>' : ''}${run.timed && run.gate ? '<button type="button" data-go="gate">Last checkpoint</button>' : ''}<button type="button" data-go="again">Restart</button><button type="button" data-go="title">Menu</button></div>${controls()}${settings()}</section>`
+  if (s === 'pause') card.innerHTML = `<section><h2>Paused</h2>${COURSES.some((c) => c.id === place) ? against() : ''}<div class="go"><button type="button" data-go="on">Carry on</button>${place === 'mine' ? '<button type="button" data-go="edit">Back to the builder</button>' : ''}${run.timed && run.gate ? '<button type="button" data-go="gate">Last checkpoint</button>' : ''}<button type="button" data-go="again">Restart</button><button type="button" data-go="title">Menu</button></div>${controls()}${settings()}</section>`
 }
 
 card.addEventListener('click', (e) => {
@@ -226,9 +240,10 @@ card.addEventListener('click', (e) => {
   input.lock()
 })
 card.addEventListener('input', (e) => {
-  const t = e.target as HTMLInputElement, k = t.id.slice(2) as 'sens' | 'fov' | 'motion' | 'volume' | 'music' | 'flashes' | 'guide' | 'invert' | 'sense'
+  const t = e.target as HTMLInputElement, k = t.id.slice(2) as 'sens' | 'fov' | 'motion' | 'volume' | 'music' | 'flashes' | 'guide' | 'invert' | 'sense' | 'rival'
   ;(save as unknown as Record<string, number | boolean | string>)[k] = t.type === 'checkbox' ? t.checked : t.type === 'range' ? +t.value : t.value
   applySettings(); keep()
+  if (k === 'rival' && state === 'pause') rivals()
 })
 
 let was = place
@@ -243,7 +258,7 @@ function begin(demo: boolean) {
   if (bot) bot.led = true // on the menu it runs as a phone player does: it presses, and the automatic look steers
   if (place !== was) short = 0
   was = place; trips = 0; help = place === 'far' && short > 2 ? Infinity : 0; instinct()
-  trail = []; left = 0; falling = 0; fade = 1; splitT = 0
+  trail = []; left = 0; falling = 0; fade = 1; splitT = 0; rivals()
   run.player.pitch = -0.04
   input.release(); input.dx = input.dy = 0
   show(demo ? 'title' : 'play')
@@ -260,7 +275,7 @@ function own(from: Spot | null) {
   const p = shelf.find(mine); if (!p) { place = 'one'; begin(true); return }
   const c = compile(p, from ?? undefined)
   editor.off(); body.arms.visible = body.legs.visible = true
-  dropped = from; place = 'mine'; run = new Run(c.world, !from); bot = null; guide = new Guide(run.world)
+  dropped = from; place = 'mine'; run = new Run(c.world, !from); bot = null; rival = null; guide = new Guide(run.world)
   if (built !== 'mine') { build('void'); built = 'mine'; said.clear() }
   plain.show(p, compile(p).world, c.owner, false)
   trail = []; path = []; pathT = 0; left = 0; falling = 0; fade = 0.6; splitT = 0; trying = true
@@ -277,7 +292,7 @@ function edit(id: string, at = false) {
   const p = shelf.find(id); if (!p) return
   const o = run.player, spot = { x: o.pos.x, y: o.pos.y, z: o.pos.z, yaw: o.yaw }
   if (mine !== id || !editor.plan) editor.open(p)
-  mine = id; place = 'mine'; bot = null
+  mine = id; place = 'mine'; bot = rival = null; racer.group.visible = racer.behind.visible = false
   if (built !== 'mine') { run = new Run(compile(p).world, true); build('void'); built = 'mine' }
   body.arms.visible = body.legs.visible = ghost.visible = false
   editor.trail = path; back.length = 0; card.innerHTML = ''
@@ -382,9 +397,10 @@ function finish() {
   }).join('')
   if (best) { save.records[slot(place)] = { best: t, splits: [...run.splits], ghost: trail.map((n) => Math.round(n * 100) / 100) }; keep() }
   const won = place === 'mine' ? { name: '', next: null } : medal(place, t), at = COURSES.findIndex((c) => c.id === place), other = COURSES[at + 1] ?? COURSES[at - 1]
+  const gap = rival && !rival.waits ? rival.trail.time - t : 0, duel = gap ? gap > 0 ? ` You beat the rival by ${gap.toFixed(2)} seconds.` : ` The rival was ${(-gap).toFixed(2)} seconds ahead.` : ''
   sound.gate(true)
   show('over')
-  card.innerHTML = `<section><h2>${time(t)}</h2>${won.name ? `<p class="medal ${won.name.toLowerCase()}">${won.name}</p>` : ''}<p>${best ? (old ? `New best, by ${(old - t).toFixed(2)} seconds.` : 'Your first time across. Now chase it.') : `${(t - old).toFixed(2)} seconds off your best.`} Top speed ${Math.round(run.tops * 3.6)} km/h, ${run.falls === 0 ? 'no falls' : run.falls === 1 ? 'one fall' : `${run.falls} falls`}.${won.next ? ` ${won.next.name} is ${time(won.next.time)}.` : ''}</p>
+  card.innerHTML = `<section><h2>${time(t)}</h2>${won.name ? `<p class="medal ${won.name.toLowerCase()}">${won.name}</p>` : ''}<p>${best ? (old ? `New best, by ${(old - t).toFixed(2)} seconds.` : 'Your first time across. Now chase it.') : `${(t - old).toFixed(2)} seconds off your best.`} Top speed ${Math.round(run.tops * 3.6)} km/h, ${run.falls === 0 ? 'no falls' : run.falls === 1 ? 'one fall' : `${run.falls} falls`}.${won.next ? ` ${won.next.name} is ${time(won.next.time)}.` : ''}${duel}</p>${place === 'mine' ? '' : against()}
     <table>${rows}</table><div class="go"><button type="button" data-go="again">Run it again</button>${place === 'mine' ? '<button type="button" data-go="edit">Back to the builder</button>' : entry(other)}<button type="button" data-go="title">Menu</button></div></section>`
 }
 
@@ -446,6 +462,7 @@ function frame(now: number) {
       else i.jumpHit = i.downHit = i.turnHit = false
       run.step(i)
       if (trying) follow()
+      rival?.step(run)
       if (run.timed && !bot && run.going && !run.done && run.time >= (trail.length / 3) * GHOST) trail.push(p.pos.x, p.pos.y, p.pos.z)
       for (const e of p.events.splice(0)) {
         if (!bot) sound.play(e)
@@ -457,7 +474,7 @@ function frame(now: number) {
       if (run.passed !== null && !bot) {
         past()
         if (run.done) { finish(); break }
-        const old = record().splits[run.passed - 1], t = run.splits[run.passed - 1]
+        const old = (rival && !rival.waits ? rival.trail : record()).splits[run.passed - 1], t = run.splits[run.passed - 1]
         splitGood = !old || t <= old; splitText = old ? (t > old ? '+' : '−') + Math.abs(t - old).toFixed(2) : time(t); splitT = 2.2
         sound.gate(false)
       }
@@ -503,12 +520,19 @@ function draw(dt: number) {
   if (job) goals(job)
   else if (packets && state === 'play') { const t = `<b>${run.bag.length}</b> on you · ${run.found.size} of ${run.world.packets.length} delivered`; if (t !== bagged) { bagged = t; $('#bag').innerHTML = t } }
   const g = record().ghost, at = run.time / GHOST, n = Math.floor(at)
-  ghost.visible = state === 'play' && run.timed && run.going && (n + 2) * 3 <= g.length
+  ghost.visible = save.rival === 'best' && state === 'play' && run.timed && run.going && (n + 2) * 3 <= g.length
   if (ghost.visible) {
     const f = at - n, a = n * 3
     ghost.position.set(g[a] + (g[a + 3] - g[a]) * f, g[a + 1] + (g[a + 4] - g[a + 1]) * f, g[a + 2] + (g[a + 5] - g[a + 2]) * f)
     ghost.visible = ghost.position.distanceToSquared(cam.position) > 2.2
     figure.update(dt, g[a + 3] - g[a], g[a + 4] - g[a + 1], g[a + 5] - g[a + 2], GHOST)
+  }
+  racer.group.visible = racer.behind.visible = !!rival && state === 'play'
+  if (rival && state === 'play') {
+    const on = rival.rate * left, q = rival.where(on), to = rival.where(on + 0.05), v = rival.rate * GHOST / 0.05
+    racer.group.position.set(q.x, q.y, q.z); racer.group.visible = racer.group.position.distanceToSquared(cam.position) > 4
+    racer.update(dt, (to.x - q.x) * v, (to.y - q.y) * v, (to.z - q.z) * v, GHOST)
+    racer.trail(Array.from({ length: STREAK + 1 }, (_, i) => rival!.where(on - (STREAK - i) * 0.07)), cam.position)
   }
   if (state === 'play') {
     hints()
@@ -597,4 +621,4 @@ run.player.pitch = -0.04
 requestAnimationFrame(frame)
 
 // for the screenshot script
-Object.assign(window, { nc: { gl, editor, get run() { return run }, begin(demo: boolean) { begin(demo); while (stage.busy) stage.build(1000) }, save, place: (p: string) => { place = p }, useBot(short = false) { bot = new Bot(run.world, run.world[short ? 'short' : 'route']) }, draw, cam, stage, post, body, step(n: number) { for (let i = 0; i < n; i++) { if (bot?.led && i % 2 === 0) guide.update(run.player, DT * 2, 0, 0, AHEAD); if (bot) run.step(bot.step(run.player)); eye.update(run.player, DT, cam, feet.copy(run.player.pos as THREE.Vector3), save); body.update(run.player, DT, cam, feet, eye.phase); run.player.events.length = 0 } }, stop() { state = 'pause' } } })
+Object.assign(window, { nc: { gl, editor, get run() { return run }, begin(demo: boolean) { begin(demo); while (stage.busy) stage.build(1000) }, save, place: (p: string) => { place = p }, useBot(short = false) { bot = new Bot(run.world, run.world[short ? 'short' : 'route']) }, draw, cam, stage, post, body, step(n: number) { for (let i = 0; i < n; i++) { if (bot?.led && i % 2 === 0) guide.update(run.player, DT * 2, 0, 0, AHEAD); if (bot) run.step(bot.step(run.player)); rival?.step(run); eye.update(run.player, DT, cam, feet.copy(run.player.pos as THREE.Vector3), save); body.update(run.player, DT, cam, feet, eye.phase); run.player.events.length = 0 } }, stop() { state = 'pause' } } })

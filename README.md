@@ -4,7 +4,7 @@
 
 First-person rooftop parkour across a neon city in the rain. The movement owes a great deal to Mirror's Edge. No fighting: just momentum, and a clean line.
 
-- **Eight courses** made by hand, from The way down (easy) to The needle (expert), with medals, splits at each checkpoint and the ghost of your best run.
+- **Eight courses** made by hand, from The way down (easy) to The needle (expert), with medals, splits at each checkpoint and the ghost of your best run. You can also race a rival who knows every cut, or have it run just ahead and show you the way (`src/sim/rival.ts`).
 - **Endless** builds a new course ahead of you as you run, with a swarm behind you.
 - **Free run** is a whole district with no clock: find 24 packets and deliver them while drones look for you.
 - **Heist** is a night of deliveries with drones on your tail, and upgrades to buy with the pay.

@@ -8,6 +8,10 @@ Decided by the owner: movement matters most (smooth, never clunky); Mirror's Edg
 
 Courses are made by hand, easy to expert, in this order on the menu: The way down (`src/sim/down.ts`, every basic move once, every press at least a third of a second), Rooftops, The works (`src/sim/works.ts`, plant on the roofs: a low way through it and a quicker high one over the big units), The towers, The stack, The spiral (`src/sim/spiral.ts`, one tower and the only way is up: a plain way that winds round it four times, and four ways straight up it that skip whole sides; with `climb` set, reaching a checkpoint counts for all those before it, so any way up is a good one), The relay (`src/sim/relay.ts`, every move runs straight into the next, presses of a fifth of a second and up, one shortcut), The needle. Endless stays the only generated one.
 
+## The rival
+
+On every course of ours you can run against your best run, the rival, or nobody. The rival (`src/sim/rival.ts`) is the bot on the way with every cut, worked out afresh when a course opens, so it never goes out of date. Racing, it runs to the clock and the splits compare with it. Showing the way, it stays about a second ahead, waits for you with its feet on the ground, comes back when you fall, and rejoins you if you went another way. It is gold because it keeps gold pace, and must never be red.
+
 ## The course builder
 
 On a computer, the menu has a course builder (`src/edit/`). A course is a list of pieces (`src/sim/plan.ts`), kept in the browser, and `compile` turns it into a world the ordinary rules run in. `src/view/plain.ts` draws it as bare shapes. Any course of ours can be opened in it and changed. **Copy as text** gives the whole course as one line: that is how a course made there gets to be built into the game.
