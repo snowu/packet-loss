@@ -25,12 +25,67 @@ function read() {
   // stand it so the wrist is at the origin, fingers along -z, palm down
   const fix = joints.find((o) => o.name === 'wrist')!.m.clone().invert()
   g.applyMatrix4(fix); for (const o of joints) o.m.premultiply(fix)
-  return { g, joints }
+  return { g: sculpt(finer(g), joints), joints }
+}
+
+/** Each triangle in four, the new corners pushed out to where the round of the surface would be. */
+function finer(g: THREE.BufferGeometry) {
+  const P = g.attributes.position.array, N = g.attributes.normal.array, J = g.attributes.skinIndex.array, W = g.attributes.skinWeight.array, I = g.index!.array
+  const p = Array.from(P), n = Array.from(N), j = Array.from(J), w = Array.from(W), out: number[] = [], mid = new Map<number, number>(), size = p.length / 3
+  const half = (a: number, b: number) => {
+    const key = Math.min(a, b) * size + Math.max(a, b), old = mid.get(key); if (old !== undefined) return old
+    const at = p.length / 3, m = [0, 1, 2].map((k) => (p[a * 3 + k] + p[b * 3 + k]) / 2), push = [0, 0, 0]
+    for (const v of [a, b]) { let d = 0; for (let k = 0; k < 3; k++) d += (m[k] - p[v * 3 + k]) * n[v * 3 + k]; for (let k = 0; k < 3; k++) push[k] -= d * n[v * 3 + k] / 2 }
+    const q = [0, 1, 2].map((k) => n[a * 3 + k] + n[b * 3 + k]), l = Math.hypot(...q) || 1
+    for (let k = 0; k < 3; k++) { p.push(m[k] + push[k] * 0.75); n.push(q[k] / l) }
+    const sum = new Map<number, number>(); for (const v of [a, b]) for (let k = 0; k < 4; k++) if (w[v * 4 + k]) sum.set(j[v * 4 + k], (sum.get(j[v * 4 + k]) ?? 0) + w[v * 4 + k])
+    const top = [...sum].sort((x, y) => y[1] - x[1]).slice(0, 4), all = top.reduce((t, x) => t + x[1], 0)
+    for (let k = 0; k < 4; k++) { j.push(top[k]?.[0] ?? 0); w.push((top[k]?.[1] ?? 0) / all) }
+    mid.set(key, at); return at
+  }
+  for (let i = 0; i < I.length; i += 3) { const [a, b, c] = [I[i], I[i + 1], I[i + 2]], x = half(a, b), y = half(b, c), z = half(c, a); out.push(a, x, z, x, b, y, z, y, c, x, y, z) }
+  const f = new THREE.BufferGeometry()
+  f.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); f.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3))
+  f.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(j, 4)); f.setAttribute('skinWeight', new THREE.Float32BufferAttribute(w, 4)); f.setIndex(out)
+  return f
+}
+
+/** The generic hand is a smooth glove. Give it bones: knuckles, tendons, a waist to each finger between the joints, and pads. */
+function sculpt(g: THREE.BufferGeometry, joints: { name: string; m: THREE.Matrix4 }[]) {
+  const P = g.attributes.position as THREE.BufferAttribute, N = g.attributes.normal as THREE.BufferAttribute, v = new THREE.Vector3(), n = new THREE.Vector3(), o = new THREE.Vector3()
+  const at = (name: string) => joints.find((k) => k.name === name)!.m, pos = (m: THREE.Matrix4) => new THREE.Vector3().setFromMatrixPosition(m)
+  const bump = (d: number, wide: number) => Math.exp(-(d * d) / (wide * wide))
+  const parts = FINGERS.map((f, i) => (i ? ['phalanx-proximal', 'phalanx-intermediate', 'phalanx-distal', 'tip'] : ['phalanx-proximal', 'phalanx-distal', 'tip']).map((k) => pos(at(`${f}-${k}`))))
+  const wrist = pos(at('wrist'))
+  for (let i = 0; i < P.count; i++) {
+    v.fromBufferAttribute(P, i); n.fromBufferAttribute(N, i); let d = 0
+    const up = Math.max(0, n.y), under = Math.max(0, -n.y)
+    parts.forEach((q, f) => {
+      if (f) { // the big knuckle, the hollow either side of it, and the tendon back to the wrist
+        const k = q[0]; o.copy(v).sub(k); d += up * 0.0034 * bump(Math.hypot(o.x, o.z - 0.002), 0.0085) - up * 0.0012 * bump(Math.abs(o.x) - 0.011, 0.004) * bump(o.z, 0.012)
+        const t = THREE.MathUtils.clamp((v.z - k.z) / (wrist.z - k.z), 0, 1), x = k.x + (wrist.x + (k.x - wrist.x) * 0.3 - k.x) * t
+        if (t > 0.04 && t < 1) d += up * 0.0013 * bump(v.x - x, 0.0032) * Math.sin(Math.PI * Math.min(1, t * 1.15))
+      }
+      for (let s = 0; s < q.length - 1; s++) { // along each bone: fuller at the joints, slimmer between, a pad beneath
+        o.copy(q[s + 1]).sub(q[s]); const l = o.length(); o.divideScalar(l); const a = (v.x - q[s].x) * o.x + (v.y - q[s].y) * o.y + (v.z - q[s].z) * o.z, u = a / l
+        if (u < 0 || u > 1.15 || Math.hypot(v.x - q[s].x - o.x * a, v.y - q[s].y - o.y * a, v.z - q[s].z - o.z * a) > 0.0135) continue
+        const c = Math.sin(Math.PI * Math.min(1, u)); if (s || f === 0) d -= 0.0007 * c; d += under * 0.0009 * c
+        if (s) d += up * 0.0011 * bump(a, 0.0045)
+      }
+    })
+    P.setXYZ(i, v.x + n.x * d, v.y + n.y * d, v.z + n.z * d)
+  }
+  // new normals, shared across the seams the file has between vertices at one place
+  const old = N.clone(); g.computeVertexNormals(); const sum = new Map<string, THREE.Vector3>(), M = g.attributes.normal as THREE.BufferAttribute
+  const key = (i: number) => `${Math.round(P.getX(i) * 2e5)},${Math.round(P.getY(i) * 2e5)},${Math.round(P.getZ(i) * 2e5)}`
+  for (let i = 0; i < P.count; i++) { const k = key(i), q = sum.get(k) ?? new THREE.Vector3(); sum.set(k, q.add(n.fromBufferAttribute(M, i))) }
+  for (let i = 0; i < P.count; i++) { n.copy(sum.get(key(i))!).normalize(); if (!n.lengthSq()) n.fromBufferAttribute(old, i); M.setXYZ(i, n.x, n.y, n.z) }
+  return g
 }
 let data: ReturnType<typeof read> | null = null
 
 /** How much each joint bends: knuckle, middle, end. */
-const SHARE = [0.8, 1.12, 0.72], UNEVEN = [1, 0.86, 0.97, 1.07, 1.16]
+const SHARE = [1, 1.18, 0.62], UNEVEN = [1, 0.95, 0.99, 1.03, 1.08]
 
 function dress(m: THREE.MeshStandardMaterial, chrome: boolean, joints: { name: string; m: THREE.Matrix4 }[]) {
   const pos: THREE.Vector3[] = [], fwd: THREE.Vector3[] = [], back: THREE.Vector3[] = []
@@ -89,11 +144,17 @@ function dress(m: THREE.MeshStandardMaterial, chrome: boolean, joints: { name: s
   m.customProgramCacheKey = () => (chrome ? 'chrome' : 'glove')
 }
 
+/** Where the thumb goes by itself as the hand closes: across the fingers of a fist. */
+export const thumbFor = (curl: number, spread = 0) => [curl, -0.3 * curl - spread * 0.12, curl * 0.9]
+
 export class Hand {
   group = new THREE.Group()
   /** thumb to little finger: how far each is curled */
   curl = [0.3, 0.4, 0.4, 0.4, 0.4]
   spread = 0
+  /** each finger's own lean to the side, and the thumb: how far it comes under the palm, in towards the fingers, and bends */
+  fan = [0, 0, 0, 0, 0]
+  thumb = thumbFor(0.3)
   private chain: { bone: THREE.Bone; rest: THREE.Quaternion }[][] = []
   private q = new THREE.Quaternion()
   private e = new THREE.Euler()
@@ -116,10 +177,13 @@ export class Hand {
   }
 
   pose() {
+    const [under, inward, bend] = this.thumb
     this.chain.forEach((c, i) => c.forEach(({ bone, rest }, k) => {
       const a = this.curl[i]
-      if (i === 0) this.e.set(-a * [0.18, 0.55, 0.75][k], k === 0 ? a * -0.35 + this.spread * 0.5 : 0, k === 0 ? a * 0.5 : 0)
-      else this.e.set(-a * SHARE[k] * UNEVEN[i], k === 0 ? this.spread * (2.4 - i) * 0.16 : 0, 0)
+      if (i === 0) {
+        if (k === 0) { bone.quaternion.setFromEuler(this.e.set(0, inward, -under, 'ZYX')).multiply(rest); return } // the root of it swings about the hand, not about itself
+        this.e.set(-bend * [0, 0.8, 1.1][k], 0, 0, 'XYZ')
+      } else this.e.set(-a * SHARE[k] * UNEVEN[i], k === 0 ? this.spread * (2.4 - i) * 0.16 + this.fan[i] : 0, 0, 'XYZ')
       bone.quaternion.copy(rest).multiply(this.q.setFromEuler(this.e))
     }))
   }

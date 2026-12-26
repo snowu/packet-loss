@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { LAND, ZIP } from '../sim/config'
 import type { Player } from '../sim/player'
-import { Hand } from './hand'
+import { Hand, thumbFor } from './hand'
 import { Leg, SHIN, THIGH, torso, type Stuff } from './leg'
 
 const UP = new THREE.Vector3(0, 1, 0), AHEAD = new THREE.Vector3(0, 0, -1)
@@ -81,13 +81,20 @@ class Limb {
 }
 
 /** Where a hand goes: place, turn, curl of each finger, spread, and how fast it gets there. */
-interface Pose { at: THREE.Vector3; rot: [number, number, number]; curl: number[]; spread: number; quick: number; turn?: THREE.Quaternion }
+interface Pose { at: THREE.Vector3; rot: [number, number, number]; curl: number[]; spread: number; quick: number; turn?: THREE.Quaternion; thumb?: number[]; fan?: number[] }
 const FIST = [1.05, 1.42, 1.45, 1.45, 1.42], LOOSE = [0.55, 0.62, 0.78, 0.9, 0.98], OPEN = [0.05, 0.1, 0.06, 0.1, 0.16], REACH = [0.15, 0.2, 0.3, 0.42, 0.52], HOOK = [0.35, 0.95, 0.98, 1, 1], GRIP = [0.95, 1.25, 1.28, 1.3, 1.3]
 const between = (a: number[], b: number[], k: number) => a.map((x, i) => mix(x, b[i], k))
 const UPPER = 0.27, FORE = 0.235, BENDS = 0.55, PRESSED = 1.05 // how far a wrist will go: held free, and with weight on it
 
 /** Very rare, and only for show. */
 export type Gag = 'heart' | 'thumb' | 'peace' | 'luck'
+const SIGNS: Record<Gag, Pose> = { // for the right hand; the heart takes both
+  heart: { at: v(0.105, -0.1, -0.34), rot: [1, 1.5, 0], curl: [0.6, 0.9, 0.95, 1, 1], spread: 0, quick: 20, thumb: [1, -0.8, -0.2] },
+  thumb: { at: v(0.17, -0.13, -0.36), rot: [0.1, 1.2, -1.57], curl: [0, 1.5, 1.5, 1.5, 1.5], spread: 0, quick: 20, thumb: [-0.2, -0.3, -0.1] },
+  peace: { at: v(0.15, -0.15, -0.33), rot: [1.35, 0, 0.1], curl: [1, 0, 0, 1.55, 1.55], spread: 0, quick: 20, thumb: [1.1, -0.2, 1], fan: [0, -0.22, 0.1, 0, 0] },
+  luck: { at: v(0.15, -0.15, -0.33), rot: [1.35, 0, 0.1], curl: [1, 0.1, 0.3, 1.55, 1.55], spread: 0, quick: 20, thumb: [1.1, -0.2, 1], fan: [0, 0.17, -0.27, 0, 0] },
+}
+const STRAIGHT = [0, 0, 0, 0, 0]
 const GAGS: Gag[] = ['heart', 'thumb', 'peace', 'luck'], RARE = 0.02
 
 export class Body {
@@ -205,8 +212,7 @@ export class Body {
           else if (turned < 0.74) o = P(v(q * 0.24, -0.33 - (q > 0 ? 0.03 : 0), -0.3), [0.7, q * 0.55, q * -1.25], FIST, 0, 20)
           else o = q < 0 ? P(v(-0.31, -0.37, -0.36), [0.1, 0.25, 0.1], OPEN, 0.8, 20) : P(v(0.27, -0.33, -0.36), [0.5, 0.35, -1.1], LOOSE, 0.2)
       }
-      if (showing === 'heart') o = P(v(q * 0.13, -0.15, -0.34), [0.55, q * 1.05, q * -0.2], LOOSE, 0.1, 18)
-      else if (showing && q > 0) o = showing === 'thumb' ? P(v(0.17, -0.12, -0.4), [0.35, 0.9, -1.57], [0, 1.45, 1.5, 1.5, 1.45], 0.2, 18) : P(v(0.15, -0.13, -0.33), [1.3, 0, 0.15], [1.2, 0, 0, 1.55, 1.55], showing === 'luck' ? 3.2 : -1.7, 18)
+      if (showing && (q > 0 || showing === 'heart')) { const g = SIGNS[showing]; o = { ...g, at: g.at.clone(), rot: [g.rot[0], g.rot[1] * q, g.rot[2] * q] }; o.at.x *= q }
       if (mode !== 'climb') a.held = -1
       if (!tied) { o.at.x += this.sway.x; o.at.y += this.sway.y + this.drop }
       const k = 1 - Math.exp(-o.quick * dt)
@@ -215,13 +221,15 @@ export class Body {
       a.spread = mix(a.spread, o.spread, k)
       // fingers close one after another, not all at once
       a.curl.forEach((c, i) => { a.curl[i] = mix(c, o.curl[i], 1 - Math.exp(-(o.quick * 0.9 - i * 1.1) * dt)); a.hand.curl[i] = a.curl[i] })
+      const th = o.thumb ?? thumbFor(o.curl[0], o.spread), fan = o.fan ?? STRAIGHT, kf = 1 - Math.exp(-o.quick * 0.9 * dt)
+      th.forEach((c, i) => { a.hand.thumb[i] = mix(a.hand.thumb[i], c, kf) }); fan.forEach((c, i) => { a.hand.fan[i] = mix(a.hand.fan[i], c, kf) })
       const root = v(q * 0.2, -0.3, 0.06), end = a.at.clone(), far = end.clone().sub(root), short = far.length() - (UPPER + FORE) * 0.95
       if (short > 0) root.addScaledVector(far.normalize(), Math.min(short, 0.24)) // the shoulder goes with a long reach
       const mid = bend(root, end, UPPER, FORE, mode === 'wall' && tied ? v(-q * 0.15, -1, 0.25) : v(q * 0.62, -0.85, 0.28))
       a.limb.set(root, mid, end)
       // a wrist only bends so far: past that the hand follows the arm
       const fore = end.clone().sub(mid).normalize(), aim = AHEAD.clone().applyQuaternion(a.rot), off = aim.angleTo(fore)
-      const turn = new THREE.Quaternion(); const most = tied && mode !== 'wall' || mode === 'roll' || showing ? PRESSED : BENDS
+      const turn = new THREE.Quaternion(); const most = tied && mode !== 'wall' || mode === 'roll' || showing ? (showing ? 1.5 : PRESSED) : BENDS
       if (off > most) turn.setFromUnitVectors(aim, fore).slerp(new THREE.Quaternion(), most / off)
       a.limb.tip.quaternion.copy(turn).multiply(a.rot)
       a.hand.spread = a.spread; a.hand.pose()
