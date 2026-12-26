@@ -97,6 +97,8 @@ How much room each press on the way leaves, sooner and later added up, with ever
 | The towers | 27 | 0 | 0 | jump near Long roof 0.33; jump near Start 0.33; jump near Long roof 0.37; jump near Crown 0.37; climb and kick near Corners 0.37 |
 | The towers, short ways | 13 | 0 | 2 | jump near Shelf 0.17; jump near Shelf 0.20; jump near Long roof 0.33; jump near Shelf 0.35; climb and kick near Shelf 0.38 |
 | The stack | 13 | 0 | 1 | jump near The gap 0.13; jump near The glass 0.28; slide near The gap 0.37; jump near The chimney 0.37; jump near The glass 0.37 |
+| The spiral | 24 | 0 | 0 | jump near The gap 0.37; jump near The terrace 0.38; jump near The mast 0.38; jump near The first side 0.40; slide near The terrace 0.42 |
+| The spiral, straight up | 10 | 0 | 0 | turn and kick near The first side 0.37; jump near The terrace 0.38; climb and kick near The step 0.38; jump near The billboard 0.38; climb and kick near The mast 0.38 |
 | The relay | 24 | 0 | 0 | jump near The mains 0.23; jump near The plant 0.27; jump near The glass 0.33; jump near The turn 0.33; jump near Both walls 0.35 |
 | The relay, short way | 25 | 0 | 0 | jump near The mains 0.23; jump near The plant 0.27; jump near The corners 0.30; jump near The glass 0.33; jump near The turn 0.33 |
 | The needle | 23 | 0 | 8 | jump near The edge 0.13; jump near The glass 0.13; jump near The dive 0.15; jump near The bar 0.17; jump near The wall 0.17 |

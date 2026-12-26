@@ -13,6 +13,7 @@ import { course, spire, stack, yard } from './sim/levels'
 import { down } from './sim/down'
 import { needle } from './sim/needle'
 import { relay } from './sim/relay'
+import { spiral } from './sim/spiral'
 import { works } from './sim/works'
 import { medal, MEDALS } from './sim/medals'
 import { Editor } from './edit/editor'
@@ -48,6 +49,7 @@ const COURSES = [ // easiest first
   { id: 'five', name: 'The works', make: works, mood: 'dark' },
   { id: 'two', name: 'The towers', make: spire, mood: 'dusk' },
   { id: 'three', name: 'The stack', make: stack, mood: 'acid' },
+  { id: 'seven', name: 'The spiral', make: spiral, mood: 'dusk' },
   { id: 'six', name: 'The relay', make: relay, mood: 'storm' },
   { id: 'four', name: 'The needle', make: needle, mood: 'dark' }, // for experts: quick to throw you off, and quick to put you back
 ]
@@ -475,7 +477,7 @@ function frame(now: number) {
     if (falling) { // white out, then back at the last gate
       falling -= dt; fade = Math.min(1, fade + dt * (run instanceof Chase ? 1.8 : place === 'four' ? 9 : 5))
       if (falling <= 0 && run instanceof Chase) { falling = 0; short = run.dist < 150 ? short + 1 : 0; ended(run) }
-      else if (falling <= 0) { falling = 0; const fell = !run.caught; run.respawn(); if (fell) tripped(); if (run instanceof Heist && run.over) robbed(run); left = 0; fade = 1; bot?.resume(p.pos.x, p.pos.z) }
+      else if (falling <= 0) { falling = 0; const fell = !run.caught; run.respawn(); if (fell) tripped(); if (run instanceof Heist && run.over) robbed(run); left = 0; fade = 1; bot?.resume(p.pos.x, p.pos.z, p.pos.y) }
     } else fade = Math.max(0, fade - dt * (place === 'four' ? 5 : 3.2))
     if (bot && run.done && run.player.speed < 0.5) begin(true)
   }

@@ -6,6 +6,7 @@ import { down } from '../src/sim/down'
 import { course, spire, stack } from '../src/sim/levels'
 import { needle } from '../src/sim/needle'
 import { relay } from '../src/sim/relay'
+import { spiral } from '../src/sim/spiral'
 import { works } from '../src/sim/works'
 import { wrap, type Player } from '../src/sim/player'
 import { Run } from '../src/sim/run'
@@ -30,14 +31,14 @@ function play(make: typeof course, way: 'route' | 'short', secs: number, hand: H
     if (h.y !== undefined) i.y = h.y
     run.step(i)
     for (const e of p().events.splice(0)) if (e.type === 'hard' || e.type === 'bonk') log.push(`${run.time.toFixed(2)} ${e.type} n${bot.n}`)
-    if (run.fell) { log.push(`${run.time.toFixed(2)} fell n${bot.n} @${p().pos.x.toFixed(1)},${p().pos.y.toFixed(1)},${p().pos.z.toFixed(1)}`); run.respawn(); bot.resume(p().pos.x, p().pos.z) }
+    if (run.fell) { log.push(`${run.time.toFixed(2)} fell n${bot.n} @${p().pos.x.toFixed(1)},${p().pos.y.toFixed(1)},${p().pos.z.toFixed(1)}`); run.respawn(); bot.resume(p().pos.x, p().pos.z, p().pos.y) }
   }
   if (import.meta.env.VITE_LOG) console.log(make.name, way, run.time.toFixed(2), run.done, log.join('\n'))
   return { run, log, rates }
 }
 
 test('every course can be run without ever touching the look', () => {
-  for (const make of [down, course, works, spire, stack, relay, needle]) {
+  for (const make of [down, course, works, spire, stack, spiral, relay, needle]) {
     const r = play(make, 'route', 90)
     expect(r.log, make.name).toEqual([])
     expect(r.run.done).toBe(true)

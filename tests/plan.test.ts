@@ -5,13 +5,14 @@ import { DT } from '../src/sim/config'
 import { course, spire, stack } from '../src/sim/levels'
 import { needle } from '../src/sim/needle'
 import { relay } from '../src/sim/relay'
+import { spiral } from '../src/sim/spiral'
 import { works } from '../src/sim/works'
 import { blank, compile, plan, read, write } from '../src/sim/plan'
 import { idle } from '../src/sim/player'
 import { Run } from '../src/sim/run'
 
 test('a course opened in the editor, written out and read back, still runs as it did', () => {
-  for (const make of [down, course, works, spire, stack, relay, needle]) {
+  for (const make of [down, course, works, spire, stack, spiral, relay, needle]) {
     const w = make(), text = write(plan(w, 'a', 'Copy')), back = read(text, 'b')!, again = compile(back).world
     const run = new Run(again, true), was = new Run(make(), true), b = new Bot(again, w.route), c = new Bot(was.world)
     for (let t = 0; t < 100 && !run.done && !run.fell; t += DT) { run.step(b.step(run.player)); run.player.events.length = 0 }

@@ -187,8 +187,11 @@ export class Scene {
       const top = s.y + s.h
       const color = s.look === 'tower' ? mood.walls[++tone % 5]
         : s.look === 'red' ? RED : s.look === 'duct' ? 0x23223a : mood.prop
-      boxes.push({ x: s.x, y: s.y + s.h / 2, z: s.z, w: s.hx * 2, h: s.h, d: s.hz * 2, yaw: s.yaw, look: s.look === 'tower' ? [0, 0.2, 0, 0.4][tone % 4] : s.look !== 'red' ? LOOKS[s.look] : slim(s) ? 4 : s.h < 1.35 && Math.min(s.hx, s.hz) < 1 && s.h > 0.9 && !hung(w, s) ? 7 : hung(w, s) ? 8 : 4, top: hung(w, s) ? s.y : top, color })
-      if (s.look === 'tower') { // a lip round the edge, so every drop reads
+      boxes.push({ x: s.x, y: s.y + s.h / 2, z: s.z, w: s.hx * 2, h: s.h, d: s.hz * 2, yaw: s.yaw, look: s.look === 'tower' ? [0, 0.2, 0, 0.4][tone % 4] : s.look === 'roof' ? 1 : s.look !== 'red' ? LOOKS[s.look] : slim(s) ? 4 : s.h < 1.35 && Math.min(s.hx, s.hz) < 1 && s.h > 0.9 && !hung(w, s) ? 7 : hung(w, s) ? 8 : 4, top: hung(w, s) ? s.y : top, color })
+      if (s.look === 'roof' && s.h < 1) { // a walkway hung in the air: a beam under each edge, and light along it
+        for (const o of [-1, 1]) { const ox = o * (s.hx - 0.35), x = s.x + ox * s.c, z = s.z - ox * s.s; boxes.push({ x, y: s.y - 0.16, z, w: 0.22, h: 0.32, d: s.hz * 2 - 0.1, yaw: s.yaw, look: 2, top: s.y, color: 0x23223a }, { x, y: s.y - 0.34, z, w: 0.08, h: 0.05, d: s.hz * 2 - 0.4, yaw: s.yaw, look: STRIP, top: s.y - 0.3, color: 0 }) }
+      }
+      if (s.look === 'tower' || s.look === 'roof') { // a lip round the edge, so every drop reads
         for (const [ox, oz, ww, dd] of [[0, -s.hz + 0.03, s.hx * 2, 0.06], [0, s.hz - 0.03, s.hx * 2, 0.06], [-s.hx + 0.03, 0, 0.06, s.hz * 2], [s.hx - 0.03, 0, 0.06, s.hz * 2]]) {
           boxes.push({ x: s.x + ox * s.c + oz * s.s, y: top + 0.01, z: s.z - ox * s.s + oz * s.c, w: ww + 0.04, h: 0.05, d: dd + 0.06, yaw: s.yaw, look: STRIP, top: top + 0.1, color: 0 })
         }
@@ -469,7 +472,9 @@ export class Scene {
         const d = near(px, pz) - Math.max(bw, bd) * 0.71
         if (d < 3) continue
         const tall = d > 45 && rnd() < 0.3
-        const top = tall ? 14 + rnd() * 62 : d > 12 ? (rnd() < 0.5 ? -9 + rnd() * 10 : -34 + rnd() * 28) : -52 + rnd() * 18
+        // a climb stands alone: the city keeps its head down until well away from it
+        const high = all.climb ? (d < 42 ? -14 : d < 110 ? -2 + (d - 42) * 0.25 : 24) - rnd() * 9 : Infinity
+        const top = Math.min(high, tall ? 14 + rnd() * 62 : d > 12 ? (rnd() < 0.5 ? -9 + rnd() * 10 : -34 + rnd() * 28) : -52 + rnd() * 18)
         const color = this.mood.walls[Math.floor(rnd() * 5)]
         boxes.push({ x: px, y: (top + street) / 2, z: pz, w: bw, h: top - street, d: bd, yaw: 0, look: tall && rnd() < 0.55 ? 0.4 : [0, 0, 0.2, 0.4][Math.floor(rnd() * 4)], top, color, far: true })
         const it = boxes[boxes.length - 1]

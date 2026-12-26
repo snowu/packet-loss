@@ -44,7 +44,7 @@ export function plan(w: World, id: string, name: string): Plan {
   const deg = (yaw: number) => tidy(yaw * 180 / Math.PI, 100), pieces: Piece[] = []
   for (const s of w.solids.slice(0, Math.min(w.laid, w.solids.length))) {
     const at = { x: s.x, z: s.z, turn: deg(s.yaw), w: s.hx * 2, l: s.hz * 2 }
-    if (s.look === 'tower' || s.look === 'roof') pieces.push({ k: 'roof', ...at, y: s.y + s.h, h: 0 })
+    if (s.look === 'tower') pieces.push({ k: 'roof', ...at, y: s.y + s.h, h: 0 })
     else if (s.slope) pieces.push({ k: 'glass', ...at, y: s.y + s.h, h: s.slope * s.hz * 2 })
     else pieces.push({ k: s.look === 'red' || s.look === 'fence' ? s.look : s.look === 'duct' ? 'frame' : 'block', ...at, y: s.y, h: s.h })
   }
