@@ -8,7 +8,7 @@ import { MOODS, type Mood } from './mood'
 import { holo, murals, paint, post, signs, tall, wide as screen } from './signs'
 import { Cell, City } from '../sim/city'
 import { PITCH } from '../sim/blocks'
-import { beams, Cars, metal, type Lane } from './cars'
+import { beams, BLINK, Cars, metal, type Lane } from './cars'
 import { setMood, sky, surface, tarmac, U } from './surface'
 import { Weather } from './weather'
 
@@ -601,13 +601,22 @@ export class Scene {
     this.floor = floor; this.level.add(floor); this.owned.push(g)
     // traffic: some of it down in the street, and flyers keeping to the lanes between the blocks. In the city those keep clear of the towers in the middle of the crossings
     const town = w instanceof City, side = town ? 6.2 : 2.2
-    const lane = (i: number): Lane => {
+    const lane = (i: number, rare?: number): Lane => {
       const along = rnd() < 0.5, dir = rnd() < 0.5 ? -1 : 1, high = i % 5 < 2
       const gx = Math.floor((x0 - 100 + rnd() * (x1 - x0 + 200)) / cell) * cell + cell / 2, gz = Math.floor((z0 - 100 + rnd() * (z1 - z0 + 200)) / cell) * cell + cell / 2
+      if (rare) { // the police and the medics have lanes of their own under the rest; the haulers keep above it all, in the city over the blocks
+        const big = rare === 5, y = (big ? (town ? 108 : 76) : town ? 57 : 61) + (along ? 0 : big ? 11 : 4.5), off = big ? (town ? -cell / 2 : 0) : dir * side
+        return { x: along ? gx : gx + off, z: along ? gz + off : gz, y, along, dir: big ? 1 : dir }
+      }
       const y = !high ? street + 0.6 + Math.floor(rnd() * 3) * 9 : town ? 66 + Math.floor(rnd() * 4) * 9 : rnd() < 0.55 ? 34 + Math.floor(rnd() * 3) * 9 : -30
       return { x: along ? gx : gx + dir * side, z: along ? gz + dir * side : gz, y: along ? y : y + 4.5, along, dir } // the two ways across each other never meet
     }
-    this.cars = new Cars(300, lane, rnd, [this.mood.neon[0], this.mood.neon[4], this.mood.neon[1]], roll ? (town ? PITCH * 6 : CELL * 18) : 0, this.mat('cars', metal), this.mat('beams', beams))
+    // never through a way you run
+    const ways = roll ? [] : w.ways.flat(), clear = (i: number, rare?: number) => {
+      const wide = rare === 5 ? 14 : 8
+      for (let k = 0; ; k++) { const q = lane(i, rare); if (k > 20 || !ways.some((o) => Math.abs(q.along ? o.z - q.z : o.x - q.x) < wide && q.y > o.y - 6 && q.y < o.y + 10)) return q }
+    }
+    this.cars = new Cars(300, clear, rnd, [this.mood.neon[0], this.mood.neon[4], this.mood.neon[1]], roll ? (town ? PITCH * 6 : CELL * 18) : 0, this.mat('cars', metal), this.mat('beams', beams))
     this.level.add(this.cars.group); this.owned.push(this.cars)
   }
 
@@ -825,6 +834,7 @@ export class Scene {
     const x = Math.round(eye.x / step) * step, y = Math.round(eye.y / step) * step, z = Math.round(eye.z / step) * step
     this.key.target.position.set(x, y - 4, z)
     this.key.position.set(x, y - 4, z).addScaledVector(this.dir, 130)
+    BLINK.value = this.weather.flashes ? 1 : 0
     if (this.cars) {
       if (this.whole instanceof Endless || this.whole instanceof City) this.floor.position.set(eye.x, STREET, eye.z) // on an endless course the street and its traffic come along
       this.cars.update(t, eye)
