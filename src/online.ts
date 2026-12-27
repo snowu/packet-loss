@@ -26,11 +26,11 @@ export async function mailCode(email: string): Promise<'ok' | 'bad' | 'wait' | '
   } catch { return 'away' }
 }
 export interface Runner { token: string; name: string; scores: Record<string, number> }
-type Answer = Runner | 'wrong' | 'nobody' | 'away'
+type Answer = Runner | 'wrong' | 'away'
 async function who(path: string, body: Record<string, string>): Promise<Answer> {
   try {
     const r = await ask(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
-    return r.ok ? await r.json() as Runner : r.status === 403 ? 'wrong' : r.status === 404 ? 'nobody' : 'away'
+    return r.ok ? await r.json() as Runner : r.status === 403 ? 'wrong' : 'away'
   } catch { return 'away' }
 }
 /** The code that came: who the email says you are. */
@@ -40,7 +40,7 @@ export const useGoogle = (token: string, note: string) => who('/google', { token
 
 interface Google { accounts: { id: { initialize(o: object): void; renderButton(at: HTMLElement, o: object): void } } }
 let script: Promise<Google> | null = null
-/** Put Google's own button somewhere. Its script is only fetched once somebody asks for it. */
+/** Put Google's own button somewhere. Its script is only fetched when there is a button to show. */
 export async function googleButton(at: HTMLElement, client: string, got: (note: string) => void) {
   script ??= new Promise<Google>((yes, no) => {
     const s = document.createElement('script')

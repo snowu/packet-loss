@@ -3,7 +3,7 @@
 //   GET    /board/ID    the top of a board, and where the browser asking stands (header x-runner: its token)
 //   POST   /scores      { token, name, scores: { ID: score } } takes or changes a name, and keeps what is better
 //   POST   /mail        { email } sends a code to it
-//   POST   /code        { token, email, code } ties the email to this browser's name, or answers with the name it already has
+//   POST   /code        { token, email, code } ties the email to this browser, or answers with who it already is
 //   POST   /google      { token, note } the same, with a Google account in place of an email and a code
 //   DELETE /names/NAME  (header authorization: Bearer ADMIN_KEY) takes someone off every board; off until that secret is set
 //
@@ -65,8 +65,7 @@ export class Leaderboard {
       if (typeof token !== 'string' || !TOKEN.test(token)) return say({ error: 'bad request' }, 400)
       let id = ''; try { id = await account(b?.note, this.env.GOOGLE_CLIENT) } catch (e) { console.error(`${e}`); return say({ error: 'no answer from Google' }, 502) }
       if (!id) return say({ error: 'wrong' }, 403)
-      const who = this.table.join(await this.print(`google ${id}`), token)
-      return who ? say(who) : say({ error: 'nobody' }, 404)
+      return say(this.table.join(await this.print(`google ${id}`), token))
     }
     if (request.method === 'POST' && this.mail && (what === 'mail' || what === 'code')) {
       const email = address(b?.email), token = b?.token
@@ -80,8 +79,7 @@ export class Leaderboard {
       }
       if (typeof token !== 'string' || !TOKEN.test(token)) return say({ error: 'bad request' }, 400)
       if (!this.table.check(mail, String(b?.code ?? '').replace(/\D/g, ''), Date.now())) return say({ error: 'wrong' }, 403)
-      const who = this.table.join(mail, token)
-      return who ? say(who) : say({ error: 'nobody' }, 404)
+      return say(this.table.join(mail, token))
     }
     if (request.method === 'POST' && what === 'scores') {
       const name = tidy(b?.name), token = b?.token
