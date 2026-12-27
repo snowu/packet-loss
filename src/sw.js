@@ -3,7 +3,7 @@ const CACHE = `pl3d-${RELEASE}`
 const scope = new URL(self.registration.scope)
 
 self.addEventListener('install', (e) => e.waitUntil((async () => {
-  await (await caches.open(CACHE)).addAll(FILES.map((f) => new URL(f, scope).href))
+  await (await caches.open(CACHE)).addAll(FILES.map((f) => new Request(new URL(f, scope).href, { cache: 'no-cache' })))
   await self.skipWaiting()
 })()))
 
@@ -22,8 +22,8 @@ self.addEventListener('fetch', (e) => {
   const home = new URL('./', scope).href
   e.respondWith((async () => {
     const cache = await caches.open(CACHE)
-    if (path === '' || path === 'index.html') { // the page: newest first
-      try { const r = await fetch(e.request); if (r.ok) await cache.put(home, r.clone()); return r } catch { return (await cache.match(home)) ?? Response.error() }
+    if (path === '' || path === 'index.html') { // the page: newest first, whatever the browser kept (GitHub lets it keep pages for ten minutes)
+      try { const r = await fetch(home, { cache: 'no-cache' }); if (r.ok) await cache.put(home, r.clone()); return r } catch { return (await cache.match(home)) ?? Response.error() }
     }
     return (await cache.match(e.request, { ignoreSearch: true, ignoreVary: true })) ?? fetch(e.request)
   })())

@@ -17,5 +17,5 @@
 - Courses go on the Courses page (`set` in `COURSES`), not on the front page: keep that to a handful of ways to play.
 - The leaderboards are listed in `src/boards.ts`, which the game and its server (`worker/`) share. A finish by the bot never counts. When a course changes, raise its number in `slot` there, so its old times retire. The game must never wait for the server.
 - Run `npm test` and `npm run typecheck` before you commit.
-- `version.json` and `sw.js` must stay at the site root: installed copies of the game use them to find new releases.
+- `version.json` and `sw.js` must stay at the site root: installed copies of the game use them to find new releases. A new release is only announced (`src/offline.ts`): on the menus and after a run, never during one, and nothing reloads until the player presses Update.
 - Import three.js add-ons from `three/addons/`.
