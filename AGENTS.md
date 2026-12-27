@@ -15,6 +15,7 @@
 - The ways up a building in the city are `rise` in `src/sim/blocks.ts`: chimney, hoist, fan (`blower`) and springs. They fit the same place, so mix them, and never give a block only one kind. What lifts you shows pale light moving the way it goes (`src/view/lifts.ts`); use that light for nothing else.
 - A new move needs a pose in `src/view/figure.ts` too, or the rival will not show it. `tests/figure.test.ts` checks that no joint snaps.
 - Courses go on the Courses page (`set` in `COURSES`), not on the front page: keep that to a handful of ways to play.
+- The leaderboards are listed in `src/boards.ts`, which the game and its server (`worker/`) share. A finish by the bot never counts. When a course changes, raise its number in `slot` there, so its old times retire. The game must never wait for the server.
 - Run `npm test` and `npm run typecheck` before you commit.
 - `version.json` and `sw.js` must stay at the site root: installed copies of the game use them to find new releases.
 - Import three.js add-ons from `three/addons/`.

@@ -49,6 +49,14 @@ On a phone, move your thumb slowly to aim and flick it to turn fast. The view al
 - `npm test` has a bot run every way through every course by the player's own rules, again with hurried timing, checks that each shortcut saves time, checks each move, mashes random buttons to look for ways to get stuck, checks that the camera never jolts, and runs the courses with nobody touching the look.
 - `npm run single` packs the game into one file, `dist/packet-loss.html`.
 - After `npm run build`, `node scripts/shots.cjs <folder> 2 8 13.5` takes pictures at those seconds of the bot's run (needs Playwright).
-- When a course changes, raise its number in `slot` (`src/main.ts`), so old times and ghosts retire, and check its medals in `src/sim/medals.ts`.
+- When a course changes, raise its number in `slot` (`src/boards.ts`), so old times, ghosts and leaderboards retire, and check its medals in `src/sim/medals.ts`.
+
+## The leaderboard
+
+`worker/` is a small Cloudflare Worker that keeps each player's best score on each board (`src/boards.ts`) in a Durable Object. There are no accounts: a browser makes up a random token, and the token owns one name. `.github/workflows/leaderboard.yml` deploys it whenever it changes on master.
+
+- **Set it up once:** make a Cloudflare API token from the "Edit Cloudflare Workers" template, and save it in this repository's Actions secrets as `CLOUDFLARE_API_TOKEN`. Then run the "Deploy the leaderboard" workflow.
+- **Try it here:** `npx wrangler dev --config worker/wrangler.jsonc --port 8787`, and in another terminal `VITE_BOARD=http://localhost:8787 npm run dev`.
+- **Take someone off:** set a secret with `npx wrangler secret put ADMIN_KEY --config worker/wrangler.jsonc`, then `curl -X DELETE -H "Authorization: Bearer <that key>" https://packet-loss.snowu.workers.dev/names/<name>`.
 
 The hand mesh is the [WebXR generic hand](https://github.com/immersive-web/webxr-input-profiles) (MIT, see `src/art/hand-LICENSE.md`).

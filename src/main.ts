@@ -1,5 +1,7 @@
 import './style.css'
 import * as THREE from 'three'
+import { beats, BOARDS, FAR, FREE, night, PLACES, slot as boardOf, tidy, type Row, type Standing } from './boards'
+import { newToken, send, standing } from './online'
 import { Sound } from './audio'
 import { Controls } from './input'
 import { Bot } from './sim/bot'
@@ -50,7 +52,7 @@ type Sense = 'off' | 'stuck' | 'on'
 interface Best { best: number; splits: number[]; ghost: number[]; /** what you were doing at each point; runs from before it was kept have none */ acts?: number[] }
 /** Who runs with you on the courses. */
 type Chased = 'best' | 'race' | 'show' | 'none'
-interface Save { rival: Chased; records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; flashes: boolean; guide: boolean; sense: Sense; hints: Record<string, number>; city: { packets: number; blocks: number; races?: number; gold?: number }; far: number; runs: number; heist: number; pay: number; kit: Owned; cleared: number; nights: number[] }
+interface Save { rival: Chased; records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; flashes: boolean; guide: boolean; sense: Sense; hints: Record<string, number>; city: { packets: number; blocks: number; races?: number; gold?: number }; far: number; runs: number; heist: number; pay: number; kit: Owned; cleared: number; nights: number[]; /** on the leaderboards: your name, what proves it is yours, and what has been sent */ name: string; token: string; sent: Record<string, number> }
 const COURSES = [ // easiest first
   { id: 'zero', name: 'The way down', make: down, mood: 'dusk', set: 'Easy' },
   { id: 'one', name: 'Rooftops', make: course, mood: 'storm', set: 'Easy' },
@@ -63,7 +65,7 @@ const COURSES = [ // easiest first
   { id: 'four', name: 'The needle', make: needle, mood: 'dark', set: 'Expert' }, // for experts: quick to throw you off, and quick to put you back
   { id: 'nine', name: 'Dead air', make: deadair, mood: 'storm', set: 'Impossible' },
 ]
-const save: Save = { rival: 'best', records: {}, sens: 1, fov: 76, motion: 1, volume: 0.8, invert: false, music: true, flashes: !matchMedia('(prefers-reduced-motion: reduce)').matches, guide: matchMedia('(pointer: coarse)').matches, sense: 'stuck', hints: {}, city: { packets: 0, blocks: 0 }, far: 0, runs: 0, heist: 0, pay: -1, kit: {}, cleared: -1, nights: [] }
+const save: Save = { rival: 'best', records: {}, sens: 1, fov: 76, motion: 1, volume: 0.8, invert: false, music: true, flashes: !matchMedia('(prefers-reduced-motion: reduce)').matches, guide: matchMedia('(pointer: coarse)').matches, sense: 'stuck', hints: {}, city: { packets: 0, blocks: 0 }, far: 0, runs: 0, heist: 0, pay: -1, kit: {}, cleared: -1, nights: [], name: '', token: '', sent: {} }
 try {
   const { best: _b, splits: _s, ghost: _g, course: _, ...rest } = JSON.parse(localStorage.getItem(KEY) ?? '{}')
   Object.assign(save, rest)
@@ -71,10 +73,9 @@ try {
 if (save.pay < 0) save.pay = save.heist // pay from before there was anything to buy: the best night's
 if (save.cleared < 0) { save.cleared = save.heist >= 1400 ? 1 : 0; if (save.heist) save.nights = [save.heist] } // likewise: pay like that means a night seen through
 const none: Best = { best: 0, splits: [], ghost: [] }
-/** Where a course's times are kept. The number goes up when the courses change, so old times and ghosts retire. */
 /** where you will miss a lot: a fall is over sooner, and red stays away longer */
 const brutal = () => place === 'four' || place === 'nine'
-const slot = (id: string) => (id === 'mine' ? `mine-${mine}` : `${id}-${id === 'four' ? 2 : 3}`)
+const slot = (id: string) => (id === 'mine' ? `mine-${mine}` : boardOf(id))
 const record = () => save.records[slot(place)] ?? none
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)) } catch { /* private window */ } }
 
@@ -205,6 +206,71 @@ function courses() {
     const b = save.records[slot(c.id)]?.best ?? 0, m = medal(c.id, b)
     return `<button type="button" data-go="${c.id}"><span>${c.name}</span><small>${b ? time(b) : c.id === 'zero' ? 'Start here' : 'New'}${m.next || !b ? `<em>${m.next && b ? m.next.name : 'Gold'} ${time(m.next && b ? m.next.time : MEDALS[c.id][0])}</em>` : ''}</small><i class="${m.name.toLowerCase()}" role="img" aria-label="${m.name || 'No medal yet'}"></i></button>` }).join('')}</div>`).join('')}</section>`
 }
+// ---- the leaderboards ----
+const boardList = (): [string, [string, string][]][] => [['Courses', COURSES.map((c) => [boardOf(c.id), c.name])], ['Endless', [[FAR, 'Endless']]], ['Heist', NIGHTS.map((n, i) => [night(i), n.name])], ['Free run', [[FREE, 'Packets in one city']]]]
+const written = (id: string, n: number) => (BOARDS[id].low ? time(n / 1000) : id === FAR ? metres(n) : id === FREE ? count(n) : creds(n))
+const safe = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
+/** Your best on every board. */
+function bests() {
+  const all: Record<string, number> = {}
+  for (const c of COURSES) { const b = save.records[boardOf(c.id)]?.best; if (b) all[boardOf(c.id)] = Math.round(b * 1000) }
+  if (save.far) all[FAR] = save.far
+  if (save.city.packets) all[FREE] = save.city.packets
+  save.nights.forEach((n, i) => { if (n) all[night(i)] = n })
+  return all
+}
+/** Put up whatever is new, once you have a name; what cannot be sent now goes up another time. */
+let sending: ReturnType<typeof send> | null = null
+async function putUp(name = save.name) {
+  while (sending) await sending
+  const all = bests(), fresh = Object.fromEntries(Object.entries(all).filter(([id, n]) => save.sent[id] !== n))
+  if (!name || (name === save.name && !Object.keys(fresh).length)) return 'ok'
+  if (!save.token) save.token = newToken()
+  sending = send(save.token, name, fresh)
+  const r = await sending; sending = null
+  if (r === 'ok') { save.name = name; save.sent = { ...save.sent, ...fresh }; keep() }
+  return r
+}
+const nameForm = (go: string) => `<form class="name"><input name="name" aria-label="Your name" placeholder="Your name" value="${safe(save.name)}" maxlength="14" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="done"><button>${go}</button><small role="status"></small></form>`
+const NO: Record<string, string> = { taken: 'Someone has that name. Try another.', bad: 'Use 2 to 14 letters or digits.', away: 'The leaderboard can’t be reached. Try again in a bit.' }
+const row = (id: string, r: Row, me: boolean) => `<tr${me ? ' class="me"' : ''}><td>${r.rank}</td><td>${safe(r.name)}</td><td>${written(id, r.score)}</td></tr>`
+function ranks(id: string, s: Standing, most: number) {
+  const top = s.top.slice(0, most), mine = s.me
+  return `<table class="ranks">${top.map((r) => row(id, r, r.rank === mine?.rank)).join('')}${mine && mine.rank > top.length ? row(id, mine, true) : ''}</table>`
+}
+let looking = '' // the board last looked at
+/** Fill the box on this card with how a board stands. After a run (`score`), without a name yet, ask for one if the run earned a place. */
+async function rank(id: string, score = 0) {
+  const box = card.querySelector<HTMLElement>('.board'), whole = !score
+  if (!box) return
+  if (save.name) await putUp()
+  let s = await standing(id, save.token)
+  if (s && save.name && !s.me && bests()[id]) { delete save.sent[id]; if (await putUp() === 'ok') s = await standing(id, save.token) } // the server has lost it
+  if (!box.isConnected || (whole && looking !== id)) return
+  if (!s) { box.innerHTML = whole ? `<p>${NO.away}</p>` : ''; return }
+  const place = 1 + s.top.filter((r) => !beats(id, score, r.score)).length, asks = !whole && !save.name && place <= PLACES
+  if (asks) card.querySelector('.go')?.before(box) // otherwise it stays below the buttons, which must not move under a thumb
+  box.dataset.id = id; box.dataset.score = `${score}`
+  box.innerHTML = whole ? (s.top.length ? ranks(id, s, PLACES) : '<p>Nobody yet. Be the first.</p>') + (save.name || bests()[id] ? nameForm(save.name ? 'Change name' : 'Save') : '')
+    : asks ? `<p><b>Number ${place} on the leaderboard.</b> What’s your name?</p>${nameForm('Save')}`
+      : `${ranks(id, s, 3)}<button type="button" data-go="boards">Leaderboard${s.total > 3 ? ` <small>${s.total} runners</small>` : ''}</button>`
+}
+function boards() {
+  const all = boardList(); if (!BOARDS[looking]) looking = all[0][1][0][0]
+  card.innerHTML = `<section>${head('Leaderboard')}<label class="against" for="b-pick">Board<select id="b-pick">${all.map(([t, l]) => `<optgroup label="${t}">${l.map(([id, n]) => `<option value="${id}" ${id === looking ? 'selected' : ''}>${n}</option>`).join('')}</optgroup>`).join('')}</select></label><div class="board"></div></section>`
+  rank(looking)
+}
+card.addEventListener('submit', async (e) => {
+  e.preventDefault()
+  const form = e.target as HTMLFormElement, box = form.closest<HTMLElement>('.board')!, note = form.querySelector('small')!, name = tidy(form.querySelector('input')!.value), go = form.querySelector('button')!
+  if (!name) { note.textContent = NO.bad; return }
+  go.disabled = true; note.textContent = ''
+  const r = await putUp(name)
+  go.disabled = false
+  if (r !== 'ok') { note.textContent = NO[r]; return }
+  if (box.isConnected) rank(box.dataset.id!, +box.dataset.score!)
+})
+
 function practice() {
   card.innerHTML = `<section>${head('Practice')}<div class="go"><button type="button" data-go="yard"><span>Practice yard<small>Every move, and no clock</small></span></button><button type="button" data-go="hunt"><span>Shake the drone<small>One drone, until you lose it</small></span></button></div><h3>Controls</h3>${controls()}</section>`
 }
@@ -240,8 +306,9 @@ function show(s: State) {
   if (s === 'title') { const gold = COURSES.filter((c) => medal(c.id, save.records[slot(c.id)]?.best ?? 0).name === 'Gold').length
     card.innerHTML = `<section><h1>Packet Loss</h1><p>You carry what the network can’t. Run the roofs, read the city, and don’t slow down.</p>
     <div class="go"><button type="button" data-go="courses">Courses <small>${gold ? `${gold} of ${COURSES.length} gold` : `${COURSES.length}, against the clock`}</small></button><button type="button" data-go="far">Endless <small>${save.far ? `Best ${metres(save.far)}` : 'Outrun the swarm'}</small></button><button type="button" data-go="heist">Heist <small>${save.heist ? `Best ${creds(save.heist)}` : 'Deliver, and don’t get caught'}</small></button><button type="button" data-go="free">Free run <small>${save.city.packets ? `Best ${count(save.city.packets)}` : 'A new city every time'}</small></button>
-    <div class="pair"><button type="button" data-go="practice">Practice</button>${touch ? '' : '<button type="button" data-go="shelf">Course builder</button>'}</div></div>${settings()}</section>` }
+    <div class="pair"><button type="button" data-go="practice">Practice</button>${touch ? '' : '<button type="button" data-go="shelf">Course builder</button>'}<button type="button" data-go="boards">Leaderboard</button></div></div>${settings()}</section>` }
   if (s === 'pause') card.innerHTML = `<section><h2>Paused</h2>${COURSES.some((c) => c.id === place) ? against() : ''}<div class="go"><button type="button" data-go="on">Carry on</button>${place === 'mine' ? '<button type="button" data-go="edit">Back to the builder</button>' : ''}${run.timed && run.gate ? '<button type="button" data-go="gate">Last checkpoint</button>' : ''}${run instanceof Roam && run.last ? '<button type="button" data-go="rerun">Run the race again</button>' : ''}<button type="button" data-go="again">${place === 'free' ? 'New city' : 'Restart'}</button><button type="button" data-go="title">Menu</button></div>${controls()}${settings()}</section>`
+  if (s === 'pause' && run instanceof Roam && run.found.size && run.found.size >= save.city.packets) { card.querySelector('.go')!.insertAdjacentHTML('afterend', '<div class="board"></div>'); rank(FREE, run.found.size) } else if (s === 'title') void putUp()
 }
 
 card.addEventListener('click', (e) => {
@@ -261,6 +328,7 @@ card.addEventListener('click', (e) => {
   sound.start()
   if (go === 'shop') { open(shop); return }
   if (go === 'courses') { open(courses); return }
+  if (go === 'boards') { looking = card.querySelector<HTMLElement>('.board')?.dataset.id ?? looking; open(boards); return }
   if (go === 'practice') { open(practice); return }
   if (go === 'heist' && !pick) { open(nights); return }
   tier = pick ? +pick : go === 'heist' ? 0 : tier
@@ -276,7 +344,10 @@ card.addEventListener('click', (e) => {
   input.lock()
 })
 card.addEventListener('input', (e) => {
-  const t = e.target as HTMLInputElement, k = t.id.slice(2) as 'sens' | 'fov' | 'motion' | 'volume' | 'music' | 'flashes' | 'guide' | 'invert' | 'sense' | 'rival'
+  const t = e.target as HTMLInputElement
+  if (t.id === 'b-pick') { looking = t.value; card.querySelector('.board')!.innerHTML = ''; rank(looking); return }
+  if (!t.id.startsWith('s-')) return
+  const k = t.id.slice(2) as 'sens' | 'fov' | 'motion' | 'volume' | 'music' | 'flashes' | 'guide' | 'invert' | 'sense' | 'rival'
   ;(save as unknown as Record<string, number | boolean | string>)[k] = t.type === 'checkbox' ? t.checked : t.type === 'range' ? +t.value : t.value
   applySettings(); keep()
   if (k === 'rival' && state === 'pause') rivals()
@@ -390,7 +461,8 @@ function ended(r: Chase) {
   if (best) { save.far = Math.floor(r.dist); keep() }
   if (best) sound.gate(true)
   show('over')
-  card.innerHTML = `<section><h2>${metres(r.dist)}</h2><p>${r.over === 'swarm' ? 'The swarm got you.' : 'You fell.'} ${best ? (old ? `New best, by ${metres(r.dist - old)}.` : 'Your first run. Now beat it.') : `Your best is ${metres(old)}.`} ${time(r.time)} on the run, top speed ${Math.round(r.tops * 3.6)} km/h.</p><div class="go"><button type="button" data-go="again">Run again</button><button type="button" data-go="title">Menu</button></div></section>`
+  card.innerHTML = `<section><h2>${metres(r.dist)}</h2><p>${r.over === 'swarm' ? 'The swarm got you.' : 'You fell.'} ${best ? (old ? `New best, by ${metres(r.dist - old)}.` : 'Your first run. Now beat it.') : `Your best is ${metres(old)}.`} ${time(r.time)} on the run, top speed ${Math.round(r.tops * 3.6)} km/h.</p><div class="go"><button type="button" data-go="again">Run again</button><button type="button" data-go="title">Menu</button></div><div class="board"></div></section>`
+  if (r.dist >= 1) rank(FAR, Math.floor(r.dist))
 }
 
 function robbed(r: Heist) {
@@ -402,7 +474,8 @@ function robbed(r: Heist) {
   show('over')
   card.innerHTML = `<section><h2>${creds(r.cash)}</h2><p>${r.over === 'done' ? `${r.night.name}: all ${r.jobs} delivered. ${opened ? on ? `${on.name} is open.` : 'That was the last of them. Nobody does that.' : 'You’re clear.'}` : `They caught you ${r.strikes === 2 ? 'twice' : 'three times'}. You keep what you were paid.`} ${best ? (old ? `New best, by ${creds(r.cash - old)}.` : r.tier ? 'Your first try at this one.' : 'Your first night’s pay. Now beat it.') : `Your best is ${creds(old)}.`}</p>
     <table><tr><td>Delivered</td><td>${r.jobs} of ${r.night.length}</td></tr><tr><td>Contracts kept</td><td>${r.kept}</td></tr><tr><td>Drones lost</td><td>${r.escapes}</td></tr><tr><td>Falls</td><td>${r.falls - r.strikes}</td></tr><tr><td>Out for</td><td>${time(r.time)}</td></tr></table>
-    <div class="go">${on ? `<button type="button" data-night="${r.tier + 1}">${on.name} <small>${on.pay === 2 ? 'Pays double' : `Pays ${Math.round((on.pay - 1) * 100)}% more`}</small></button>` : ''}<button type="button" data-go="again">${r.over === 'done' ? 'Same again' : 'Try again'}</button>${till()}<button type="button" data-go="title">Menu</button></div></section>`
+    <div class="go">${on ? `<button type="button" data-night="${r.tier + 1}">${on.name} <small>${on.pay === 2 ? 'Pays double' : `Pays ${Math.round((on.pay - 1) * 100)}% more`}</small></button>` : ''}<button type="button" data-go="again">${r.over === 'done' ? 'Same again' : 'Try again'}</button>${till()}<button type="button" data-go="title">Menu</button></div><div class="board"></div></section>`
+  if (r.cash) rank(night(r.tier), r.cash)
 }
 
 /** What the heist says as it goes. True once it is over. */
@@ -492,7 +565,8 @@ function finish() {
   sound.gate(true)
   show('over')
   card.innerHTML = `<section><h2>${time(t)}</h2>${won.name ? `<p class="medal ${won.name.toLowerCase()}">${won.name}</p>` : ''}<p>${best ? (old ? `New best, by ${(old - t).toFixed(2)} seconds.` : 'Your first time across. Now chase it.') : `${(t - old).toFixed(2)} seconds off your best.`} Top speed ${Math.round(run.tops * 3.6)} km/h, ${run.falls === 0 ? 'no falls' : run.falls === 1 ? 'one fall' : `${run.falls} falls`}.${won.next ? ` ${won.next.name} is ${time(won.next.time)}.` : ''}${duel}</p>${place === 'mine' ? '' : against()}
-    <table>${rows}</table><div class="go"><button type="button" data-go="again">Run it again</button>${place === 'mine' ? '<button type="button" data-go="edit">Back to the builder</button>' : entry(other)}<button type="button" data-go="title">Menu</button></div></section>`
+    <div class="go"><button type="button" data-go="again">Run it again</button>${place === 'mine' ? '<button type="button" data-go="edit">Back to the builder</button>' : entry(other)}<button type="button" data-go="title">Menu</button></div>${place === 'mine' ? '' : '<div class="board"></div>'}<table>${rows}</table></section>`
+  if (place !== 'mine') rank(slot(place), Math.round(t * 1000))
 }
 
 // ---- a word of help the first few times each thing comes up ----
