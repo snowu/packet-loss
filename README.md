@@ -59,6 +59,7 @@ On a phone, move your thumb slowly to aim and flick it to turn fast. The view al
 - **Names on other devices, with Google:** at console.cloud.google.com make an OAuth client of the type Web application, with `https://snowu.github.io` as an authorised JavaScript origin, and put its client id in `GOOGLE_CLIENT` in `worker/wrangler.jsonc`. It is not a secret. The server checks what Google signed (`worker/google.ts`) and keeps a fingerprint of the account's id.
 - **Or by email:** save `GMAIL_USER` (the address) and `GMAIL_APP_PASSWORD` (an app password, which needs 2-step verification on that account). The server then mails a 6-digit code to whoever gives an email, 200 a day at most (`worker/mail.ts`). It keeps a fingerprint of the address, not the address, though the mail itself stays in that account's Sent folder.
 - **Try it here:** `npx wrangler dev --config worker/wrangler.jsonc --port 8787`, and in another terminal `VITE_BOARD=http://localhost:8787 npm run dev`.
+- **What it keeps** is written up for players in `public/privacy.html`, which Google also links to. Change that page whenever the server starts to keep something else.
 - **Take someone off:** set a secret with `npx wrangler secret put ADMIN_KEY --config worker/wrangler.jsonc`, then `curl -X DELETE -H "Authorization: Bearer <that key>" https://packet-loss.snowu.workers.dev/names/<name>`.
 
 The hand mesh is the [WebXR generic hand](https://github.com/immersive-web/webxr-input-profiles) (MIT, see `src/art/hand-LICENSE.md`).
