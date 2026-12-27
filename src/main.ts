@@ -175,7 +175,7 @@ const settings = () => `<details><summary>Settings</summary><div>
   <label for="s-motion">Camera movement<input id="s-motion" type="range" min="0" max="1" step="0.1" value="${save.motion}"></label>
   <label for="s-volume">Volume<input id="s-volume" type="range" min="0" max="1" step="0.05" value="${save.volume}"></label>
   <label for="s-music">Music<input id="s-music" type="checkbox" ${save.music ? 'checked' : ''}></label>
-  <label for="s-flashes">Lightning flashes<input id="s-flashes" type="checkbox" ${save.flashes ? 'checked' : ''}></label>
+  <label for="s-flashes">Flashing lights<input id="s-flashes" type="checkbox" ${save.flashes ? 'checked' : ''}></label>
   <label for="s-invert">Invert look<input id="s-invert" type="checkbox" ${save.invert ? 'checked' : ''}></label></div></details>`
 const against = () => `<label class="against" for="s-rival">Run against<select id="s-rival">${([['best', 'Your best run'], ['race', 'The rival'], ['show', 'The rival, showing the way'], ['none', 'Nobody']] as const).map(([v, t]) => `<option value="${v}" ${save.rival === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`
 const controls = () => `<dl>${KEYS.filter((k) => !touch || k[2]).map((k) => `<dt>${touch ? k[2] : k[1]}</dt><dd>${k[0]}</dd>`).join('')}</dl>`
