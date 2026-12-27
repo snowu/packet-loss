@@ -22,7 +22,7 @@ import { works } from './sim/works'
 import { medal, MEDALS } from './sim/medals'
 import { Editor } from './edit/editor'
 import { Shelf } from './edit/shelf'
-import { offline } from './offline'
+import { Releases } from './offline'
 import type { Input } from './sim/player'
 import { compile, plan, read, type Spot } from './sim/plan'
 import { note, reading, type Doing } from './sim/act'
@@ -52,7 +52,7 @@ type Sense = 'off' | 'stuck' | 'on'
 interface Best { best: number; splits: number[]; ghost: number[]; /** what you were doing at each point; runs from before it was kept have none */ acts?: number[] }
 /** Who runs with you on the courses. */
 type Chased = 'best' | 'race' | 'show' | 'none'
-interface Save { rival: Chased; records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; flashes: boolean; guide: boolean; sense: Sense; hints: Record<string, number>; city: { packets: number; blocks: number; races?: number; gold?: number }; far: number; runs: number; heist: number; pay: number; kit: Owned; cleared: number; nights: number[]; /** on the leaderboards: your name, what proves it is yours, and what has been sent */ name: string; token: string; sent: Record<string, number> }
+interface Save { /** whether an email or Google account is tied to this browser, once the server has said */ signed?: boolean; rival: Chased; records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; flashes: boolean; guide: boolean; sense: Sense; hints: Record<string, number>; city: { packets: number; blocks: number; races?: number; gold?: number }; far: number; runs: number; heist: number; pay: number; kit: Owned; cleared: number; nights: number[]; /** on the leaderboards: your name, what proves it is yours, and what has been sent */ name: string; token: string; sent: Record<string, number> }
 const COURSES = [ // easiest first
   { id: 'zero', name: 'The way down', make: down, mood: 'dusk', set: 'Easy' },
   { id: 'one', name: 'Rooftops', make: course, mood: 'storm', set: 'Easy' },
@@ -119,6 +119,7 @@ const GHOST = 0.1 // seconds between points
 let trail: number[] = [], acts: number[] = []
 
 // ---- play ----
+const releases = new Releases()
 type State = 'title' | 'play' | 'pause' | 'over' | 'edit'
 let state: State = 'title', place = 'one', built = 'one' // a course id, 'yard', 'hunt', 'free', 'heist', 'far' or 'mine'
 let run = new Run(course(), true), bot: Bot | null = new Bot(run.world), guide = new Guide(run.world)
@@ -243,6 +244,12 @@ function google(box: HTMLElement) {
   if (at) googleButton(at, at.dataset.client!, async (signed) => { note.textContent = ''; if (!save.token) save.token = newToken(); await joined(await useGoogle(save.token, signed), box, note) })
     .catch(() => { note.textContent = 'Google can’t be reached. Try again in a bit.' })
 }
+/** In the corner of the front page: that you can sign in, or who you are. */
+const whoami = () => `<button type="button" class="who" data-go="boards">${save.signed ? `<small>Signed in</small><b>${safe(save.name) || 'Pick a name'}</b>` : '<b>Sign in</b><small>Optional. Keeps your scores on every device.</small>'}</button>`
+function signed(is: boolean) {
+  if (save.signed !== is) { save.signed = is; keep() }
+  const at = card.querySelector('.who'); if (at) at.outerHTML = whoami()
+}
 /** What came of saying who you are. */
 async function joined(r: Runner | 'wrong' | 'away', box: HTMLElement, note: HTMLElement) {
   if (typeof r === 'string') { note.textContent = r === 'away' ? NO.away : note.closest('form') ? 'That is not the code, or it is too old.' : 'Google’s answer did not hold up. Try again.'; return }
@@ -251,7 +258,7 @@ async function joined(r: Runner | 'wrong' | 'away', box: HTMLElement, note: HTML
 }
 /** Become who you turned out to be, and bring over what you did there. */
 function become(r: Runner) {
-  save.token = r.token; save.name = r.name; save.sent = { ...r.scores }
+  save.signed = true; save.token = r.token; save.name = r.name; save.sent = { ...r.scores }
   const mine = bests()
   for (const [id, n] of Object.entries(r.scores)) {
     if (!BOARDS[id] || (mine[id] && !beats(id, n, mine[id]))) continue
@@ -294,6 +301,7 @@ async function rank(id: string, score = 0) {
   let s = await standing(id, save.token)
   if (s && save.name && !s.me && bests()[id]) { delete save.sent[id]; if (await putUp() === 'ok') s = await standing(id, save.token) } // the server has lost it
   if (!box.isConnected || (whole && looking !== id)) return
+  if (s && save.token) signed(!!s.linked)
   if (!s) { box.innerHTML = whole ? `<p>${NO.away}</p>` : ''; return }
   const place = 1 + s.top.filter((r) => !beats(id, score, r.score)).length, asks = !whole && !save.name && place <= PLACES
   if (asks) card.querySelector('.go')?.before(box) // otherwise it stays below the buttons, which must not move under a thumb
@@ -342,6 +350,7 @@ function shop(focus = '') {
 
 function show(s: State) {
   state = s
+  releases.at(s === 'title' || s === 'over')
   input.playing = s === 'play'
   document.body.classList.toggle('playing', s === 'play')
   document.body.classList.toggle('touching', touch)
@@ -356,7 +365,8 @@ function show(s: State) {
   if (s === 'title') { const gold = COURSES.filter((c) => medal(c.id, save.records[slot(c.id)]?.best ?? 0).name === 'Gold').length
     card.innerHTML = `<section><h1>Packet Loss</h1><p>You carry what the network can’t. Run the roofs, read the city, and don’t slow down.</p>
     <div class="go"><button type="button" data-go="courses">Courses <small>${gold ? `${gold} of ${COURSES.length} gold` : `${COURSES.length}, against the clock`}</small></button><button type="button" data-go="far">Endless <small>${save.far ? `Best ${metres(save.far)}` : 'Outrun the swarm'}</small></button><button type="button" data-go="heist">Heist <small>${save.heist ? `Best ${creds(save.heist)}` : 'Deliver, and don’t get caught'}</small></button><button type="button" data-go="free">Free run <small>${save.city.packets ? `Best ${count(save.city.packets)}` : 'A new city every time'}</small></button>
-    <div class="pair"><button type="button" data-go="practice">Practice</button>${touch ? '' : '<button type="button" data-go="shelf">Course builder</button>'}<button type="button" data-go="boards">Leaderboard</button></div></div>${settings()}</section>` }
+    <div class="pair"><button type="button" data-go="practice">Practice</button>${touch ? '' : '<button type="button" data-go="shelf">Course builder</button>'}<button type="button" data-go="boards">Leaderboard</button></div></div>${settings()}${whoami()}</section>`
+    if (save.token && save.signed === undefined) void standing(FAR, save.token).then((s) => { if (s) signed(!!s.linked) }) }
   if (s === 'pause') card.innerHTML = `<section><h2>Paused</h2>${COURSES.some((c) => c.id === place) ? against() : ''}<div class="go"><button type="button" data-go="on">Carry on</button>${place === 'mine' ? '<button type="button" data-go="edit">Back to the builder</button>' : ''}${run.timed && run.gate ? '<button type="button" data-go="gate">Last checkpoint</button>' : ''}${run instanceof Roam && run.last ? '<button type="button" data-go="rerun">Run the race again</button>' : ''}<button type="button" data-go="again">${place === 'free' ? 'New city' : 'Restart'}</button><button type="button" data-go="title">Menu</button></div>${controls()}${settings()}</section>`
   if (s === 'pause' && run instanceof Roam && run.found.size && run.found.size >= save.city.packets) { card.querySelector('.go')!.insertAdjacentHTML('afterend', '<div class="board"></div>'); rank(FREE, run.found.size) } else if (s === 'title') void putUp()
 }
@@ -852,7 +862,6 @@ function tune(real: number) {
   else if (ratio > 0.75) { ratio = Math.max(0.75, ratio * 0.85); size() }
 }
 
-offline(() => state === 'title')
 show('title')
 run.player.pitch = -0.04
 requestAnimationFrame(frame)
