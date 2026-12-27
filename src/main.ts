@@ -52,7 +52,7 @@ type Sense = 'off' | 'stuck' | 'on'
 interface Best { best: number; splits: number[]; ghost: number[]; /** what you were doing at each point; runs from before it was kept have none */ acts?: number[] }
 /** Who runs with you on the courses. */
 type Chased = 'best' | 'race' | 'show' | 'none'
-interface Save { /** whether an email or Google account is tied to this browser, once the server has said */ signed?: boolean; rival: Chased; records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; flashes: boolean; guide: boolean; sense: Sense; hints: Record<string, number>; city: { packets: number; blocks: number; races?: number; gold?: number }; far: number; runs: number; heist: number; pay: number; kit: Owned; cleared: number; nights: number[]; /** on the leaderboards: your name, what proves it is yours, and what has been sent */ name: string; token: string; sent: Record<string, number> }
+interface Save { /** whether an email or Google account is tied to this browser, once the server has said */ signed?: boolean; /** what whoever signed out had put up from here: theirs, so it never goes up under another name */ left?: Record<string, number>; rival: Chased; records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; flashes: boolean; guide: boolean; sense: Sense; hints: Record<string, number>; city: { packets: number; blocks: number; races?: number; gold?: number }; far: number; runs: number; heist: number; pay: number; kit: Owned; cleared: number; nights: number[]; /** on the leaderboards: your name, what proves it is yours, and what has been sent */ name: string; token: string; sent: Record<string, number> }
 const COURSES = [ // easiest first
   { id: 'zero', name: 'The way down', make: down, mood: 'dusk', set: 'Easy' },
   { id: 'one', name: 'Rooftops', make: course, mood: 'storm', set: 'Easy' },
@@ -224,7 +224,7 @@ function bests() {
 let sending: ReturnType<typeof send> | null = null
 async function putUp(name = save.name) {
   while (sending) await sending
-  const all = bests(), fresh = Object.fromEntries(Object.entries(all).filter(([id, n]) => save.sent[id] !== n))
+  const all = bests(), fresh = Object.fromEntries(Object.entries(all).filter(([id, n]) => save.sent[id] !== n && save.left?.[id] !== n))
   if (!name || (name === save.name && !Object.keys(fresh).length)) return 'ok'
   if (!save.token) save.token = newToken()
   sending = send(save.token, name, fresh)
@@ -249,6 +249,12 @@ const whoami = () => `<button type="button" class="who" data-go="boards">${save.
 function signed(is: boolean) {
   if (save.signed !== is) { save.signed = is; keep() }
   const at = card.querySelector('.who'); if (at) at.outerHTML = whoami()
+}
+/** Your times stay here; your name and what you put up stay with your account. */
+async function signOut() {
+  await putUp()
+  save.left = { ...save.left, ...save.sent }; save.sent = {}; save.token = ''; save.name = ''; save.signed = false; keep()
+  if (card.querySelector('.board')) rank(looking)
 }
 /** What came of saying who you are. */
 async function joined(r: Runner | 'wrong' | 'away', box: HTMLElement, note: HTMLElement) {
@@ -292,6 +298,7 @@ function ranks(id: string, s: Standing, most: number) {
   const top = s.top.slice(0, most), mine = s.me
   return `<table class="ranks">${top.map((r) => row(id, r, r.rank === mine?.rank)).join('')}${mine && mine.rank > top.length ? row(id, mine, true) : ''}</table>`
 }
+const OUT = '<button type="button" data-go="out">Sign out</button>'
 let looking = '' // the board last looked at
 /** Fill the box on this card with how a board stands. After a run (`score`), without a name yet, ask for one if the run earned a place. */
 async function rank(id: string, score = 0) {
@@ -303,10 +310,10 @@ async function rank(id: string, score = 0) {
   if (!box.isConnected || (whole && looking !== id)) return
   if (s && save.token) signed(!!s.linked)
   if (!s) { box.innerHTML = whole ? `<p>${NO.away}</p>` : ''; return }
-  const place = 1 + s.top.filter((r) => !beats(id, score, r.score)).length, asks = !whole && !save.name && place <= PLACES
+  const place = 1 + s.top.filter((r) => !beats(id, score, r.score)).length, asks = !whole && !save.name && place <= PLACES && save.left?.[id] !== bests()[id]
   if (asks) card.querySelector('.go')?.before(box) // otherwise it stays below the buttons, which must not move under a thumb
   box.dataset.id = id; box.dataset.score = `${score}`
-  box.innerHTML = whole ? signIn(s) + (s.linked ? save.name ? `<p>Signed in as <b>${safe(save.name)}</b>.</p>` : `<p><b>You’re signed in.</b> Pick the name others will see.</p>${nameForm('Save')}` : '')
+  box.innerHTML = whole ? signIn(s) + (s.linked ? save.name ? `<div class="in"><p>Signed in as <b>${safe(save.name)}</b>.</p>${OUT}</div>` : `<div class="in"><p><b>You’re signed in.</b> Pick the name others will see.</p>${OUT}</div>${nameForm('Save')}` : '')
     + (s.top.length ? ranks(id, s, PLACES) : '<p>Nobody yet. Be the first.</p>') + (save.name || (!s.linked && Object.keys(bests()).length) ? nameForm(save.name ? 'Change name' : 'Save') : '')
     : asks ? `<p><b>Number ${place} on the leaderboard.</b> What’s your name?</p>${nameForm('Save')}${s.mail || s.google ? '<button type="button" data-go="boards">Sign in</button>' : ''}`
       : `${ranks(id, s, 3)}<button type="button" data-go="boards">Leaderboard${s.total > 3 ? ` <small>${s.total} runners</small>` : ''}</button>`
@@ -386,6 +393,7 @@ card.addEventListener('click', (e) => {
   const go = pick ? 'heist' : (e.target as HTMLElement).closest<HTMLElement>('[data-go]')?.dataset.go
   if (!go) return
   sound.start()
+  if (go === 'out') { (e.target as HTMLButtonElement).disabled = true; void signOut(); return }
   if (go === 'shop') { open(shop); return }
   if (go === 'courses') { open(courses); return }
   if (go === 'boards') { looking = card.querySelector<HTMLElement>('.board')?.dataset.id ?? looking; open(boards); return }
