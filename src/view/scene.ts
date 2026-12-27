@@ -8,6 +8,7 @@ import { MOODS, type Mood } from './mood'
 import { holo, murals, paint, post, signs, tall, wide as screen } from './signs'
 import { Cell, City } from '../sim/city'
 import { PITCH } from '../sim/blocks'
+import { beams, Cars, metal, type Lane } from './cars'
 import { setMood, sky, surface, tarmac, U } from './surface'
 import { Weather } from './weather'
 
@@ -89,7 +90,7 @@ export class Scene {
   private fill = new THREE.HemisphereLight(0xffffff, 0xffffff, 1)
   private dir = new THREE.Vector3(0, 1, 0)
   private dome = sky()
-  private cars: { mesh: THREE.InstancedMesh; at: { x: number; z: number; along: boolean; v: number; y: number }[]; roll: boolean; wide: number } | null = null
+  private cars: Cars | null = null
   private owned: { dispose(): void }[] = []
   private level = new THREE.Group()
   private blocks: Block[] = []
@@ -598,19 +599,16 @@ export class Scene {
     const g = new THREE.PlaneGeometry(2400, 2400).rotateX(-Math.PI / 2), mat = this.mat('street' + cell, () => tarmac(cell))
     const floor = new THREE.Mesh(g, mat); floor.position.set((x0 + x1) / 2, street, (z0 + z1) / 2)
     this.floor = floor; this.level.add(floor); this.owned.push(g)
-    // traffic: lamps on the street, and flyers keeping to the lanes between the blocks
-    const cg = new THREE.BoxGeometry(1, 1, 1), cm = this.mat('cars', () => new THREE.MeshBasicMaterial()), n = 420
-    const mesh = new THREE.InstancedMesh(cg, cm, n), at = [], c = new THREE.Color()
-    for (let i = 0; i < n; i++) {
-      const along = rnd() < 0.5, dir = rnd() < 0.5 ? -1 : 1, high = i % 3 === 0
+    // traffic: some of it down in the street, and flyers keeping to the lanes between the blocks. In the city those keep clear of the towers in the middle of the crossings
+    const town = w instanceof City, side = town ? 6.2 : 2.2
+    const lane = (i: number): Lane => {
+      const along = rnd() < 0.5, dir = rnd() < 0.5 ? -1 : 1, high = i % 5 < 2
       const gx = Math.floor((x0 - 100 + rnd() * (x1 - x0 + 200)) / cell) * cell + cell / 2, gz = Math.floor((z0 - 100 + rnd() * (z1 - z0 + 200)) / cell) * cell + cell / 2
-      const y = !high ? street + 0.8 + Math.floor(rnd() * 3) * 9 : w instanceof City ? 66 + rnd() * 34 : rnd() < 0.55 ? 34 + rnd() * 26 : -30 + rnd() * 8
-      at.push({ x: along ? gx + rnd() * 400 : gx + dir * 2.2, z: along ? gz + dir * 2.2 : gz + rnd() * 400, along, v: dir * (10 + rnd() * 14), y })
-      mesh.setColorAt(i, c.setHex(dir > 0 ? 0xfff0cf : [0xffb03d, this.mood.neon[0], this.mood.neon[4]][i % 3]).multiplyScalar(1.7))
+      const y = !high ? street + 0.6 + Math.floor(rnd() * 3) * 9 : town ? 66 + Math.floor(rnd() * 4) * 9 : rnd() < 0.55 ? 34 + Math.floor(rnd() * 3) * 9 : -30
+      return { x: along ? gx : gx + dir * side, z: along ? gz + dir * side : gz, y: along ? y : y + 4.5, along, dir } // the two ways across each other never meet
     }
-    mesh.frustumCulled = false
-    this.level.add(mesh); this.owned.push(cg, mesh)
-    this.cars = { mesh, at, roll, wide: w instanceof City ? PITCH * 6 : CELL * 18 }
+    this.cars = new Cars(300, lane, rnd, [this.mood.neon[0], this.mood.neon[4], this.mood.neon[1]], roll ? (town ? PITCH * 6 : CELL * 18) : 0, this.mat('cars', metal), this.mat('beams', beams))
+    this.level.add(this.cars.group); this.owned.push(this.cars)
   }
 
   /** A wall to run along is a big screen seen from behind. It faces the street, and it stands on something. */
@@ -802,7 +800,6 @@ export class Scene {
     mesh.frustumCulled = false; mesh.renderOrder = 3; this.now.group.add(mesh); this.now.owned.push(g, mesh)
   }
 
-  private m = new THREE.Matrix4()
   update(t: number, dt: number, eye: THREE.Vector3, vel: THREE.Vector3) {
     this.dome.position.copy(eye); U.uTime.value = t % 3600
     const want = this.sense ? 1 : 0, had = U.uSense.value
@@ -829,16 +826,8 @@ export class Scene {
     this.key.target.position.set(x, y - 4, z)
     this.key.position.set(x, y - 4, z).addScaledVector(this.dir, 130)
     if (this.cars) {
-      const { wide, roll } = this.cars // on an endless course the street and its traffic come along
-      if (roll) this.floor.position.set(eye.x, STREET, eye.z)
-      this.cars.at.forEach((c, i) => {
-        const o = ((c.v * t) % 400 + 400) % 400 - 200
-        let x = c.along ? c.x + o : c.x, z = c.along ? c.z : c.z + o
-        if (roll) { x += Math.round((eye.x - x) / wide) * wide; z += Math.round((eye.z - z) / wide) * wide }
-        this.m.makeScale(c.along ? 4.4 : 0.5, 0.35, c.along ? 0.5 : 4.4).setPosition(x, c.y, z)
-        this.cars!.mesh.setMatrixAt(i, this.m)
-      })
-      this.cars.mesh.instanceMatrix.needsUpdate = true
+      if (this.whole instanceof Endless || this.whole instanceof City) this.floor.position.set(eye.x, STREET, eye.z) // on an endless course the street and its traffic come along
+      this.cars.update(t, eye)
     }
   }
 }
