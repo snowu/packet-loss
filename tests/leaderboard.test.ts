@@ -99,8 +99,15 @@ test('mail is not a way to pester anyone', async () => {
   expect(box.length).toBe(200)
   expect((await send('/mail', { email: 'broken@b.co' })).status).toBe(429)
 })
-test('an email nobody saved is nobody, and one that will not send says so', async () => {
-  await send('/mail', { email: 'a@b.co' }); expect((await enter(5, 'a@b.co')).status).toBe(404)
+test('you can sign in first and pick a name after, or pick it on another device', async () => {
+  const again = async (n: number, email: string) => { await send('/mail', { email }); return (await enter(n, email)).body }
+  expect((await again(1, 'a@b.co')).name).toBe(''); expect((await board(ONE, 1)).linked).toBe(true)
+  await post(1, 'Ada', { [ONE]: 70000 }); expect((await again(2, 'a@b.co')).name).toBe('Ada')
+  await again(3, 'c@b.co'); await post(4, 'Bo', { [ONE]: 60000 })
+  expect(await again(4, 'c@b.co')).toEqual({ token: token(4), name: 'Bo', scores: { [ONE]: 60000 } })
+  expect((await again(3, 'c@b.co')).name).toBe('Bo'); expect((await board(ONE)).total).toBe(2)
+})
+test('mail that will not go says so', async () => {
   expect((await send('/mail', { email: 'broken@b.co' })).status).toBe(502)
 })
 test('an address cannot smuggle in a line or another address', () => {
@@ -137,12 +144,11 @@ async function google() {
 }
 test('a Google account brings a name over, as an email does, and either will do', async () => {
   const note = await google(), use = async (n: number, sub = '42') => { const r = await send('/google', { token: token(n), note: await note({ sub }) }); return { status: r.status, body: await r.json() } }
-  expect((await use(1)).status).toBe(404)
   await post(1, 'Ada', { [ONE]: 70000 }); expect((await use(1)).status).toBe(200)
   await send('/mail', { email: 'a@b.co' }); expect((await enter(1, 'a@b.co')).status).toBe(200)
   expect((await use(2)).body).toEqual({ token: token(1), name: 'Ada', scores: { [ONE]: 70000 } })
   await send('/mail', { email: 'a@b.co' }); expect((await enter(3, 'a@b.co')).body.name).toBe('Ada')
-  expect((await use(4, '43')).status).toBe(404)
+  expect((await use(4, '43')).body).toEqual({ token: token(4), name: '', scores: {} })
 })
 test('only a note Google signed, for this game, still fresh, will do', async () => {
   const note = await google(), good = await note()

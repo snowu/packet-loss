@@ -233,24 +233,19 @@ async function putUp(name = save.name) {
 }
 const nameForm = (go: string) => `<form class="name"><input name="name" aria-label="Your name" placeholder="Your name" value="${safe(save.name)}" maxlength="14" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="done"><button>${go}</button><small role="status"></small></form>`
 /** An email or a Google account ties a name to a person instead of to a browser. Nobody has to. */
-function linkForm(s: Standing) {
-  if (!s.mail && !s.google) return ''
-  const by = s.google ? s.mail ? 'Google account or email' : 'Google account' : 'email'
-  if (s.linked) return `<p>To be yourself on another device, open this page there and use the same ${by}.</p>`
-  return `<details class="link"><summary>${save.name ? 'Use your name on other devices' : 'Already have a name?'}</summary><div><p>${save.name ? `Use your ${by} here, then the same one on the other device.` : `Use the ${by} you saved it with.`}</p>
-    ${s.google ? `<div class="google" data-client="${safe(s.google)}"></div><small role="status"></small>` : ''}${s.mail ? '<form class="name" data-step="email"><input name="email" type="email" aria-label="Your email" placeholder="Your email" maxlength="120" autocomplete="email" enterkeyhint="send" required><button>Send code</button><small role="status"></small></form>' : ''}<a href="privacy.html" target="_blank" rel="noopener">What we keep</a></div></details>`
+function signIn(s: Standing) {
+  if ((!s.mail && !s.google) || s.linked) return ''
+  return `<div class="link"><p><b>Sign in</b> to have your name and scores on every device.</p>
+    ${s.google ? `<div class="google" data-client="${safe(s.google)}"></div><small role="status"></small>` : ''}${s.mail ? '<form class="name" data-step="email"><input name="email" type="email" aria-label="Your email" placeholder="Or your email" maxlength="120" autocomplete="email" enterkeyhint="send" required><button>Send code</button><small role="status"></small></form>' : ''}<a href="privacy.html" target="_blank" rel="noopener">What we keep</a></div>`
 }
-card.addEventListener('toggle', (e) => {
-  const at = (e.target as HTMLElement).querySelector<HTMLElement>('.google')
-  if (!at || at.childElementCount || !(e.target as HTMLDetailsElement).open) return
-  const box = at.closest<HTMLElement>('.board')!, note = at.nextElementSibling as HTMLElement
-  note.textContent = ''
-  googleButton(at, at.dataset.client!, async (signed) => { note.textContent = ''; if (!save.token) save.token = newToken(); await joined(await useGoogle(save.token, signed), box, note) })
+function google(box: HTMLElement) {
+  const at = box.querySelector<HTMLElement>('.google'), note = at?.nextElementSibling as HTMLElement
+  if (at) googleButton(at, at.dataset.client!, async (signed) => { note.textContent = ''; if (!save.token) save.token = newToken(); await joined(await useGoogle(save.token, signed), box, note) })
     .catch(() => { note.textContent = 'Google can’t be reached. Try again in a bit.' })
-}, true)
+}
 /** What came of saying who you are. */
-async function joined(r: Runner | 'wrong' | 'nobody' | 'away', box: HTMLElement, note: HTMLElement) {
-  if (typeof r === 'string') { note.textContent = { wrong: note.closest('form') ? 'That is not the code, or it is too old.' : 'Google’s answer did not hold up. Try again.', nobody: 'No name is saved with that yet. Save a name here first, then do this again.', away: NO.away }[r]; return }
+async function joined(r: Runner | 'wrong' | 'away', box: HTMLElement, note: HTMLElement) {
+  if (typeof r === 'string') { note.textContent = r === 'away' ? NO.away : note.closest('form') ? 'That is not the code, or it is too old.' : 'Google’s answer did not hold up. Try again.'; return }
   become(r); await putUp()
   if (box.isConnected) rank(box.dataset.id!)
 }
@@ -303,9 +298,11 @@ async function rank(id: string, score = 0) {
   const place = 1 + s.top.filter((r) => !beats(id, score, r.score)).length, asks = !whole && !save.name && place <= PLACES
   if (asks) card.querySelector('.go')?.before(box) // otherwise it stays below the buttons, which must not move under a thumb
   box.dataset.id = id; box.dataset.score = `${score}`
-  box.innerHTML = whole ? (s.top.length ? ranks(id, s, PLACES) : '<p>Nobody yet. Be the first.</p>') + (save.name || bests()[id] ? nameForm(save.name ? 'Change name' : 'Save') : '') + linkForm(s)
-    : asks ? `<p><b>Number ${place} on the leaderboard.</b> What’s your name?</p>${nameForm('Save')}${s.mail || s.google ? '<button type="button" data-go="boards">I already have a name</button>' : ''}`
+  box.innerHTML = whole ? signIn(s) + (s.linked ? save.name ? `<p>Signed in as <b>${safe(save.name)}</b>.</p>` : `<p><b>You’re signed in.</b> Pick the name others will see.</p>${nameForm('Save')}` : '')
+    + (s.top.length ? ranks(id, s, PLACES) : '<p>Nobody yet. Be the first.</p>') + (save.name || (!s.linked && Object.keys(bests()).length) ? nameForm(save.name ? 'Change name' : 'Save') : '')
+    : asks ? `<p><b>Number ${place} on the leaderboard.</b> What’s your name?</p>${nameForm('Save')}${s.mail || s.google ? '<button type="button" data-go="boards">Sign in</button>' : ''}`
       : `${ranks(id, s, 3)}<button type="button" data-go="boards">Leaderboard${s.total > 3 ? ` <small>${s.total} runners</small>` : ''}</button>`
+  if (whole) google(box)
 }
 function boards() {
   const all = boardList(); if (!BOARDS[looking]) looking = all[0][1][0][0]

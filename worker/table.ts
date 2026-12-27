@@ -73,18 +73,16 @@ export class Table {
     return right
   }
 
-  /** The email or Google account is theirs. If it has a name, that is who this browser is from now on, and what it scored goes along; if not, it is tied to the name here. */
+  /** The email or Google account is theirs. If we know it, that is who this browser is from now on, and what it scored goes along; if not, it is tied to this browser, which may pick its name later. */
   join(who: string, token: string) {
-    const owner = this.sql.exec('SELECT token FROM links WHERE who = ?', who).toArray()[0]?.token as string | undefined
-    if (!owner) {
-      if (!this.sql.exec('SELECT 1 FROM runners WHERE token = ?', token).toArray().length) return null
-      this.sql.exec('INSERT INTO links (who, token) VALUES (?, ?)', who, token)
-    } else if (owner !== token) {
-      for (const s of this.sql.exec('SELECT board, score, at FROM scores WHERE token = ?', token).toArray()) this.put(s.board as string, owner, s.score, s.at as number)
-      this.forget(token)
+    const named = (t: string) => this.sql.exec('SELECT name FROM runners WHERE token = ?', t).toArray()[0]?.name as string | undefined
+    let me = this.sql.exec('SELECT token FROM links WHERE who = ?', who).toArray()[0]?.token as string | undefined
+    if (!me || (me !== token && !named(me) && named(token))) { this.sql.exec('INSERT OR REPLACE INTO links (who, token) VALUES (?, ?)', who, token); me = token } // new, or signed in once and never named
+    else if (me !== token) {
+      for (const s of this.sql.exec('SELECT board, score, at FROM scores WHERE token = ?', token).toArray()) this.put(s.board as string, me, s.score, s.at as number)
+      if (named(me)) this.forget(token)
     }
-    const me = owner ?? token
-    return { token: me, name: this.sql.exec('SELECT name FROM runners WHERE token = ?', me).toArray()[0].name as string, scores: Object.fromEntries(this.sql.exec('SELECT board, score FROM scores WHERE token = ?', me).toArray().map((s) => [s.board, s.score])) as Record<string, number> }
+    return { token: me, name: named(me) ?? '', scores: Object.fromEntries(this.sql.exec('SELECT board, score FROM scores WHERE token = ?', me).toArray().map((s) => [s.board, s.score])) as Record<string, number> }
   }
 
   private forget(token: string) { for (const t of ['scores', 'links', 'runners']) this.sql.exec(`DELETE FROM ${t} WHERE token = ?`, token) }
