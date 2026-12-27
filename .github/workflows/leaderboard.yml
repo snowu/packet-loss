@@ -1,7 +1,8 @@
 name: Deploy the leaderboard
 
 # The server that keeps the scores (worker/), on Cloudflare. Needs one repository secret, CLOUDFLARE_API_TOKEN,
-# made from Cloudflare's "Edit Cloudflare Workers" template. Without it nothing is deployed.
+# made from Cloudflare's "Edit Cloudflare Workers" template. Without it nothing is deployed. Two more, GMAIL_USER and
+# GMAIL_APP_PASSWORD, let it mail codes to people who want their name on another device; without them it does not offer to.
 on:
   push:
     branches: [master]
@@ -20,6 +21,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      GMAIL_USER: ${{ secrets.GMAIL_USER }}
+      GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
     steps:
       - if: env.CLOUDFLARE_API_TOKEN == ''
         run: echo "::warning::No CLOUDFLARE_API_TOKEN secret, so the leaderboard was not deployed"
@@ -36,3 +39,5 @@ jobs:
         run: npx vitest run tests/leaderboard.test.ts
       - if: env.CLOUDFLARE_API_TOKEN != ''
         run: npx --yes wrangler@4.177.0 deploy --config worker/wrangler.jsonc
+      - if: env.CLOUDFLARE_API_TOKEN != '' && env.GMAIL_USER != '' && env.GMAIL_APP_PASSWORD != ''
+        run: node -p 'JSON.stringify({ GMAIL_USER: process.env.GMAIL_USER, GMAIL_APP_PASSWORD: process.env.GMAIL_APP_PASSWORD })' | npx --yes wrangler@4.177.0 secret bulk --config worker/wrangler.jsonc

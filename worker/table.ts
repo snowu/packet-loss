@@ -1,14 +1,22 @@
 // The scores themselves. A browser is known by a random token it made up; the token owns one name, and keeps one best
-// score on each board. Nothing else is kept about anyone.
+// score on each board. If its owner gave an email, a fingerprint of that is kept too, never the address, so that the same
+// email brings the name back on another device.
 import { beats, BOARDS, PLACES, type Row, type Standing } from '../src/boards'
 
 export interface Sql { exec(query: string, ...args: (string | number)[]): { toArray(): Record<string, unknown>[] } }
+
+const MINUTE = 60_000
+/** The most we send in a day: under what Gmail allows, with room for whatever else that account sends. */
+const MAILS = 200
 
 export class Table {
   constructor(private sql: Sql) {
     sql.exec('CREATE TABLE IF NOT EXISTS runners (token TEXT PRIMARY KEY, name TEXT NOT NULL, key TEXT NOT NULL UNIQUE)')
     // `sort` is the score turned so that less is better on every board
     sql.exec('CREATE TABLE IF NOT EXISTS scores (board TEXT NOT NULL, token TEXT NOT NULL, score INTEGER NOT NULL, sort INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (board, token))')
+    sql.exec('CREATE TABLE IF NOT EXISTS mails (mail TEXT PRIMARY KEY, token TEXT NOT NULL UNIQUE)')
+    sql.exec('CREATE TABLE IF NOT EXISTS codes (mail TEXT PRIMARY KEY, code TEXT NOT NULL, at INTEGER NOT NULL, tries INTEGER NOT NULL, day INTEGER NOT NULL, sent INTEGER NOT NULL)')
+    sql.exec('CREATE TABLE IF NOT EXISTS salt (salt TEXT NOT NULL)')
     sql.exec('CREATE INDEX IF NOT EXISTS ranking ON scores (board, sort, at)')
   }
 
@@ -38,11 +46,54 @@ export class Table {
     return true
   }
 
+  /** Mixed into the fingerprints, so that they are of no use beside another list of addresses. */
+  salt(fresh: string) {
+    this.sql.exec('INSERT INTO salt (salt) SELECT ? WHERE NOT EXISTS (SELECT 1 FROM salt)', fresh)
+    return this.sql.exec('SELECT salt FROM salt').toArray()[0].salt as string
+  }
+
+  linked(token: string) { return !!token && this.sql.exec('SELECT 1 FROM mails WHERE token = ?', token).toArray().length > 0 }
+
+  /** Note a code to be sent. False if this address had one in the last minute and has not used it, or five today, or everyone together too many. */
+  code(mail: string, code: string, at: number) {
+    const day = Math.floor(at / 86400_000), old = this.sql.exec('SELECT code, at, day, sent FROM codes WHERE mail = ?', mail).toArray()[0], sent = old?.day === day ? old.sent as number : 0
+    const all = this.sql.exec('SELECT COALESCE(SUM(sent), 0) AS n FROM codes WHERE day = ?', day).toArray()[0].n as number
+    if ((old?.code && at - (old.at as number) < MINUTE) || sent >= 5 || all >= MAILS) return false
+    this.sql.exec('DELETE FROM codes WHERE day < ?', day - 1)
+    this.sql.exec('INSERT OR REPLACE INTO codes (mail, code, at, tries, day, sent) VALUES (?, ?, ?, 0, ?, ?)', mail, code, at, day, sent + 1)
+    return true
+  }
+
+  /** Whether this is the code: once, within ten minutes, in five tries. */
+  check(mail: string, code: string, at: number) {
+    const c = this.sql.exec('SELECT code, at, tries FROM codes WHERE mail = ?', mail).toArray()[0]
+    if (!c || !c.code || at - (c.at as number) > 10 * MINUTE || (c.tries as number) >= 5) return false
+    const right = c.code === code
+    this.sql.exec('UPDATE codes SET tries = tries + 1, code = ? WHERE mail = ?', right ? '' : c.code as string, mail)
+    return right
+  }
+
+  /** The email is theirs. If it has a name, that is who this browser is from now on, and what it scored goes along; if not, it is tied to the name here. */
+  join(mail: string, token: string) {
+    const owner = this.sql.exec('SELECT token FROM mails WHERE mail = ?', mail).toArray()[0]?.token as string | undefined
+    if (!owner) {
+      if (!this.sql.exec('SELECT 1 FROM runners WHERE token = ?', token).toArray().length) return null
+      this.sql.exec('DELETE FROM mails WHERE token = ?', token); this.sql.exec('INSERT INTO mails (mail, token) VALUES (?, ?)', mail, token)
+    } else if (owner !== token) {
+      for (const s of this.sql.exec('SELECT board, score, at FROM scores WHERE token = ?', token).toArray()) this.put(s.board as string, owner, s.score, s.at as number)
+      this.forget(token)
+    }
+    const me = owner ?? token
+    return { token: me, name: this.sql.exec('SELECT name FROM runners WHERE token = ?', me).toArray()[0].name as string, scores: Object.fromEntries(this.sql.exec('SELECT board, score FROM scores WHERE token = ?', me).toArray().map((s) => [s.board, s.score])) as Record<string, number> }
+  }
+
+  private forget(token: string) { for (const t of ['scores', 'mails', 'runners']) this.sql.exec(`DELETE FROM ${t} WHERE token = ?`, token) }
+
   /** Take someone off every board. */
   drop(name: string) {
     const who = this.sql.exec('SELECT token FROM runners WHERE key = ?', name.toLowerCase()).toArray()[0]
     if (!who) return false
-    this.sql.exec('DELETE FROM scores WHERE token = ?', who.token as string); this.sql.exec('DELETE FROM runners WHERE token = ?', who.token as string)
+    this.forget(who.token as string)
     return true
   }
 }

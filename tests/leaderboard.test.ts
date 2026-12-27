@@ -1,18 +1,22 @@
 // The leaderboard server, on a real SQLite standing in for the one Cloudflare gives it.
 // @ts-expect-error the project has no node types
 import { createRequire } from 'node:module'
-import { beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { BOARDS, FAR, PLACES, slot, tidy, type Standing } from '../src/boards'
-import worker, { Leaderboard } from '../worker/index'
+import { address, mailer, type Socket } from '../worker/mail'
+import worker, { Leaderboard } from '../worker/server'
 
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite')
 const token = (n: number) => n.toString(16).padStart(32, '0'), HOME = 'https://snowu.github.io'
+let box: [string, string][] = [] // what was mailed
 let call: (path: string, init?: RequestInit) => Promise<Response>
 beforeEach(() => {
+  box = []; vi.useFakeTimers({ toFake: ['Date'] })
   const db = new DatabaseSync(':memory:'), sql = { exec: (q: string, ...a: (string | number)[]) => { const rows = db.prepare(q).all(...a); return { toArray: () => rows } } }
-  const env = { ADMIN_KEY: 'k', BOARD: { idFromName: (s: string) => s, get: () => object } }, object = new Leaderboard({ storage: { sql } }, env)
+  const env = { ADMIN_KEY: 'k', BOARD: { idFromName: (s: string) => s, get: () => object } }, object = new Leaderboard({ storage: { sql } }, env, async (to, code) => { if (to.startsWith('broken')) throw new Error('no'); box.push([to, code]) })
   call = (path, init) => worker.fetch(new Request(`https://board.test${path}`, init), env)
 })
+afterEach(() => { vi.useRealTimers() })
 let ip = 0
 const post = (n: number, name: string, scores: Record<string, unknown>, origin = HOME) => call('/scores', { method: 'POST', headers: { origin, 'cf-connecting-ip': `${ip++}` }, body: JSON.stringify({ token: token(n), name, scores }) })
 const board = async (id: string, n = 0) => await (await call(`/board/${id}`, { headers: n ? { 'x-runner': token(n) } : {} })).json() as Standing
@@ -21,11 +25,11 @@ const ONE = slot('one')
 test('the quickest leads a course and the furthest leads Endless', async () => {
   await post(1, 'Ada', { [ONE]: 70000, [FAR]: 900 }); await post(2, 'Bo', { [ONE]: 65000, [FAR]: 400 })
   expect((await board(ONE)).top.map((r) => r.name)).toEqual(['Bo', 'Ada'])
-  expect((await board(FAR, 2))).toEqual({ total: 2, top: [{ rank: 1, name: 'Ada', score: 900 }, { rank: 2, name: 'Bo', score: 400 }], me: { rank: 2, name: 'Bo', score: 400 } })
+  expect((await board(FAR, 2))).toMatchObject({ total: 2, top: [{ rank: 1, name: 'Ada', score: 900 }, { rank: 2, name: 'Bo', score: 400 }], me: { rank: 2, name: 'Bo', score: 400 } })
 })
 test('a worse run changes nothing, and whoever was first keeps the place', async () => {
   await post(1, 'Ada', { [ONE]: 70000 }); await post(1, 'Ada', { [ONE]: 80000 })
-  await new Promise((r) => setTimeout(r, 3)); await post(2, 'Bo', { [ONE]: 70000 })
+  vi.setSystemTime(Date.now() + 5); await post(2, 'Bo', { [ONE]: 70000 })
   expect((await board(ONE)).top).toEqual([{ rank: 1, name: 'Ada', score: 70000 }, { rank: 2, name: 'Bo', score: 70000 }])
 })
 test('a name is one browser’s, whatever its case, and can be changed', async () => {
@@ -61,3 +65,60 @@ test('it takes scores only from the game, not too many, and drops a name only fo
   expect(last).toBe(429)
 })
 test('every board has room for a real run', () => { for (const b of Object.values(BOARDS)) expect(b.min).toBeLessThan(b.max) })
+
+const send = (path: string, body: unknown) => call(path, { method: 'POST', headers: { origin: HOME, 'cf-connecting-ip': `${ip++}` }, body: JSON.stringify(body) })
+const enter = async (n: number, email: string, code = box.at(-1)![1]) => { const r = await send('/code', { token: token(n), email, code }); return { status: r.status, body: await r.json() } }
+
+test('an email brings a name to another device, with the better of both scores', async () => {
+  await post(1, 'Ada', { [ONE]: 70000, [FAR]: 900 })
+  await send('/mail', { email: 'Ada@Example.com ' }); expect(box[0][0]).toBe('ada@example.com')
+  expect((await enter(1, 'ada@example.com')).body).toMatchObject({ token: token(1), name: 'Ada' })
+  expect((await board(ONE, 1)).linked).toBe(true); expect((await board(ONE, 2)).linked).toBe(false)
+  await post(2, 'Phone', { [ONE]: 65000, [FAR]: 300 })
+  await send('/mail', { email: 'ada@example.com' }) // at once, for the phone is in your hand
+  expect((await enter(2, 'ada@example.com')).body).toEqual({ token: token(1), name: 'Ada', scores: { [ONE]: 65000, [FAR]: 900 } })
+  expect((await board(ONE)).top).toEqual([{ rank: 1, name: 'Ada', score: 65000 }])
+})
+test('a code works once, for its own address, in five tries and ten minutes', async () => {
+  await post(1, 'Ada', {}); await send('/mail', { email: 'a@b.co' }); const code = box[0][1]
+  expect(code).toMatch(/^\d{6}$/)
+  expect((await enter(1, 'c@b.co', code)).status).toBe(403)
+  expect((await enter(1, 'a@b.co', code)).status).toBe(200); expect((await enter(1, 'a@b.co', code)).status).toBe(403)
+  vi.setSystemTime(Date.now() + 61_000); await send('/mail', { email: 'a@b.co' }); const next = box[1][1], bad = next === '000000' ? '000001' : '000000'
+  for (let i = 0; i < 5; i++) expect((await enter(1, 'a@b.co', bad)).status).toBe(403)
+  expect((await enter(1, 'a@b.co', next)).status).toBe(403)
+  vi.setSystemTime(Date.now() + 61_000); await send('/mail', { email: 'a@b.co' }); vi.setSystemTime(Date.now() + 11 * 60_000)
+  expect((await enter(1, 'a@b.co')).status).toBe(403)
+})
+test('mail is not a way to pester anyone', async () => {
+  expect((await send('/mail', { email: 'a@b.co' })).status).toBe(200); expect((await send('/mail', { email: 'a@b.co' })).status).toBe(429)
+  for (let i = 0; i < 9; i++) { vi.setSystemTime(Date.now() + 61_000); await send('/mail', { email: 'a@b.co' }) }
+  expect(box.length).toBe(5)
+  for (let i = 0; i < 300; i++) await send('/mail', { email: `p${i}@b.co` })
+  expect(box.length).toBe(200)
+  expect((await send('/mail', { email: 'broken@b.co' })).status).toBe(429)
+})
+test('an email nobody saved is nobody, and one that will not send says so', async () => {
+  await send('/mail', { email: 'a@b.co' }); expect((await enter(5, 'a@b.co')).status).toBe(404)
+  expect((await send('/mail', { email: 'broken@b.co' })).status).toBe(502)
+})
+test('an address cannot smuggle in a line or another address', () => {
+  expect(address(' Me+x@Mail.Example.com ')).toBe('me+x@mail.example.com')
+  for (const a of ['', 'a', 'a@b', 'a@b.co\r\nBcc: c@d.co', 'a@b.co,c@d.co', '<a@b.co>', 'a b@c.co']) expect(address(a)).toBe('')
+})
+test('it speaks to the mail server in the right order, and gives up on a refusal', async () => {
+  const run = async (replies: Record<string, string>) => {
+    const said: string[] = []; let out!: ReadableStreamDefaultController<Uint8Array>, body = false; const enc = new TextEncoder(), dec = new TextDecoder()
+    const reply = (s: string) => { for (const part of [s.slice(0, 5), s.slice(5)]) out.enqueue(enc.encode(part)) } // in pieces, as it may well come
+    const socket: Socket = { readable: new ReadableStream({ start(c) { out = c; reply('220 hello\r\n') } }), close: async () => {}, writable: new WritableStream({ write(b) {
+      const line = dec.decode(b); said.push(line); const word = body ? 'BODY' : line.split(/[ :\r]/)[0]; body = word === 'DATA'
+      reply(replies[word] ?? ({ EHLO: '250-smtp\r\n250-SIZE 1\r\n250 AUTH PLAIN\r\n', AUTH: '235 ok\r\n', DATA: '354 go\r\n' } as Record<string, string>)[word] ?? '250 ok\r\n') } }) }
+    let to: unknown; await mailer({ GMAIL_USER: 'us@gmail.com', GMAIL_APP_PASSWORD: 'ab cd' }, (t) => { to = t; return socket })!('a@b.co', '123456')
+    return { said, to }
+  }
+  const { said, to } = await run({})
+  expect(to).toEqual({ hostname: 'smtp.gmail.com', port: 465 }); expect(said.map((l) => l.split(/[ :\r]/)[0])).toEqual(['EHLO', 'AUTH', 'MAIL', 'RCPT', 'DATA', 'From', 'QUIT'])
+  expect(atob(said[1].trim().split(' ')[2])).toBe('\0us@gmail.com\0abcd'); expect(said[5]).toContain('123456')
+  await expect(run({ AUTH: '535 no\r\n' })).rejects.toThrow('535')
+  expect(mailer({}, () => { throw new Error() })).toBe(null)
+})
