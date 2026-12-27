@@ -238,7 +238,7 @@ function linkForm(s: Standing) {
   const by = s.google ? s.mail ? 'Google account or email' : 'Google account' : 'email'
   if (s.linked) return `<p>To be yourself on another device, open this page there and use the same ${by}.</p>`
   return `<details class="link"><summary>${save.name ? 'Use your name on other devices' : 'Already have a name?'}</summary><div><p>${save.name ? `Use your ${by} here, then the same one on the other device.` : `Use the ${by} you saved it with.`}</p>
-    ${s.google ? `<div class="google" data-client="${safe(s.google)}"></div><small role="status"></small>` : ''}${s.mail ? '<form class="name" data-step="email"><input name="email" type="email" aria-label="Your email" placeholder="Your email" maxlength="120" autocomplete="email" enterkeyhint="send" required><button>Send code</button><small role="status"></small></form>' : ''}</div></details>`
+    ${s.google ? `<div class="google" data-client="${safe(s.google)}"></div><small role="status"></small>` : ''}${s.mail ? '<form class="name" data-step="email"><input name="email" type="email" aria-label="Your email" placeholder="Your email" maxlength="120" autocomplete="email" enterkeyhint="send" required><button>Send code</button><small role="status"></small></form>' : ''}<a href="privacy.html" target="_blank" rel="noopener">What we keep</a></div></details>`
 }
 card.addEventListener('toggle', (e) => {
   const at = (e.target as HTMLElement).querySelector<HTMLElement>('.google')
