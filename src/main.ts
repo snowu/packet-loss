@@ -1,7 +1,7 @@
 import './style.css'
 import * as THREE from 'three'
 import { beats, BOARDS, FAR, FREE, night, PLACES, slot as boardOf, tidy, type Row, type Standing } from './boards'
-import { mailCode, newToken, send, standing, useCode, type Runner } from './online'
+import { googleButton, mailCode, newToken, send, standing, useCode, useGoogle, type Runner } from './online'
 import { Sound } from './audio'
 import { Controls } from './input'
 import { Bot } from './sim/bot'
@@ -232,9 +232,29 @@ async function putUp(name = save.name) {
   return r
 }
 const nameForm = (go: string) => `<form class="name"><input name="name" aria-label="Your name" placeholder="Your name" value="${safe(save.name)}" maxlength="14" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="done"><button>${go}</button><small role="status"></small></form>`
-/** An email ties a name to a person instead of to a browser. Nobody has to. */
-const mailForm = (s: Standing) => (!s.mail ? '' : s.linked ? '<p>To be yourself on another device, open this page there and give the same email.</p>' : `<details class="mail"><summary>${save.name ? 'Use your name on other devices' : 'Already have a name?'}</summary><div><p>${save.name ? 'Give your email, then the same one on the other device.' : 'Give the email you saved it with.'} It is only for sending you a code.</p><form class="name" data-step="email"><input name="email" type="email" aria-label="Your email" placeholder="Your email" maxlength="120" autocomplete="email" enterkeyhint="send" required><button>Send code</button><small role="status"></small></form></div></details>`)
-/** Become who the email says you are, and bring over what you did there. */
+/** An email or a Google account ties a name to a person instead of to a browser. Nobody has to. */
+function linkForm(s: Standing) {
+  if (!s.mail && !s.google) return ''
+  const by = s.google ? s.mail ? 'Google account or email' : 'Google account' : 'email'
+  if (s.linked) return `<p>To be yourself on another device, open this page there and use the same ${by}.</p>`
+  return `<details class="link"><summary>${save.name ? 'Use your name on other devices' : 'Already have a name?'}</summary><div><p>${save.name ? `Use your ${by} here, then the same one on the other device.` : `Use the ${by} you saved it with.`}</p>
+    ${s.google ? `<div class="google" data-client="${safe(s.google)}"></div><small role="status"></small>` : ''}${s.mail ? '<form class="name" data-step="email"><input name="email" type="email" aria-label="Your email" placeholder="Your email" maxlength="120" autocomplete="email" enterkeyhint="send" required><button>Send code</button><small role="status"></small></form>' : ''}</div></details>`
+}
+card.addEventListener('toggle', (e) => {
+  const at = (e.target as HTMLElement).querySelector<HTMLElement>('.google')
+  if (!at || at.childElementCount || !(e.target as HTMLDetailsElement).open) return
+  const box = at.closest<HTMLElement>('.board')!, note = at.nextElementSibling as HTMLElement
+  note.textContent = ''
+  googleButton(at, at.dataset.client!, async (signed) => { note.textContent = ''; if (!save.token) save.token = newToken(); await joined(await useGoogle(save.token, signed), box, note) })
+    .catch(() => { note.textContent = 'Google can’t be reached. Try again in a bit.' })
+}, true)
+/** What came of saying who you are. */
+async function joined(r: Runner | 'wrong' | 'nobody' | 'away', box: HTMLElement, note: HTMLElement) {
+  if (typeof r === 'string') { note.textContent = { wrong: note.closest('form') ? 'That is not the code, or it is too old.' : 'Google’s answer did not hold up. Try again.', nobody: 'No name is saved with that yet. Save a name here first, then do this again.', away: NO.away }[r]; return }
+  become(r); await putUp()
+  if (box.isConnected) rank(box.dataset.id!)
+}
+/** Become who you turned out to be, and bring over what you did there. */
 function become(r: Runner) {
   save.token = r.token; save.name = r.name; save.sent = { ...r.scores }
   const mine = bests()
@@ -262,9 +282,7 @@ async function mailStep(form: HTMLFormElement) {
   if (!save.token) save.token = newToken()
   const r = await useCode(save.token, form.dataset.email!, field.value)
   go.disabled = false
-  if (typeof r === 'string') { note.textContent = { wrong: 'That is not the code, or it is too old.', nobody: 'No name is saved with that email yet. Save one here first, then add the email.', away: NO.away }[r]; return }
-  become(r); await putUp()
-  if (box.isConnected) rank(box.dataset.id!)
+  await joined(r, box, note)
 }
 const NO: Record<string, string> = { taken: 'Someone has that name. Try another.', bad: 'Use 2 to 14 letters or digits.', away: 'The leaderboard can’t be reached. Try again in a bit.' }
 const row = (id: string, r: Row, me: boolean) => `<tr${me ? ' class="me"' : ''}><td>${r.rank}</td><td>${safe(r.name)}</td><td>${written(id, r.score)}</td></tr>`
@@ -285,8 +303,8 @@ async function rank(id: string, score = 0) {
   const place = 1 + s.top.filter((r) => !beats(id, score, r.score)).length, asks = !whole && !save.name && place <= PLACES
   if (asks) card.querySelector('.go')?.before(box) // otherwise it stays below the buttons, which must not move under a thumb
   box.dataset.id = id; box.dataset.score = `${score}`
-  box.innerHTML = whole ? (s.top.length ? ranks(id, s, PLACES) : '<p>Nobody yet. Be the first.</p>') + (save.name || bests()[id] ? nameForm(save.name ? 'Change name' : 'Save') : '') + mailForm(s)
-    : asks ? `<p><b>Number ${place} on the leaderboard.</b> What’s your name?</p>${nameForm('Save')}${s.mail ? '<button type="button" data-go="boards">I already have a name</button>' : ''}`
+  box.innerHTML = whole ? (s.top.length ? ranks(id, s, PLACES) : '<p>Nobody yet. Be the first.</p>') + (save.name || bests()[id] ? nameForm(save.name ? 'Change name' : 'Save') : '') + linkForm(s)
+    : asks ? `<p><b>Number ${place} on the leaderboard.</b> What’s your name?</p>${nameForm('Save')}${s.mail || s.google ? '<button type="button" data-go="boards">I already have a name</button>' : ''}`
       : `${ranks(id, s, 3)}<button type="button" data-go="boards">Leaderboard${s.total > 3 ? ` <small>${s.total} runners</small>` : ''}</button>`
 }
 function boards() {

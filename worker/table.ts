@@ -1,6 +1,6 @@
 // The scores themselves. A browser is known by a random token it made up; the token owns one name, and keeps one best
-// score on each board. If its owner gave an email, a fingerprint of that is kept too, never the address, so that the same
-// email brings the name back on another device.
+// score on each board. If its owner gave an email or a Google account, a fingerprint of that is kept too, never the
+// thing itself, so that the same one brings the name back on another device.
 import { beats, BOARDS, PLACES, type Row, type Standing } from '../src/boards'
 
 export interface Sql { exec(query: string, ...args: (string | number)[]): { toArray(): Record<string, unknown>[] } }
@@ -14,7 +14,7 @@ export class Table {
     sql.exec('CREATE TABLE IF NOT EXISTS runners (token TEXT PRIMARY KEY, name TEXT NOT NULL, key TEXT NOT NULL UNIQUE)')
     // `sort` is the score turned so that less is better on every board
     sql.exec('CREATE TABLE IF NOT EXISTS scores (board TEXT NOT NULL, token TEXT NOT NULL, score INTEGER NOT NULL, sort INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (board, token))')
-    sql.exec('CREATE TABLE IF NOT EXISTS mails (mail TEXT PRIMARY KEY, token TEXT NOT NULL UNIQUE)')
+    sql.exec('CREATE TABLE IF NOT EXISTS links (who TEXT PRIMARY KEY, token TEXT NOT NULL)')
     sql.exec('CREATE TABLE IF NOT EXISTS codes (mail TEXT PRIMARY KEY, code TEXT NOT NULL, at INTEGER NOT NULL, tries INTEGER NOT NULL, day INTEGER NOT NULL, sent INTEGER NOT NULL)')
     sql.exec('CREATE TABLE IF NOT EXISTS salt (salt TEXT NOT NULL)')
     sql.exec('CREATE INDEX IF NOT EXISTS ranking ON scores (board, sort, at)')
@@ -52,7 +52,7 @@ export class Table {
     return this.sql.exec('SELECT salt FROM salt').toArray()[0].salt as string
   }
 
-  linked(token: string) { return !!token && this.sql.exec('SELECT 1 FROM mails WHERE token = ?', token).toArray().length > 0 }
+  linked(token: string) { return !!token && this.sql.exec('SELECT 1 FROM links WHERE token = ?', token).toArray().length > 0 }
 
   /** Note a code to be sent. False if this address had one in the last minute and has not used it, or five today, or everyone together too many. */
   code(mail: string, code: string, at: number) {
@@ -73,12 +73,12 @@ export class Table {
     return right
   }
 
-  /** The email is theirs. If it has a name, that is who this browser is from now on, and what it scored goes along; if not, it is tied to the name here. */
-  join(mail: string, token: string) {
-    const owner = this.sql.exec('SELECT token FROM mails WHERE mail = ?', mail).toArray()[0]?.token as string | undefined
+  /** The email or Google account is theirs. If it has a name, that is who this browser is from now on, and what it scored goes along; if not, it is tied to the name here. */
+  join(who: string, token: string) {
+    const owner = this.sql.exec('SELECT token FROM links WHERE who = ?', who).toArray()[0]?.token as string | undefined
     if (!owner) {
       if (!this.sql.exec('SELECT 1 FROM runners WHERE token = ?', token).toArray().length) return null
-      this.sql.exec('DELETE FROM mails WHERE token = ?', token); this.sql.exec('INSERT INTO mails (mail, token) VALUES (?, ?)', mail, token)
+      this.sql.exec('INSERT INTO links (who, token) VALUES (?, ?)', who, token)
     } else if (owner !== token) {
       for (const s of this.sql.exec('SELECT board, score, at FROM scores WHERE token = ?', token).toArray()) this.put(s.board as string, owner, s.score, s.at as number)
       this.forget(token)
@@ -87,7 +87,7 @@ export class Table {
     return { token: me, name: this.sql.exec('SELECT name FROM runners WHERE token = ?', me).toArray()[0].name as string, scores: Object.fromEntries(this.sql.exec('SELECT board, score FROM scores WHERE token = ?', me).toArray().map((s) => [s.board, s.score])) as Record<string, number> }
   }
 
-  private forget(token: string) { for (const t of ['scores', 'mails', 'runners']) this.sql.exec(`DELETE FROM ${t} WHERE token = ?`, token) }
+  private forget(token: string) { for (const t of ['scores', 'links', 'runners']) this.sql.exec(`DELETE FROM ${t} WHERE token = ?`, token) }
 
   /** Take someone off every board. */
   drop(name: string) {

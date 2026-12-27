@@ -5,6 +5,8 @@
   "main": "index.ts",
   "compatibility_date": "2026-10-01",
   "workers_dev": true,
+  // The client id for "Continue with Google", from console.cloud.google.com. It is not a secret. Empty, there is no button.
+  "vars": { "GOOGLE_CLIENT": "" },
   "durable_objects": { "bindings": [{ "name": "BOARD", "class_name": "Leaderboard" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Leaderboard"] }]
 }

@@ -3,6 +3,7 @@
 import { createRequire } from 'node:module'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { BOARDS, FAR, PLACES, slot, tidy, type Standing } from '../src/boards'
+import { account } from '../worker/google'
 import { address, mailer, type Socket } from '../worker/mail'
 import worker, { Leaderboard } from '../worker/server'
 
@@ -13,10 +14,10 @@ let call: (path: string, init?: RequestInit) => Promise<Response>
 beforeEach(() => {
   box = []; vi.useFakeTimers({ toFake: ['Date'] })
   const db = new DatabaseSync(':memory:'), sql = { exec: (q: string, ...a: (string | number)[]) => { const rows = db.prepare(q).all(...a); return { toArray: () => rows } } }
-  const env = { ADMIN_KEY: 'k', BOARD: { idFromName: (s: string) => s, get: () => object } }, object = new Leaderboard({ storage: { sql } }, env, async (to, code) => { if (to.startsWith('broken')) throw new Error('no'); box.push([to, code]) })
+  const env = { ADMIN_KEY: 'k', GOOGLE_CLIENT: 'game', BOARD: { idFromName: (s: string) => s, get: () => object } }, object = new Leaderboard({ storage: { sql } }, env, async (to, code) => { if (to.startsWith('broken')) throw new Error('no'); box.push([to, code]) })
   call = (path, init) => worker.fetch(new Request(`https://board.test${path}`, init), env)
 })
-afterEach(() => { vi.useRealTimers() })
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 let ip = 0
 const post = (n: number, name: string, scores: Record<string, unknown>, origin = HOME) => call('/scores', { method: 'POST', headers: { origin, 'cf-connecting-ip': `${ip++}` }, body: JSON.stringify({ token: token(n), name, scores }) })
 const board = async (id: string, n = 0) => await (await call(`/board/${id}`, { headers: n ? { 'x-runner': token(n) } : {} })).json() as Standing
@@ -121,4 +122,32 @@ test('it speaks to the mail server in the right order, and gives up on a refusal
   expect(atob(said[1].trim().split(' ')[2])).toBe('\0us@gmail.com\0abcd'); expect(said[5]).toContain('123456')
   await expect(run({ AUTH: '535 no\r\n' })).rejects.toThrow('535')
   expect(mailer({}, () => { throw new Error() })).toBe(null)
+})
+
+/** Google, as far as we can tell: keys to check with, and a way to sign. */
+async function google() {
+  const make = () => crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']) as Promise<CryptoKeyPair>
+  const pair = await make(), other = await make(), kid = `k${Math.random()}`, b64 = (b: Uint8Array | string) => btoa(typeof b === 'string' ? b : String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '')
+  const jwk = await crypto.subtle.exportKey('jwk', pair.publicKey)
+  vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ keys: [{ ...jwk, kid }] })))
+  return async (over: object = {}, head: object = {}, wrong = false) => {
+    const text = `${b64(JSON.stringify({ alg: 'RS256', kid, ...head }))}.${b64(JSON.stringify({ iss: 'https://accounts.google.com', aud: 'game', sub: '42', exp: Date.now() / 1000 + 600, ...over }))}`
+    return `${text}.${b64(new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', (wrong ? other : pair).privateKey, new TextEncoder().encode(text))))}`
+  }
+}
+test('a Google account brings a name over, as an email does, and either will do', async () => {
+  const note = await google(), use = async (n: number, sub = '42') => { const r = await send('/google', { token: token(n), note: await note({ sub }) }); return { status: r.status, body: await r.json() } }
+  expect((await use(1)).status).toBe(404)
+  await post(1, 'Ada', { [ONE]: 70000 }); expect((await use(1)).status).toBe(200)
+  await send('/mail', { email: 'a@b.co' }); expect((await enter(1, 'a@b.co')).status).toBe(200)
+  expect((await use(2)).body).toEqual({ token: token(1), name: 'Ada', scores: { [ONE]: 70000 } })
+  await send('/mail', { email: 'a@b.co' }); expect((await enter(3, 'a@b.co')).body.name).toBe('Ada')
+  expect((await use(4, '43')).status).toBe(404)
+})
+test('only a note Google signed, for this game, still fresh, will do', async () => {
+  const note = await google(), good = await note()
+  expect(await account(good, 'game')).toBe('42')
+  for (const bad of [await note({ aud: 'other' }), await note({ iss: 'https://evil.example' }), await note({ exp: Date.now() / 1000 - 1 }), await note({}, { alg: 'none' }), await note({}, { kid: 'gone' }), await note({}, {}, true), good.replace(/\.[^.]+\./, `.${btoa(JSON.stringify({ iss: 'https://accounts.google.com', aud: 'game', sub: '1', exp: 9e9 })).replace(/=/g, '')}.`), 'a.b.c', '', null]) expect(await account(bad, 'game')).toBe('')
+  expect(await account(good, '')).toBe('')
+  expect((await send('/google', { token: token(1), note: 'x' })).status).toBe(403)
 })
