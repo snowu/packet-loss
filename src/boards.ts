@@ -23,4 +23,4 @@ export function tidy(name: unknown) {
   return /^[\p{Script=Latin}0-9 _-]{2,14}$/u.test(n) && /[\p{Script=Latin}0-9]/u.test(n) ? n : ''
 }
 export interface Row { rank: number; name: string; score: number }
-export interface Standing { total: number; top: Row[]; me: Row | null; /** whether an email can be used, and whether yours is */ mail?: boolean; linked?: boolean }
+export interface Standing { total: number; top: Row[]; me: Row | null; /** whether an email can be used, the client id if a Google account can, and whether you have given either */ mail?: boolean; google?: string; linked?: boolean }

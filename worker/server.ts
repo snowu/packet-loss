@@ -4,15 +4,17 @@
 //   POST   /scores      { token, name, scores: { ID: score } } takes or changes a name, and keeps what is better
 //   POST   /mail        { email } sends a code to it
 //   POST   /code        { token, email, code } ties the email to this browser's name, or answers with the name it already has
+//   POST   /google      { token, note } the same, with a Google account in place of an email and a code
 //   DELETE /names/NAME  (header authorization: Bearer ADMIN_KEY) takes someone off every board; off until that secret is set
 //
 // The checks are light on purpose: a score must be possible, and a name belongs to the browser that took it. Somebody
 // determined can still post a false one, which is what DELETE is for.
 import { BOARDS, tidy } from '../src/boards'
+import { account } from './google'
 import { address, type Mailer } from './mail'
 import { Table, type Sql } from './table'
 
-interface Env { BOARD: { idFromName(name: string): unknown; get(id: unknown): { fetch(r: Request): Promise<Response> } }; ADMIN_KEY?: string }
+interface Env { BOARD: { idFromName(name: string): unknown; get(id: unknown): { fetch(r: Request): Promise<Response> } }; ADMIN_KEY?: string; GOOGLE_CLIENT?: string }
 const HOME = /^(https:\/\/snowu\.github\.io|http:\/\/localhost:\d+)$/
 const TOKEN = /^[0-9a-f]{32}$/
 
@@ -53,11 +55,19 @@ export class Leaderboard {
     const [, what, id = ''] = new URL(request.url).pathname.split('/')
     if (request.method === 'GET' && what === 'board' && Object.hasOwn(BOARDS, id)) {
       const given = request.headers.get('x-runner') ?? '', token = TOKEN.test(given) ? given : ''
-      return say({ ...this.table.standing(id, token), mail: !!this.mail, linked: this.table.linked(token) })
+      return say({ ...this.table.standing(id, token), mail: !!this.mail, google: this.env.GOOGLE_CLIENT ?? '', linked: this.table.linked(token) })
     }
     const text = request.method === 'POST' ? await request.text() : ''
-    let b: { token?: unknown; name?: unknown; scores?: unknown; email?: unknown; code?: unknown } | null = null
+    let b: { token?: unknown; name?: unknown; scores?: unknown; email?: unknown; code?: unknown; note?: unknown } | null = null
     try { if (text && text.length < 4096) b = JSON.parse(text) } catch { /* answered below */ }
+    if (request.method === 'POST' && what === 'google' && this.env.GOOGLE_CLIENT) {
+      const token = b?.token
+      if (typeof token !== 'string' || !TOKEN.test(token)) return say({ error: 'bad request' }, 400)
+      let id = ''; try { id = await account(b?.note, this.env.GOOGLE_CLIENT) } catch (e) { console.error(`${e}`); return say({ error: 'no answer from Google' }, 502) }
+      if (!id) return say({ error: 'wrong' }, 403)
+      const who = this.table.join(await this.print(`google ${id}`), token)
+      return who ? say(who) : say({ error: 'nobody' }, 404)
+    }
     if (request.method === 'POST' && this.mail && (what === 'mail' || what === 'code')) {
       const email = address(b?.email), token = b?.token
       if (!email) return say({ error: 'bad email' }, 400)

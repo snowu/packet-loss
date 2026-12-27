@@ -26,10 +26,28 @@ export async function mailCode(email: string): Promise<'ok' | 'bad' | 'wait' | '
   } catch { return 'away' }
 }
 export interface Runner { token: string; name: string; scores: Record<string, number> }
-/** The code that came: who the email says you are. */
-export async function useCode(token: string, email: string, code: string): Promise<Runner | 'wrong' | 'nobody' | 'away'> {
+type Answer = Runner | 'wrong' | 'nobody' | 'away'
+async function who(path: string, body: Record<string, string>): Promise<Answer> {
   try {
-    const r = await ask('/code', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, email, code }) })
+    const r = await ask(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
     return r.ok ? await r.json() as Runner : r.status === 403 ? 'wrong' : r.status === 404 ? 'nobody' : 'away'
   } catch { return 'away' }
+}
+/** The code that came: who the email says you are. */
+export const useCode = (token: string, email: string, code: string) => who('/code', { token, email, code })
+/** The same, from the note Google signs. */
+export const useGoogle = (token: string, note: string) => who('/google', { token, note })
+
+interface Google { accounts: { id: { initialize(o: object): void; renderButton(at: HTMLElement, o: object): void } } }
+let script: Promise<Google> | null = null
+/** Put Google's own button somewhere. Its script is only fetched once somebody asks for it. */
+export async function googleButton(at: HTMLElement, client: string, got: (note: string) => void) {
+  script ??= new Promise<Google>((yes, no) => {
+    const s = document.createElement('script')
+    s.src = 'https://accounts.google.com/gsi/client'; s.onload = () => yes((window as unknown as { google: Google }).google); s.onerror = () => { script = null; s.remove(); no(new Error('no Google')) }
+    document.head.append(s)
+  })
+  const { id } = (await script).accounts
+  id.initialize({ client_id: client, callback: (r: { credential: string }) => got(r.credential) })
+  id.renderButton(at, { theme: 'filled_black', size: 'large', text: 'continue_with', shape: 'rectangular', width: Math.min(400, Math.max(200, at.clientWidth)) })
 }

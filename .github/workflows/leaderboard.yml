@@ -40,4 +40,5 @@ jobs:
       - if: env.CLOUDFLARE_API_TOKEN != ''
         run: npx --yes wrangler@4.177.0 deploy --config worker/wrangler.jsonc
       - if: env.CLOUDFLARE_API_TOKEN != '' && env.GMAIL_USER != '' && env.GMAIL_APP_PASSWORD != ''
-        run: node -p 'JSON.stringify({ GMAIL_USER: process.env.GMAIL_USER, GMAIL_APP_PASSWORD: process.env.GMAIL_APP_PASSWORD })' | npx --yes wrangler@4.177.0 secret bulk --config worker/wrangler.jsonc
+        run: |
+          node -p 'JSON.stringify({ GMAIL_USER: process.env.GMAIL_USER, GMAIL_APP_PASSWORD: process.env.GMAIL_APP_PASSWORD })' | npx --yes wrangler@4.177.0 secret bulk --config worker/wrangler.jsonc
