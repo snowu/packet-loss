@@ -79,6 +79,7 @@ h3 { font-size: 15px; font-weight: 700; color: #b9b4d8 }
 .shop button:not([aria-disabled]):hover { background: rgb(150 140 255 / .34) }
 :focus-visible { outline: 3px solid #fff; outline-offset: 2px }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 16px; font-size: 15px } dt { font-weight: 750 }
+#card .more a { color: inherit } #card .more a:hover { color: #fff }
 details summary { cursor: pointer; min-height: 32px; font-weight: 700 }
 details > div { display: grid; gap: 8px; padding-top: 6px }
 label { display: grid; grid-template-columns: 1fr 150px; align-items: center; gap: 12px; font-size: 15px; min-height: 32px }
