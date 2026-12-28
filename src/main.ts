@@ -27,7 +27,7 @@ import type { Input } from './sim/player'
 import { compile, plan, read, type Spot } from './sim/plan'
 import { note, reading, type Doing } from './sim/act'
 import { Run } from './sim/run'
-import { record as rehearse, Rival, type Trail } from './sim/rival'
+import { Duel, record as rehearse, Rival, type Trail } from './sim/rival'
 import { Body } from './view/body'
 import { DroneView } from './view/drone'
 import { Eye } from './view/eye'
@@ -52,7 +52,7 @@ type Sense = 'off' | 'stuck' | 'on'
 interface Best { best: number; splits: number[]; ghost: number[]; /** what you were doing at each point; runs from before it was kept have none */ acts?: number[] }
 /** Who runs with you on the courses. */
 type Chased = 'best' | 'race' | 'show' | 'none'
-interface Save { /** whether an email or Google account is tied to this browser, once the server has said */ signed?: boolean; /** what whoever signed out had put up from here: theirs, so it never goes up under another name */ left?: Record<string, number>; rival: Chased; records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; flashes: boolean; guide: boolean; sense: Sense; hints: Record<string, number>; city: { packets: number; blocks: number; races?: number; gold?: number }; far: number; runs: number; heist: number; pay: number; kit: Owned; cleared: number; nights: number[]; /** on the leaderboards: your name, what proves it is yours, and what has been sent */ name: string; token: string; sent: Record<string, number> }
+interface Save { /** whether an email or Google account is tied to this browser, once the server has said */ signed?: boolean; /** what whoever signed out had put up from here: theirs, so it never goes up under another name */ left?: Record<string, number>; rival: Chased; /** whether the rival runs the city's races with you */ duel: boolean; records: Record<string, Best>; sens: number; fov: number; motion: number; volume: number; invert: boolean; music: boolean; flashes: boolean; guide: boolean; sense: Sense; hints: Record<string, number>; city: { packets: number; blocks: number; races?: number; gold?: number }; far: number; runs: number; heist: number; pay: number; kit: Owned; cleared: number; nights: number[]; /** on the leaderboards: your name, what proves it is yours, and what has been sent */ name: string; token: string; sent: Record<string, number> }
 const COURSES = [ // easiest first
   { id: 'zero', name: 'The way down', make: down, mood: 'dusk', set: 'Easy' },
   { id: 'one', name: 'Rooftops', make: course, mood: 'storm', set: 'Easy' },
@@ -65,7 +65,7 @@ const COURSES = [ // easiest first
   { id: 'four', name: 'The needle', make: needle, mood: 'dark', set: 'Expert' }, // for experts: quick to throw you off, and quick to put you back
   { id: 'nine', name: 'Dead air', make: deadair, mood: 'storm', set: 'Impossible' },
 ]
-const save: Save = { rival: 'best', records: {}, sens: 1, fov: 76, motion: 1, volume: 0.8, invert: false, music: true, flashes: !matchMedia('(prefers-reduced-motion: reduce)').matches, guide: matchMedia('(pointer: coarse)').matches, sense: 'stuck', hints: {}, city: { packets: 0, blocks: 0 }, far: 0, runs: 0, heist: 0, pay: -1, kit: {}, cleared: -1, nights: [], name: '', token: '', sent: {} }
+const save: Save = { rival: 'best', duel: true, records: {}, sens: 1, fov: 76, motion: 1, volume: 0.8, invert: false, music: true, flashes: !matchMedia('(prefers-reduced-motion: reduce)').matches, guide: matchMedia('(pointer: coarse)').matches, sense: 'stuck', hints: {}, city: { packets: 0, blocks: 0 }, far: 0, runs: 0, heist: 0, pay: -1, kit: {}, cleared: -1, nights: [], name: '', token: '', sent: {} }
 try {
   const { best: _b, splits: _s, ghost: _g, course: _, ...rest } = JSON.parse(localStorage.getItem(KEY) ?? '{}')
   Object.assign(save, rest)
@@ -104,16 +104,16 @@ const figure = new Figure({ jacket: 0, trouser: 0, light: 0x1fdcff, ghost: true 
 ghost.visible = false; stage.scene.add(ghost)
 const racer = new Figure({ jacket: 0xb98f12, trouser: 0x1b1c2a, light: 0xffb42a }) // lit gold, for that is the pace it keeps
 racer.group.visible = false; stage.scene.add(racer.group)
-let rival: Rival | null = null
+let rival: Rival | null = null, duel: Duel | null = null
 const trails = new Map<string, Trail>()
 /** Bring the rival in, or send it home. On a course of your own there is nobody who knows the way. */
 function rivals() {
   const on = !bot && run.timed && COURSES.some((c) => c.id === place) && (save.rival === 'race' || save.rival === 'show')
   if (on && !trails.has(place)) trails.set(place, rehearse(run.world))
-  if (on) racer.make(); else if (!bot && run.timed && save.rival === 'best' && record().ghost.length) figure.make()
+  if (on || (run instanceof Roam && !bot && save.duel)) racer.make(); else if (!bot && run.timed && save.rival === 'best' && record().ghost.length) figure.make()
   body.light(); for (const f of [racer, figure]) if (f.group.children.length) post.warm(f.group, stage.scene, cam).catch(() => {}) // so it costs nothing the first time you see it
   racer.cut(); figure.cut()
-  rival = on ? new Rival(trails.get(place)!, save.rival === 'show', run) : null
+  duel = null; rival = on ? new Rival(trails.get(place)!, save.rival === 'show', run) : null
 }
 const GHOST = 0.1 // seconds between points
 let trail: number[] = [], acts: number[] = []
@@ -179,6 +179,7 @@ const settings = () => `<details><summary>Settings</summary><div>
   <label for="s-music">Music<input id="s-music" type="checkbox" ${save.music ? 'checked' : ''}></label>
   <label for="s-flashes">Flashing lights<input id="s-flashes" type="checkbox" ${save.flashes ? 'checked' : ''}></label>
   <label for="s-invert">Invert look<input id="s-invert" type="checkbox" ${save.invert ? 'checked' : ''}></label></div></details>`
+const versus = () => `<label class="against" for="s-duel">Race against<select id="s-duel"><option value="1" ${save.duel ? 'selected' : ''}>The rival</option><option value="" ${save.duel ? '' : 'selected'}>Nobody</option></select></label>`
 const against = () => `<label class="against" for="s-rival">Run against<select id="s-rival">${([['best', 'Your best run'], ['race', 'The rival'], ['show', 'The rival, showing the way'], ['none', 'Nobody']] as const).map(([v, t]) => `<option value="${v}" ${save.rival === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`
 const controls = () => `<dl>${KEYS.filter((k) => !touch || k[2]).map((k) => `<dt>${touch ? k[2] : k[1]}</dt><dd>${k[0]}</dd>`).join('')}</dl>`
 
@@ -374,7 +375,7 @@ function show(s: State) {
     <div class="go"><button type="button" data-go="courses">Courses <small>${gold ? `${gold} of ${COURSES.length} gold` : `${COURSES.length}, against the clock`}</small></button><button type="button" data-go="far">Endless <small>${save.far ? `Best ${metres(save.far)}` : 'Outrun the swarm'}</small></button><button type="button" data-go="heist">Heist <small>${save.heist ? `Best ${creds(save.heist)}` : 'Deliver, and don’t get caught'}</small></button><button type="button" data-go="free">Free run <small>${save.city.packets ? `Best ${count(save.city.packets)}` : 'A new city every time'}</small></button>
     <div class="pair"><button type="button" data-go="practice">Practice</button>${touch ? '' : '<button type="button" data-go="shelf">Course builder</button>'}<button type="button" data-go="boards">Leaderboard</button></div></div>${settings()}${whoami()}</section>`
     if (save.token && save.signed === undefined) void standing(FAR, save.token).then((s) => { if (s) signed(!!s.linked) }) }
-  if (s === 'pause') card.innerHTML = `<section><h2>Paused</h2>${COURSES.some((c) => c.id === place) ? against() : ''}<div class="go"><button type="button" data-go="on">Carry on</button>${place === 'mine' ? '<button type="button" data-go="edit">Back to the builder</button>' : ''}${run.timed && run.gate ? '<button type="button" data-go="gate">Last checkpoint</button>' : ''}${run instanceof Roam && run.last ? '<button type="button" data-go="rerun">Run the race again</button>' : ''}<button type="button" data-go="again">${place === 'free' ? 'New city' : 'Restart'}</button><button type="button" data-go="title">Menu</button></div>${controls()}${settings()}</section>`
+  if (s === 'pause') card.innerHTML = `<section><h2>Paused</h2>${COURSES.some((c) => c.id === place) ? against() : place === 'free' ? versus() : ''}<div class="go"><button type="button" data-go="on">Carry on</button>${place === 'mine' ? '<button type="button" data-go="edit">Back to the builder</button>' : ''}${run.timed && run.gate ? '<button type="button" data-go="gate">Last checkpoint</button>' : ''}${run instanceof Roam && run.last ? '<button type="button" data-go="rerun">Run the race again</button>' : ''}<button type="button" data-go="again">${place === 'free' ? 'New city' : 'Restart'}</button><button type="button" data-go="title">Menu</button></div>${controls()}${settings()}</section>`
   if (s === 'pause' && run instanceof Roam && run.found.size && run.found.size >= save.city.packets) { card.querySelector('.go')!.insertAdjacentHTML('afterend', '<div class="board"></div>'); rank(FREE, run.found.size) } else if (s === 'title') void putUp()
 }
 
@@ -414,6 +415,7 @@ card.addEventListener('click', (e) => {
 card.addEventListener('input', (e) => {
   const t = e.target as HTMLInputElement
   if (t.id === 'b-pick') { looking = t.value; card.querySelector('.board')!.innerHTML = ''; rank(looking); return }
+  if (t.id === 's-duel') { save.duel = !!t.value; keep(); rivals(); if (run instanceof Roam) lineup(run); return }
   if (!t.id.startsWith('s-')) return
   const k = t.id.slice(2) as 'sens' | 'fov' | 'motion' | 'volume' | 'music' | 'flashes' | 'guide' | 'invert' | 'sense' | 'rival'
   ;(save as unknown as Record<string, number | boolean | string>)[k] = t.type === 'checkbox' ? t.checked : t.type === 'range' ? +t.value : t.value
@@ -461,7 +463,7 @@ function own(from: Spot | null) {
   const p = shelf.find(mine); if (!p) { place = 'one'; begin(true); return }
   const c = compile(p, from ?? undefined)
   editor.off(); body.arms.visible = body.legs.visible = true
-  dropped = from; place = 'mine'; run = new Run(c.world, !from); bot = null; rival = null; guide = new Guide(run.world)
+  dropped = from; place = 'mine'; run = new Run(c.world, !from); bot = null; rival = duel = null; guide = new Guide(run.world)
   if (built !== 'mine') { build('void'); built = 'mine'; said.clear() }
   plain.show(p, compile(p).world, c.owner, false)
   trail = []; acts = []; path = []; pathT = 0; left = 0; falling = 0; fade = 0.6; splitT = 0; trying = true
@@ -478,7 +480,7 @@ function edit(id: string, at = false) {
   const p = shelf.find(id); if (!p) return
   const o = run.player, spot = { x: o.pos.x, y: o.pos.y, z: o.pos.z, yaw: o.yaw }
   if (mine !== id || !editor.plan) editor.open(p)
-  mine = id; place = 'mine'; bot = rival = null; racer.group.visible = false
+  mine = id; place = 'mine'; bot = rival = duel = null; racer.group.visible = false
   if (built !== 'mine') { run = new Run(compile(p).world, true); build('void'); built = 'mine' }
   body.arms.visible = body.legs.visible = ghost.visible = false
   editor.trail = path; back.length = 0; here = () => show('title'); card.innerHTML = ''
@@ -578,12 +580,15 @@ let ran = 0 // until when R means the race you just ran
 /** Back in the ring of the last race. */
 function rerun() {
   if (!(run instanceof Roam) || !run.again()) return
+  duel = null; lineup(run)
   const p = run.player; ran = 0; left = 0; falling = 0; fade = 1; p.pitch = -0.04; stage.jump(p.pos.x, p.pos.z); hint.classList.remove('on')
 }
+/** The rival comes to the ring you are standing in. On the clock already, it waits for the next one. */
+function lineup(r: Roam) { if (r.race && !r.running && !bot && save.duel && duel?.race !== r.race) duel = new Duel(r.race) }
 /** What a race says as it goes. */
 function racing(r: Roam) {
-  const q = r.last!, m = q.medals
-  if (r.news === 'ready') { sound.pick(); tell(q.best ? `Race again. Your best is ${time(q.best)}` : `Race to the green hoop, by any way you like. ${MEDAL[0]} ${time(m[0])}`) }
+  const q = r.last!, m = q.medals, gap = duel ? duel.time - r.clock : 0
+  if (r.news === 'ready') { sound.pick(); tell(q.best ? `Race again. Your best is ${time(q.best)}${duel ? `, the rival’s ${time(duel.time)}` : ''}` : `Race${duel ? ' the rival' : ''} to the green hoop, by any way you like. ${MEDAL[0]} ${time(m[0])}`) }
   if (r.news === 'go') sound.gate(false)
   if (r.news === 'lost') { sound.lost(); ran = clock + 8; tell(`Race over.${touch ? '' : ' <kbd>R</kbd> to try it again'}`) }
   if (r.news !== 'won') return
@@ -591,7 +596,7 @@ function racing(r: Roam) {
   if (!s.had) c.races = (c.races ?? 0) + 1
   if (s.medal === 0 && !(s.had && s.had <= m[0])) c.gold = (c.gold ?? 0) + 1
   keep()
-  tell(`<b>${s.medal < 3 ? MEDAL[s.medal] : 'Made it'}, ${time(r.clock)}</b>${s.had ? s.best ? `, ${(s.had - r.clock).toFixed(2)} faster` : `, best ${time(s.had)}` : ''}${s.medal > 0 ? `. ${MEDAL[s.medal - 1]} is ${time(m[s.medal - 1])}` : ''}${touch ? '' : '. <kbd>R</kbd> to run it again'}`); hintT = 5
+  tell(`<b>${s.medal < 3 ? MEDAL[s.medal] : 'Made it'}, ${time(r.clock)}</b>${s.had ? s.best ? `, ${(s.had - r.clock).toFixed(2)} faster` : `, best ${time(s.had)}` : ''}${duel ? `. ${gap > 0 ? `You beat the rival by ${gap.toFixed(2)} s` : `The rival was ${(-gap).toFixed(2)} s ahead`}` : s.medal > 0 ? `. ${MEDAL[s.medal - 1]} is ${time(m[s.medal - 1])}` : ''}${touch ? '' : '. <kbd>R</kbd> to run it again'}`); hintT = 5
 }
 /** In the city: the nearest packet, the nearest ring once you carry something, and the name of a block you had not been to. */
 function roam(r: Roam) {
@@ -702,6 +707,7 @@ function frame(now: number) {
       run.step(i)
       if (trying) follow()
       rival?.step(run)
+      if (run instanceof Roam) { if (run.news === 'ready') lineup(run); if (duel && !duel.step(run)) duel = null }
       if (run.timed && !bot && run.going && !run.done && run.time >= (trail.length / 3) * GHOST) { trail.push(p.pos.x, p.pos.y, p.pos.z); acts.push(note(p)) }
       for (const e of p.events.splice(0)) {
         if (!bot) sound.play(e)
@@ -756,13 +762,14 @@ function chasing(dt: number) {
     const did: Doing = old.acts?.[n] !== undefined ? reading(old.acts[n]) : { act: Math.abs(other.y) > 2.5 ? 'air' : 'run', side: 1, yaw: Math.atan2(-other.x, -other.z) }
     figure.update(dt, did, other, facing(ghost))
   }
-  racer.group.visible = !!rival && state === 'play'
-  if (rival && state === 'play') {
-    const on = rival.rate * left, q = rival.where(on), to = rival.where(on + 0.05)
+  const who = rival ?? duel
+  racer.group.visible = !!who && state === 'play'
+  if (who && state === 'play') {
+    const on = who.rate * left, q = who.where(on), to = who.where(on + 0.05)
     if (racer.group.position.distanceToSquared(spot.set(q.x, q.y, q.z)) > 9) racer.cut() // it went back for you, or caught up
     racer.group.position.set(q.x, q.y, q.z); racer.group.visible = seen(racer.group)
-    other.x = (to.x - q.x) * rival.rate * 20; other.y = (to.y - q.y) * rival.rate * 20; other.z = (to.z - q.z) * rival.rate * 20
-    racer.update(dt, rival.doing(on), other, facing(racer.group))
+    other.x = (to.x - q.x) * who.rate * 20; other.y = (to.y - q.y) * who.rate * 20; other.z = (to.z - q.z) * who.rate * 20
+    racer.update(dt, who.doing(on), other, facing(racer.group))
   }
 }
 

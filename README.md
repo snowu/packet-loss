@@ -6,7 +6,7 @@ First-person rooftop parkour across a neon city in the rain. The movement owes a
 
 - **Ten courses** made by hand, from The way down (easy) to The needle (expert) and Dead air (impossible, but a bot does it by your rules), with medals, splits at each checkpoint and the ghost of your best run. You can also race a rival who knows every cut, or have it run just ahead and show you the way (`src/sim/rival.ts`).
 - **Endless** builds a new course ahead of you as you run, with a swarm behind you.
-- **Free run** is a city with no edge and no clock, new every time: explore it block by block, find packets and deliver them while drones look for you, or race from a green ring to a hoop some blocks off.
+- **Free run** is a city with no edge and no clock, new every time: explore it block by block, find packets and deliver them while drones look for you, or race the rival from a green ring to a hoop some blocks off.
 - **Heist** is a night of deliveries with drones on your tail, and upgrades to buy with the pay.
 - **A course builder**, on a computer, to make your own.
 
