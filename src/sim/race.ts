@@ -1,9 +1,11 @@
 // Races in the city: from a ring on one roof to a ring some blocks off, by any way you like. Nobody laid these out, so before one is
 // offered the bot runs it, by the same rules the player has. What it needed is what the medals are set by.
+import { note } from './act'
 import { Bot } from './bot'
 import type { Cell, City } from './city'
-import { DT, RACE } from './config'
+import { DT, RACE, RIVAL } from './config'
 import { idle, Player } from './player'
+import type { Trail } from './rival'
 import type { Node, V3 } from './world'
 
 type Link = { name: string; nodes: Node[] }
@@ -21,6 +23,11 @@ export interface Race {
   /** what the bot needed, and the way it went */
   par: number
   way: Node[]
+  /** that run, for the rival: `time` is when it was home, and the clock started at `off`, as it left the ring */
+  trail: Trail
+  off: number
+  /** which side of you there is room for it to line up: 1 right, -1 left, 0 neither */
+  side: number
   /** seconds for gold, silver and bronze */
   medals: [number, number, number]
   /** your best here, or 0 */
@@ -95,11 +102,12 @@ export function* lay(city: City, c: Cell): Generator<boolean, Race | null> {
     for (let tries = 0; tries < 8; tries++) {
       const links = near().flatMap((o) => o.links), way = yield* route(links, from, roof, last, bad)
       if (!way) break
-      const list = join(way, careful), nodes = list.flat(), to = nodes[nodes.length - 1], clean = yield* prove(city, from, nodes, 0), r = clean.t ? yield* prove(city, from, nodes, 0.04) : clean // a hurried hand has to make it too
+      const list = join(way, careful), nodes = list.flat(), to = nodes[nodes.length - 1], trail: Trail = { pts: [], acts: [], rest: [], splits: [], time: 0 }, clean = yield* prove(city, from, nodes, 0, trail), r = clean.t ? yield* prove(city, from, nodes, 0.04) : clean // a hurried hand has to make it too
       if (r.t) {
         const t = Math.max(r.t, clean.t); if (t < RACE.least || t > RACE.most) break
         const m = RACE.medals.map((k) => Math.ceil(t * k)) as Race['medals'], n = nodes.find((o) => flat(o, from) > 4) ?? to
-        return { key: c.key, start: { x: from.x, y: from.y, z: from.z, yaw: Math.atan2(-(n.x - from.x), -(n.z - from.z)) }, finish: { x: to.x, y: to.y, z: to.z }, par: t, way: nodes, medals: m, best: 0 }
+        const out = Math.max(1, trail.pts.findIndex((o) => flat(o, from) > RACE.ring)), a = trail.pts[out], d = flat(a, from), beside = (s: number) => ({ x: a.x - ((a.z - from.z) / d) * s * RIVAL.beside, y: a.y, z: a.z + ((a.x - from.x) / d) * s * RIVAL.beside })
+        return { key: c.key, start: { x: from.x, y: from.y, z: from.z, yaw: Math.atan2(-(n.x - from.x), -(n.z - from.z)) }, finish: { x: to.x, y: to.y, z: to.z }, par: t, way: nodes, trail, off: out * RIVAL.every, side: [1, -1].find((s) => trail.rest[out] && stands(beside(s))) ?? 0, medals: m, best: 0 }
       }
       // it came to grief: that stretch with a proper run-up, or else another way
       let n = Math.min(r.n, nodes.length - 1), k = 0; while (n >= list[k].length) n -= list[k++].length
@@ -111,16 +119,24 @@ export function* lay(city: City, c: Cell): Generator<boolean, Race | null> {
   return null
 }
 
-/** Run it. How long it took, or 0 and the press it went wrong at. */
-export function* prove(city: City, from: V3, nodes: Node[], early: number): Generator<boolean, { t: number; n: number }> {
+/** Run it. How long it took, or 0 and the press it went wrong at. With a trail, the run is written down, as far as coming to a stop past the hoop. */
+export function* prove(city: City, from: V3, nodes: Node[], early: number, trail?: Trail): Generator<boolean, { t: number; n: number }> {
   const p = new Player(city), a = nodes.find((o) => flat(o, from) > 2) ?? nodes[0]
   p.spawn(from.x, from.y, from.z, Math.atan2(-(a.x - from.x), -(a.z - from.z)))
   const bot = new Bot(city, nodes); bot.resume(from.x, from.z); bot.n = 0; bot.early = early
   for (let k = 0; k < 40; k++) p.step(idle())
+  const write = () => { trail?.pts.push({ ...p.pos }); trail?.acts.push(note(p)); trail?.rest.push(p.mode === 'ground') }, every = Math.round(RIVAL.every / DT)
   let since = 0, n = 0, over = 0
+  write()
   for (let k = 1; k < 90 / DT; k++) {
-    p.step(bot.step(p))
-    if (home(p.pos, nodes[nodes.length - 1])) return { t: k * DT, n: bot.n }
+    p.step(bot.step(p)); if (k % every === 0) write()
+    if (home(p.pos, nodes[nodes.length - 1])) {
+      if (trail) {
+        trail.time = k * DT
+        for (let j = k + 1; j < k + 3 / DT && !(p.grounded && p.speed < 0.3) && p.pos.y > nodes[nodes.length - 1].y - 3; j++) { p.step(idle()); if (j % every === 0) write() }
+      }
+      return { t: k * DT, n: bot.n }
+    }
     if (bot.n >= nodes.length && ++over > 0.5 / DT) return { t: 0, n: bot.n }
     if (bot.n !== n) { n = bot.n; since = k }
     const low = Math.min(nodes[Math.min(n, nodes.length - 1)].y, nodes[Math.max(0, n - 1)].y) - 9

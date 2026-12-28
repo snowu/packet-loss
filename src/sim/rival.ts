@@ -1,8 +1,10 @@
 // Someone to chase: a runner who knows every cut. It either races you, or stays just ahead and shows you the way.
 import { note, reading, type Doing } from './act'
 import { Bot } from './bot'
-import { DT, RIVAL } from './config'
+import { DT, RACE, RIVAL } from './config'
 import { Run } from './run'
+import type { Roam } from './city'
+import type { Race } from './race'
 import type { V3, World } from './world'
 
 /** A run, written down: a point every `RIVAL.every` seconds, what it was doing (see act.ts), and whether it could stand still there. */
@@ -22,14 +24,28 @@ export function record(world: World): Trail {
 
 const apart = (a: V3, b: V3) => Math.hypot(a.x - b.x, (a.y - b.y) * 2, a.z - b.z) // a floor up is further than it looks
 
-export class Rival {
+/** Somebody going through a run that was written down. */
+export class Walker {
   /** how far through its run it is, in seconds, and how fast it is going through it */
   at = 0
   rate = 1
+  constructor(readonly trail: Trail) {}
+
+  /** What it is doing there. */
+  doing(on = 0): Doing { return reading(this.trail.acts[Math.max(0, Math.min(this.trail.acts.length - 1, Math.floor((this.at + on) / RIVAL.every)))]) }
+
+  /** Where it is, or will be `on` seconds from now. */
+  where(on = 0): V3 {
+    const P = this.trail.pts, k = Math.max(0, Math.min(P.length - 1, (this.at + on) / RIVAL.every)), i = Math.min(P.length - 2, Math.floor(k)), f = k - i, a = P[i], b = P[i + 1]
+    return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f }
+  }
+}
+
+export class Rival extends Walker {
   private falls = 0
   private gate = 0
   private look = 0
-  constructor(readonly trail: Trail, readonly waits: boolean, run: Run) { this.join(run) }
+  constructor(trail: Trail, readonly waits: boolean, run: Run) { super(trail); this.join(run) }
 
   /** Take it up from wherever they are. */
   private join(run: Run) {
@@ -59,13 +75,25 @@ export class Rival {
     this.rate = this.trail.rest[i] ? this.rate + (want - this.rate) * (1 - Math.exp(-9 * DT)) : Math.max(this.rate, 1)
     this.at = Math.min(this.trail.time, this.at + this.rate * DT)
   }
+}
 
-  /** What it is doing there. */
-  doing(on = 0): Doing { return reading(this.trail.acts[Math.max(0, Math.min(this.trail.acts.length - 1, Math.floor((this.at + on) / RIVAL.every)))]) }
+/** The one who runs the city's races with you: by the run that proved the race can be done, off as you leave the ring. */
+export class Duel extends Walker {
+  constructor(readonly race: Race) { super(race.trail); this.at = race.off; this.rate = 0 }
+  /** What it needs, by your clock. */
+  get time() { return this.trail.time - this.race.off }
 
-  /** Where it is, or will be `on` seconds from now. */
-  where(on = 0): V3 {
-    const P = this.trail.pts, k = Math.max(0, Math.min(P.length - 1, (this.at + on) / RIVAL.every)), i = Math.min(P.length - 2, Math.floor(k)), f = k - i, a = P[i], b = P[i + 1]
-    return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f }
+  /** False once it is done here. */
+  step(r: Roam) {
+    if (r.race === this.race) { this.rate = r.running ? 1 : 0; this.at = this.race.off + (r.running ? r.clock : 0) } // stepping back into the ring calls it back too
+    else { if (r.race) return false; this.rate = 1; this.at += DT } // it finishes what it began
+    return this.at < (this.trail.pts.length - 1) * RIVAL.every + RIVAL.stays
+  }
+
+  /** It lines up beside you, and takes its own line within the first few steps. */
+  override where(on = 0): V3 {
+    const q = super.where(on), a = this.trail.pts[Math.round(this.race.off / RIVAL.every)], s = this.race.start, d = Math.hypot(a.x - s.x, a.z - s.z) || 1
+    const k = Math.max(0, 1 - Math.hypot(q.x - a.x, q.z - a.z) / RACE.ring) * RIVAL.beside * this.race.side
+    return { x: q.x - ((a.z - s.z) / d) * k, y: q.y, z: q.z + ((a.x - s.x) / d) * k }
   }
 }
